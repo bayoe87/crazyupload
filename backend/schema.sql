@@ -96,6 +96,7 @@ CREATE TABLE clips (
   gaming_split  REAL NOT NULL DEFAULT 0.40 CHECK (gaming_split BETWEEN 0.25 AND 0.60), -- tinggi bagian muka
   gaming_crop   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(gaming_crop)), -- {"mode":"auto|manual","facecam":[x,y,w,h],"gameplay":[x,y,w,h]}
   resolution    TEXT NOT NULL DEFAULT '1080p' CHECK (resolution IN ('720p','1080p','2k','4k')),
+  source_channel TEXT,                -- nama channel/uploader video sumber (yt-dlp)
   status        TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
   error         TEXT,

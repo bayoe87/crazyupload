@@ -1050,6 +1050,8 @@ function fillBrandUi() {
     ...ED.brand.presets.map((p) => el('option', { value: p.id }, p.name)));
   psel.value = ED.brand.presets.some((p) => p.id === opts.preset_id) ? opts.preset_id : '';
   $('ed-tpl-y').value = opts.y ?? 0.5;
+  $('ed-tpl-title').value = opts.title || '';
+  $('ed-tpl-source').value = opts.source || '';
   syncPresetForm();
 }
 
@@ -1058,17 +1060,19 @@ function syncPresetForm() {
   $('ed-preset-name').value = p?.channel_name || '';
   $('ed-preset-source').value = p?.source_text || '';
   $('ed-preset-st').textContent = p ? '' : 'Pilih preset atau buat baru.';
-  const img = $('ed-preset-logo-img');
-  const empty = $('ed-preset-logo-empty');
-  if (p?.has_logo) {
-    img.src = media(`/brand/presets/${p.id}/logo`) + `&v=${Date.now()}`;
-    img.classList.remove('hidden');
-    empty.classList.add('hidden');
-  } else {
-    img.classList.add('hidden');
-    img.removeAttribute('src');
-    empty.classList.remove('hidden');
-  }
+}
+
+// Judul & sumber efektif (input manual > preset > otomatis dari metadata video)
+function tplTexts() {
+  const opts = tplOpts();
+  const preset = ED.brand.presets.find((p) => p.id === opts.preset_id);
+  const clip = ED.clip || {};
+  const autoSource = clip.source_channel ? `Sumber: ${clip.source_channel}` : '';
+  return {
+    name: (preset?.channel_name || '').trim(),
+    title: (opts.title || '').trim() || (clip.hook_title || '').trim(),
+    source: (opts.source || '').trim() || (preset?.source_text || '').trim() || autoSource,
+  };
 }
 
 function drawTemplateFrame(ctx, video, shot, w, h) {
@@ -1083,40 +1087,46 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
   }
   const vw = video.videoWidth, vh0 = video.videoHeight;
   const vh = w * vh0 / vw;
-  const vy = (h - vh) * (shot.y ?? 0.5);
+  const y = shot.y ?? 0.5;
+  const vy = (h - vh) * y;
   ctx.drawImage(video, 0, vy, w, vh);
-  const preset = ED.brand.presets.find((p) => p.id === shot.preset_id);
-  const pad = vh * 0.05, lh = vh * 0.11;
-  let nameX = pad;
-  const logoImg = preset?.has_logo ? brandImg(media(`/brand/presets/${preset.id}/logo`)) : null;
-  if (logoImg) {
-    const lw = lh * (logoImg.naturalWidth / logoImg.naturalHeight);
-    ctx.drawImage(logoImg, pad, vy + pad, lw, lh);
-    nameX = pad + lw + vh * 0.03;
-  }
-  const name = (preset?.channel_name || '').trim();
-  const source = (preset?.source_text || '').trim();
-  if (!name && !source) return;
+  // teks identitas di area bingkai — skala dari PlayRes 1080x1920 ke tinggi canvas
+  const k = h / 1920;
+  const t = tplTexts();
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  if (name) {
-    const ny = vy + pad + (logoImg ? lh / 2 : vh * 0.03);
-    ctx.font = `600 ${Math.round(vh * 0.085)}px "Poppins SemiBold", sans-serif`;
-    ctx.lineWidth = Math.max(1, vh * 0.008);
+  const line = (txt, size, alpha, yPos, weight = 600) => {
+    if (!txt) return;
+    // wrap proporsional seperti ASS (WrapStyle 0), blok tetap di tengah
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.font = `${weight} ${Math.round(size * k)}px "Poppins", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.lineWidth = Math.max(1, size * k * 0.09);
     ctx.strokeStyle = 'rgba(0,0,0,0.9)';
     ctx.fillStyle = '#fff';
-    ctx.strokeText(name, nameX, ny);
-    ctx.fillText(name, nameX, ny);
-  }
-  if (source) {
-    const sy = vy + vh - pad;
-    ctx.font = `600 ${Math.round(vh * 0.06)}px "Poppins SemiBold", sans-serif`;
-    ctx.lineWidth = Math.max(1, vh * 0.007);
-    ctx.textAlign = 'center';
-    ctx.strokeText(source, w / 2, sy);
-    ctx.fillText(source, w / 2, sy);
-    ctx.textAlign = 'left';
-  }
+    const maxW = w * 0.88, lh = size * k * 1.25;
+    const lines = [''];
+    for (const wd of txt.split(' ')) {
+      const li = lines.length - 1;
+      const test = lines[li] ? lines[li] + ' ' + wd : wd;
+      if (ctx.measureText(test).width > maxW && lines[li]) lines.push(wd);
+      else lines[li] = test;
+    }
+    const y0 = yPos - (lines.length - 1) * lh / 2;
+    lines.forEach((ln, i) => {
+      const yy = y0 + i * lh;
+      ctx.strokeText(ln, w / 2, yy);
+      ctx.fillText(ln, w / 2, yy);
+    });
+    ctx.restore();
+  };
+  // nama channel: kecil & samar (~40%) di atas judul
+  if (t.name) line(t.name, 42, 0.4, Math.max(70 * k, vy - 215 * k), 600);
+  // judul klip: tebal tepat di atas video
+  if (t.title) line(t.title, 68, 1, Math.max(70 * k, vy - 95 * k), 800);
+  // teks sumber: di bawah video
+  if (t.source) line(t.source, 36, 0.8, Math.min(h - 70 * k, vy + vh + 100 * k), 600);
 }
 
 function drawVideoFit(ctx, video, w, h, y) {
@@ -2145,6 +2155,8 @@ $('ed-tpl-upload').onclick = async () => {
 $('ed-tpl-del').onclick = async () => {
   const id = $('ed-tpl').value;
   if (!id) return toast('Pilih template dulu.', true);
+  const row = ED.brand.templates.find((t) => t.id === id);
+  if (row?.builtin) return toast('Template bawaan tidak bisa dihapus.', true);
   try {
     await api(`/brand/templates/${id}`, { method: 'DELETE' });
     ED.brand.loaded = false;
@@ -2198,23 +2210,24 @@ $('ed-preset-save').onclick = async () => {
     toast('Preset channel tersimpan.');
   } catch (e) { toast(e.message, true); }
 };
-$('ed-preset-logo-up').onclick = async () => {
-  const id = $('ed-preset').value;
-  if (!id) return toast('Simpan/buat preset dulu, lalu upload logo.', true);
+$('ed-tpl-gen').onclick = async () => {
   try {
-    const picked = await pickAssetPath();
-    if (!picked) return;
-    const cur = ED.brand.presets.find((p) => p.id === id);
-    await api(`/brand/presets/${id}`, { method: 'PUT', body: {
-      name: cur?.name || '', channel_name: $('ed-preset-name').value,
-      source_text: $('ed-preset-source').value, logo_path: picked.path,
-    } });
+    const r = await api('/brand/templates/generate', { method: 'POST' });
+    saveTplOpts({ template_id: r.template.id });
     ED.brand.loaded = false;
     await loadBrand();
     refreshLayout();
-    toast('Logo channel disimpan.');
+    toast(`Template baru dibuat: ${r.template.name}`);
   } catch (e) { toast(e.message, true); }
 };
+$('ed-tpl-title').addEventListener('input', (e) => {
+  saveTplOpts({ title: e.target.value });
+  refreshLayout();
+});
+$('ed-tpl-source').addEventListener('input', (e) => {
+  saveTplOpts({ source: e.target.value });
+  refreshLayout();
+});
 for (const [id, key] of [['ed-gameplay-fit', 'gameplay_fit'], ['ed-gaming-swap', 'swap'], ['ed-no-facecam', 'no_facecam']]) {
   $(id).addEventListener('change', () => {
     ED.gamingCrop[key] = $(id).checked ? (key === 'no_facecam' ? 'fit' : true) : false;

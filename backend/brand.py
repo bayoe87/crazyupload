@@ -1,177 +1,234 @@
-"""Aset Template Frame 9:16: background template & preset branding channel.
-
-File gambar disimpan permanen di DATA/assets/{templates,logos} dan metadata di SQLite,
-sehingga tetap ada setelah aplikasi ditutup dan bisa dipakai ulang lintas klip.
-"""
+"""Template Frame 9:16 & preset branding channel — DB + DATA/assets (permanen)."""
 import json
 import re
 import shutil
-import subprocess
+import sqlite3
+import time
+import uuid
 from pathlib import Path
 
-import db
-from config import DATA, FFMPEG, FFPROBE, NO_WINDOW
+from config import DATA
 
-TPL_DIR = DATA / "assets" / "templates"
-LOGO_DIR = DATA / "assets" / "logos"
-IMG_EXT = {".png", ".jpg", ".jpeg", ".webp"}
-_ID = re.compile(r"^[0-9a-fA-F-]{32,40}$")
+ASSET = Path(__file__).resolve().parent
+PKG_TEMPLATES = ASSET / "assets" / "templates"   # PNG bawaan yang di-commit
+TPL_DIR = DATA / "assets" / "templates"          # PNG hasil upload/generate user
+
+_ID = re.compile(r"^[0-9a-f]{32,40}$")
+_BUILTIN_IDS = {
+    "builtin-podcast": ("Podcast Neon", "podcast.png"),
+    "builtin-comedy": ("Komedi Kuning-Oranye", "comedy.png"),
+    "builtin-news": ("Breaking News Merah-Hitam", "news.png"),
+    "builtin-luxury": ("Dark Luxury Hitam-Emas", "luxury.png"),
+    "builtin-pastel": ("Estetik Pastel", "pastel.png"),
+    "builtin-cyber": ("Gaming Cyber", "cyber.png"),
+}
+_BUILTIN_ORDER = ["builtin-podcast", "builtin-comedy", "builtin-news",
+                  "builtin-luxury", "builtin-pastel", "builtin-cyber"]
+_PREWARM_STARTED = False
 
 
-def _dirs():
-    TPL_DIR.mkdir(parents=True, exist_ok=True)
-    LOGO_DIR.mkdir(parents=True, exist_ok=True)
+def _rid() -> str:
+    return uuid.uuid4().hex
 
 
-def _run(cmd, timeout=30):
-    return subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+def _now() -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _image_size(path: Path):
-    """(w, h) piksel gambar/video via ffprobe; None bila gagal."""
+def _template_row(tid: str) -> dict | None:
+    if not isinstance(tid, str) or not _ID.match(tid):
+        return None
     try:
-        p = _run([str(FFPROBE), "-v", "error", "-select_streams", "v:0",
-                  "-show_entries", "stream=width,height", "-of", "json", str(path)])
-        if p.returncode != 0:
-            return None
-        s = json.loads(p.stdout)["streams"][0]
-        return int(s["width"]), int(s["height"])
-    except Exception:  # noqa: BLE001
+        import db
+        return db.one("SELECT * FROM frame_templates WHERE id=?", (tid,))
+    except sqlite3.Error:
         return None
 
 
-def _to_png(src: Path, dest: Path, max_w: int) -> bool:
-    """Konversi gambar apa pun yang didukung ffmpeg menjadi PNG (max lebar max_w)."""
-    p = _run([str(FFMPEG), "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
-              "-frames:v", "1", "-vf", f"scale='min({max_w},iw)':-2", str(dest)])
-    return p.returncode == 0 and dest.is_file() and dest.stat().st_size > 0
-
-
-# ---------- background template ----------
-
-def list_templates():
-    return db.all_("SELECT * FROM frame_templates ORDER BY created_at DESC")
-
-
-def template_row(tid):
-    if not _ID.match(str(tid or "")):
+def _builtin_row(tid: str) -> dict | None:
+    if tid not in _BUILTIN_IDS:
         return None
-    return db.one("SELECT * FROM frame_templates WHERE id=?", (tid,))
+    name, fn = _BUILTIN_IDS[tid]
+    return {"id": tid, "name": name, "file": fn, "builtin": 1,
+            "created_at": "", "updated_at": ""}
 
 
-def template_path(tid):
+def template_row(tid: str | None) -> dict | None:
+    """Row template (bawaan maupun DB) atau None."""
+    if not tid:
+        return None
+    b = _builtin_row(tid)
+    if b:
+        return b
+    return _template_row(tid)
+
+
+def template_path(tid: str | None) -> Path | None:
+    """Path PNG template; bawaan dilayani langsung dari folder paket."""
     row = template_row(tid)
     if not row:
         return None
+    if row.get("builtin"):
+        p = PKG_TEMPLATES / row["file"]
+        return p if p.is_file() else None
     p = TPL_DIR / row["file"]
     return p if p.is_file() else None
 
 
-def add_template(src, name=""):
-    src = Path(src)
-    if src.suffix.lower() not in IMG_EXT or not src.is_file():
-        raise ValueError("File template harus gambar PNG/JPG/WEBP")
-    if not _image_size(src):
-        raise ValueError("Gambar template tidak bisa dibaca")
-    _dirs()
-    tid = db.new_id()
-    dest = TPL_DIR / f"{tid}.png"
-    if not _to_png(src, dest, 1600):
-        raise ValueError("Gambar template gagal dikonversi")
-    label = (name or src.stem).strip()[:60] or "Template"
-    db.exec_("INSERT INTO frame_templates(id,name,file,created_at) VALUES(?,?,?,?)",
-             (tid, label, dest.name, db.now()))
-    return template_row(tid)
+def list_templates() -> list[dict]:
+    """Template bawaan (6) + buatan user, urut bawaan dulu."""
+    out = [{**_builtin_row(t), "builtin": 1} for t in _BUILTIN_ORDER]
+    try:
+        import db
+        rows = db.all_("SELECT * FROM frame_templates WHERE COALESCE(builtin,0)=0 ORDER BY created_at DESC")
+    except sqlite3.Error:
+        rows = []
+    out.extend(rows)
+    return out
 
 
-def delete_template(tid):
-    row = template_row(tid)
+def _to_png(src: Path, dst_no_ext: Path) -> Path:
+    """Konversi gambar apa pun ke PNG via FFmpeg (maks 1600px lebar)."""
+    from proc import FFMPEG, NO_WINDOW
+    dst = Path(str(dst_no_ext) + ".png")
+    proc = __import__("subprocess").run(
+        [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
+         "-vf", "scale='min(1600,iw)':-2", str(dst)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
+        timeout=120, creationflags=NO_WINDOW,
+    )
+    if proc.returncode != 0 or not dst.is_file():
+        raise RuntimeError((proc.stderr or "").strip()[:200] or "Gagal mengonversi gambar")
+    return dst
+
+
+def add_template(path: str, name: str | None = None) -> dict:
+    """Simpan file gambar sebagai template baru (PNG di DATA/assets/templates)."""
+    src = Path(path)
+    if not src.is_file():
+        raise FileNotFoundError("File gambar tidak ditemukan")
+    if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+        raise ValueError("Format harus PNG/JPG/WebP/BMP")
+    TPL_DIR.mkdir(parents=True, exist_ok=True)
+    tid = _rid()
+    dst = _to_png(src, TPL_DIR / tid)
+    label = (name or src.stem or "Template")[:60]
+    row = {"id": tid, "name": label, "file": dst.name,
+           "builtin": 0, "created_at": _now(), "updated_at": _now()}
+    try:
+        import db
+        db.exec_("INSERT INTO frame_templates(id,name,file,builtin,created_at) VALUES(?,?,?,?,?)",
+                 (tid, label, dst.name, 0, row["created_at"]))
+    except sqlite3.Error as e:
+        dst.unlink(missing_ok=True)
+        raise RuntimeError(f"Gagal menyimpan template: {e}")
+    return row
+
+
+def generate_template(seed: int | None = None) -> dict:
+    """Buat variasi template baru (tema acak + aksen acak) lalu simpan permanen."""
+    import random
+    import template_art
+    TPL_DIR.mkdir(parents=True, exist_ok=True)
+    rng = random.Random(seed)
+    key = rng.choice(template_art.BUILTIN_ORDER) if seed is None else template_art.BUILTIN_ORDER[seed % len(template_art.BUILTIN_ORDER)]
+    theme_name = template_art.THEMES[key][0]
+    tid = _rid()
+    tmp = TPL_DIR / f".{tid}.tmp.png"
+    p = template_art.render(key, seed=seed, path=tmp)
+    final = TPL_DIR / f"{tid}.png"
+    Path(p).replace(final)
+    label = f"{theme_name} #{tid[:4].upper()}"
+    row = {"id": tid, "name": label, "file": final.name,
+           "builtin": 0, "created_at": _now(), "updated_at": _now()}
+    try:
+        import db
+        db.exec_("INSERT INTO frame_templates(id,name,file,builtin,created_at) VALUES(?,?,?,?,?)",
+                 (tid, label, final.name, 0, row["created_at"]))
+    except sqlite3.Error as e:
+        final.unlink(missing_ok=True)
+        raise RuntimeError(f"Gagal menyimpan template: {e}")
+    return row
+
+
+def delete_template(tid: str) -> bool:
+    row = _template_row(tid)
     if not row:
+        return False  # bawaan tidak bisa dihapus
+    try:
+        import db
+        db.exec_("DELETE FROM frame_templates WHERE id=?", (tid,))
+    except sqlite3.Error:
         return False
-    db.exec_("DELETE FROM frame_templates WHERE id=?", (tid,))
     (TPL_DIR / row["file"]).unlink(missing_ok=True)
     return True
 
 
-# ---------- preset branding channel ----------
+# ---------------- preset channel ----------------
 
-def list_presets():
-    return db.all_("SELECT * FROM channel_presets ORDER BY created_at DESC")
-
-
-def preset_row(pid):
-    if not _ID.match(str(pid or "")):
+def preset_row(pid: str | None) -> dict | None:
+    if not pid or not _ID.match(pid):
         return None
-    return db.one("SELECT * FROM channel_presets WHERE id=?", (pid,))
-
-
-def preset_full(pid):
-    """Row preset + path logo PNG yang sudah di-resolve (untuk render)."""
-    row = preset_row(pid)
-    if not row:
+    try:
+        import db
+        return db.one("SELECT * FROM channel_presets WHERE id=?", (pid,))
+    except sqlite3.Error:
         return None
-    logo = LOGO_DIR / row["logo_file"] if row.get("logo_file") else None
-    if logo and not logo.is_file():
-        logo = None
-    return {**row, "logo": logo}
 
 
-def _save_logo(pid: str, src) -> tuple[str, int, int]:
-    src = Path(src)
-    if src.suffix.lower() not in IMG_EXT or not src.is_file():
-        raise ValueError("File logo harus gambar PNG/JPG/WEBP")
-    _dirs()
-    out = LOGO_DIR / f"{pid}.png"
-    if not _to_png(src, out, 800):
-        raise ValueError("Logo gagal dikonversi")
-    size = _image_size(out) or (1, 1)
-    return out.name, size[0], size[1]
+def preset_full(pid: str | None) -> dict:
+    """Preset channel (row polos; logo sudah dihapus dari sistem)."""
+    return preset_row(pid) or {}
 
 
-def _clear_logo(pid: str):
-    (LOGO_DIR / f"{pid}.png").unlink(missing_ok=True)
+def list_presets() -> list[dict]:
+    try:
+        import db
+        return db.all_("SELECT * FROM channel_presets ORDER BY updated_at DESC")
+    except sqlite3.Error:
+        return []
 
 
-def save_preset(pid, name="", channel_name="", source_text="", logo_path=None, clear_logo=False):
-    """Buat (pid=None) atau perbarui preset. logo_path: path file baru; clear_logo: hapus logo."""
+def save_preset(pid: str | None, name: str, channel_name: str, source_text: str) -> dict:
     name = (name or "").strip()[:60]
     channel_name = (channel_name or "").strip()[:60]
     source_text = (source_text or "").strip()[:80]
-    if pid:
-        row = preset_row(pid)
-        if not row:
-            raise ValueError("Preset tidak ditemukan")
-        if not name:
-            name = row["name"]
-        fields = {"name": name, "channel_name": channel_name, "source_text": source_text}
-        if clear_logo:
-            _clear_logo(pid)
-            fields.update(logo_file=None, logo_w=None, logo_h=None)
-        elif logo_path:
-            fname, w, h = _save_logo(pid, logo_path)
-            fields.update(logo_file=fname, logo_w=w, logo_h=h)
-        cols = ", ".join(f"{k}=?" for k in fields)
-        db.exec_(f"UPDATE channel_presets SET {cols}, updated_at=? WHERE id=?",
-                 (*fields.values(), db.now(), pid))
-        return preset_row(pid)
-    if not name:
-        n = db.one("SELECT COUNT(*) AS c FROM channel_presets")["c"] + 1
-        name = f"Preset {n}"
-    pid = db.new_id()
-    logo_file = logo_w = logo_h = None
-    if logo_path:
-        logo_file, logo_w, logo_h = _save_logo(pid, logo_path)
-    db.exec_("INSERT INTO channel_presets(id,name,channel_name,source_text,logo_file,logo_w,logo_h,"
-             "created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)",
-             (pid, name, channel_name, source_text, logo_file, logo_w, logo_h, db.now(), db.now()))
+    if pid and preset_row(pid):
+        try:
+            import db
+            db.update("channel_presets", pid, {
+                "name": name or channel_name or "Preset",
+                "channel_name": channel_name,
+                "source_text": source_text,
+                "updated_at": _now(),
+            })
+            return preset_row(pid)
+        except sqlite3.Error as e:
+            raise RuntimeError(f"Gagal menyimpan preset: {e}")
+    pid = pid if (pid and _ID.match(pid)) else _rid()
+    now = _now()
+    try:
+        import db
+        db.exec_("INSERT INTO channel_presets(id,name,channel_name,source_text,created_at,updated_at) "
+                 "VALUES(?,?,?,?,?,?)",
+                 (pid, name or channel_name or "Preset", channel_name, source_text, now, now))
+    except sqlite3.Error as e:
+        raise RuntimeError(f"Gagal menyimpan preset: {e}")
     return preset_row(pid)
 
 
-def delete_preset(pid):
+def delete_preset(pid: str) -> bool:
     row = preset_row(pid)
     if not row:
         return False
-    db.exec_("DELETE FROM channel_presets WHERE id=?", (pid,))
-    if row.get("logo_file"):
-        (LOGO_DIR / row["logo_file"]).unlink(missing_ok=True)
+    try:
+        import db
+        db.exec_("DELETE FROM channel_presets WHERE id=?", (pid,))
+    except sqlite3.Error:
+        return False
     return True
+
+
+def prewarm():
+    """Pastikan folder aset & tabel siap; tidak membuat gambar (bawaan = file paket)."""
+    TPL_DIR.mkdir(parents=True, exist_ok=True)

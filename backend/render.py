@@ -373,21 +373,21 @@ def _tpl_video_h(src_w, src_h, W, H):
     return min(H, even(W * src_h / src_w))
 
 
-def _brand_ass(preset, W, H, vh, y, has_logo, lw=0, lh=0, pad=0):
-    """Posisi teks branding (nama channel di atas video, sumber di bawah video) untuk ASS."""
-    name = ((preset or {}).get("channel_name") or "").strip()
-    source = ((preset or {}).get("source_text") or "").strip()
-    if not name and not source:
-        return None
-    vy = (H - vh) * y
+def _brand_ass(texts, W, H, vh, y):
+    """Posisi teks identitas di area bingkai template (DI LUAR kotak video).
+
+    texts: {"name": nama channel user, "title": judul klip, "source": teks sumber}.
+    Area atas video: nama channel (kecil/samar) + judul; area bawah: teks sumber.
+    """
     out = {}
-    if name:
-        x = pad + (lw + even(vh * 0.03) if has_logo else 0)
-        yy = vy + pad + (lh // 2 if has_logo else even(vh * 0.02))
-        out["name"] = (name, int(x), int(yy))
-    if source:
-        out["source"] = (source, W // 2, int(vy + vh - pad))
-    return out
+    vy = (H - vh) * y
+    for key, dy in (("name", -215), ("title", -95), ("source", None)):
+        txt = (texts.get(key) or "").strip()
+        if not txt:
+            continue
+        yy = int(min(H - 70, vy + vh + 100)) if key == "source" else int(max(70, vy + dy))
+        out[key] = (txt, W // 2, yy)
+    return out or None
 
 
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
@@ -402,7 +402,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     brand_ass = None
     if fmt == "template916":
         # Template Frame: gambar template (atau latar gelap) sebagai base,
-        # video fit-lebar di atasnya, lalu logo channel di sudut kiri atas video.
+        # video fit-lebar di atasnya, teks identitas di area bingkai.
         opts = json.loads(clip.get("format_options") or "{}").get("template916") or {}
         tpl = brand.template_path(opts.get("template_id"))
         preset = brand.preset_full(opts.get("preset_id"))
@@ -422,24 +422,22 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         except (TypeError, ValueError):
             y = 0.5
         y = max(0.0, min(1.0, y))
+        vh = _tpl_video_h(src_w, src_h, W, H)
         parts.append(f"[tbg][base]overlay=(W-w)/2:(H-h)*{y}:eof_action=repeat[cmp]")
         top = "cmp"
-        logo = (preset or {}).get("logo")
-        if logo:
-            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(logo)]
-            vh = _tpl_video_h(src_w, src_h, W, H)
-            lh = even(vh * 0.11)
-            lw = even(lh * (preset.get("logo_w") or 1) / max(1, preset.get("logo_h") or 1))
-            pad = even(vh * 0.05)
-            parts.append(f"[{idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[logo]")
-            parts.append(f"[{top}][logo]overlay={pad}:{even((H - vh) * y) + pad}:format=auto[cmp2]")
-            top = "cmp2"
-            idx += 1
-            brand_ass = _brand_ass(preset, W, H, vh, y, True, lw, lh, pad)
-        elif preset:
-            vh = _tpl_video_h(src_w, src_h, W, H)
-            pad = even(vh * 0.05)
-            brand_ass = _brand_ass(preset, W, H, vh, y, False, 0, 0, pad)
+        # Teks identitas dipindah ke area bingkai (di luar video):
+        #   atas  = nama channel user (kecil, samar) + judul klip
+        #   bawah = teks sumber, otomatis "Sumber: <channel asli>" dari metadata yt-dlp
+        clip_title = (opts.get("title") or clip.get("hook_title") or "").strip()
+        src_txt = (opts.get("source") or "").strip() or ((preset or {}).get("source_text") or "").strip()
+        chan = (clip.get("source_channel") or "").strip()
+        if not src_txt and chan:
+            src_txt = f"Sumber: {chan}"
+        brand_ass = _brand_ass(
+            {"name": (preset or {}).get("channel_name") or "",
+             "title": clip_title,
+             "source": src_txt},
+            W, H, vh, y)
         graph += ";" + ";".join(parts)
         base_label = top
         wm_idx = idx

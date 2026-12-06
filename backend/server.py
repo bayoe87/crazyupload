@@ -726,6 +726,8 @@ class FramingIn(BaseModel):
     split_screen: bool = True
     template_id: str | None = None
     preset_id: str | None = None
+    title: Annotated[str, Field(max_length=100)] | None = None
+    source: Annotated[str, Field(max_length=100)] | None = None
 
 
 class ClipPatch(BaseModel):
@@ -1139,8 +1141,7 @@ def _brand_tpl_out(row):
 
 
 def _brand_preset_out(row):
-    return {**row, "has_logo": bool(row.get("logo_file")),
-            "logo_url": f"/brand/presets/{row['id']}/logo" if row.get("logo_file") else None}
+    return {**row}
 
 
 class BrandTemplateIn(BaseModel):
@@ -1152,8 +1153,6 @@ class BrandPresetIn(BaseModel):
     name: str = ""
     channel_name: str = ""
     source_text: str = ""
-    logo_path: str | None = None
-    clear_logo: bool = False
 
 
 @app.get("/brand/templates")
@@ -1170,6 +1169,16 @@ def brand_template_add(body: BrandTemplateIn):
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
     _cleanup_web_upload(src)
+    return {"template": _brand_tpl_out(row)}
+
+
+@app.post("/brand/templates/generate")
+def brand_template_generate():
+    """Buat variasi template baru otomatis (tema + aksen acak)."""
+    try:
+        row = brand.generate_template()
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
     return {"template": _brand_tpl_out(row)}
 
 
@@ -1195,26 +1204,19 @@ def brand_presets():
 
 @app.post("/brand/presets")
 def brand_preset_add(body: BrandPresetIn):
-    logo = _brand_logo_src(body.logo_path)
     try:
-        row = brand.save_preset(None, body.name, body.channel_name, body.source_text, logo)
+        row = brand.save_preset(None, body.name, body.channel_name, body.source_text)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
-    if logo:
-        _cleanup_web_upload(logo)
     return {"preset": _brand_preset_out(row)}
 
 
 @app.put("/brand/presets/{pid}")
 def brand_preset_update(pid: str, body: BrandPresetIn):
-    logo = _brand_logo_src(body.logo_path) if body.logo_path else None
     try:
-        row = brand.save_preset(pid, body.name, body.channel_name, body.source_text,
-                                logo, clear_logo=body.clear_logo)
+        row = brand.save_preset(pid, body.name, body.channel_name, body.source_text)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
-    if logo:
-        _cleanup_web_upload(logo)
     return {"preset": _brand_preset_out(row)}
 
 
@@ -1223,25 +1225,6 @@ def brand_preset_del(pid: str):
     if not brand.delete_preset(pid):
         raise HTTPException(404, "preset tidak ada")
     return {"ok": True}
-
-
-@app.get("/brand/presets/{pid}/logo")
-def brand_preset_logo(pid: str):
-    row = brand.preset_row(pid)
-    p = brand.LOGO_DIR / row["logo_file"] if row and row.get("logo_file") else None
-    if not p or not p.is_file():
-        raise HTTPException(404, "logo belum ada")
-    return FileResponse(p, media_type="image/png")
-
-
-def _brand_logo_src(path):
-    if not path:
-        return None
-    src = Path(path)
-    _assert_web_upload_path(src)
-    if not src.is_file():
-        raise HTTPException(400, "File logo tidak ditemukan")
-    return src
 
 
 def _cleanup_web_upload(src: Path):

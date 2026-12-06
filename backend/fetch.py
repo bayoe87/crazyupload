@@ -212,4 +212,5 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
                 heatmap.append({"s": round(s_, 2), "e": round(e_, 2), "v": round(max(0.0, min(1.0, v_)), 3)})
         except (KeyError, TypeError, ValueError):
             continue
-    return {"path": path, "title": info.get("title") or "video", "heatmap": heatmap}
+    return {"path": path, "title": info.get("title") or "video", "heatmap": heatmap,
+            "channel": (info.get("channel") or info.get("uploader") or "").strip()}

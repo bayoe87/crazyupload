@@ -72,9 +72,29 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN heat_score INTEGER NOT NULL DEFAULT 0 CHECK (heat_score BETWEEN 0 AND 100)")
     if "segments" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN segments TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments))")
+    if "source_channel" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN source_channel TEXT")
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
+    # frame_templates: penanda template bawaan
+    try:
+        ft_cols = {r[1] for r in c.execute("PRAGMA table_info(frame_templates)")}
+        if ft_cols and "builtin" not in ft_cols:
+            c.execute("ALTER TABLE frame_templates ADD COLUMN builtin INTEGER NOT NULL DEFAULT 0")
+    except sqlite3.Error:
+        pass
+    # channel_presets: logo dihapus dari sistem — drop kolom logo bila ada
+    try:
+        cp_cols = {r[1] for r in c.execute("PRAGMA table_info(channel_presets)")}
+        for col in ("logo_file", "logo_w", "logo_h"):
+            if col in cp_cols:
+                try:
+                    c.execute(f"ALTER TABLE channel_presets DROP COLUMN {col}")
+                except sqlite3.OperationalError:
+                    pass
+    except sqlite3.Error:
+        pass
     c.commit()
     _migrate_sessions_duration_check(c)
     _migrate_clips_format(c)

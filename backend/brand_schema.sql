@@ -4,7 +4,8 @@
 CREATE TABLE IF NOT EXISTS frame_templates (
   id         TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
-  file       TEXT NOT NULL,          -- nama file di DATA/assets/templates (PNG hasil konversi)
+  file       TEXT NOT NULL,          -- nama file PNG di DATA/assets/templates
+  builtin    INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL
 );
 
@@ -13,9 +14,6 @@ CREATE TABLE IF NOT EXISTS channel_presets (
   name          TEXT NOT NULL,
   channel_name  TEXT NOT NULL DEFAULT '',
   source_text   TEXT NOT NULL DEFAULT '',
-  logo_file     TEXT,                -- nama file PNG di DATA/assets/logos (NULL = tanpa logo)
-  logo_w        INTEGER,
-  logo_h        INTEGER,
   created_at    TEXT NOT NULL,
   updated_at    TEXT NOT NULL
 );

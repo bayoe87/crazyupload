@@ -399,10 +399,11 @@
               <label class="lbl" for="ed-tpl">Background template 9:16</label>
               <div class="row wrap">
                 <select id="ed-tpl" class="grow"></select>
+                <button type="button" class="ghost sm" id="ed-tpl-gen" title="Acak tema & aksen baru">✨ Buat Template Baru</button>
                 <button type="button" class="ghost sm" id="ed-tpl-upload">Unggah…</button>
                 <button type="button" class="ghost sm" id="ed-tpl-del">Hapus</button>
               </div>
-              <span class="hint">Gambar PNG/JPG vertikal 9:16. Disimpan permanen di perangkat, bisa dipakai ulang.</span>
+              <span class="hint">6 template bawaan + variasi acak atau upload PNG/JPG 9:16 sendiri. Disimpan permanen.</span>
             </div>
             <div class="inline-opt col">
               <div class="row between wrap">
@@ -413,18 +414,20 @@
                   <button type="button" class="ghost sm" id="ed-preset-del">Hapus</button>
                 </div>
               </div>
-              <div class="row wrap">
-                <div class="tpl-logo-box"><img id="ed-preset-logo-img" class="hidden" alt="Logo channel"><span class="hint" id="ed-preset-logo-empty">Belum ada logo</span></div>
-                <button type="button" class="ghost sm" id="ed-preset-logo-up">Upload logo…</button>
-              </div>
-              <label class="lbl" for="ed-preset-name">Nama channel</label>
+              <label class="lbl" for="ed-preset-name">Nama channel <span class="hint">(tampil kecil &amp; samar di atas video)</span></label>
               <input id="ed-preset-name" maxlength="60" placeholder="Nama channel kamu">
-              <label class="lbl" for="ed-preset-source">Teks sumber (di bawah video)</label>
-              <input id="ed-preset-source" maxlength="80" placeholder="Sumber: Nama Channel">
+              <label class="lbl" for="ed-preset-source">Teks sumber bawaan <span class="hint">(opsional — kosongkan agar otomatis "Sumber: channel asli")</span></label>
+              <input id="ed-preset-source" maxlength="80" placeholder="Kosongkan = otomatis dari video">
               <div class="row mt wrap">
                 <button type="button" class="primary sm" id="ed-preset-save">Simpan Preset</button>
                 <span class="hint" id="ed-preset-st"></span>
               </div>
+            </div>
+            <div class="inline-opt col">
+              <label class="lbl" for="ed-tpl-title">Judul di atas template <span class="hint">(kosongkan = judul hook AI)</span></label>
+              <input id="ed-tpl-title" maxlength="100" placeholder="Otomatis dari judul hook">
+              <label class="lbl" for="ed-tpl-source">Teks sumber di bawah template <span class="hint">(kosongkan = otomatis "Sumber: channel video")</span></label>
+              <input id="ed-tpl-source" maxlength="100" placeholder="Otomatis dari metadata video">
             </div>
             <label class="lbl" for="ed-tpl-y">Posisi vertikal video <input id="ed-tpl-y" type="range" min="0" max="1" step="0.01" value="0.5"></label>
           </div>

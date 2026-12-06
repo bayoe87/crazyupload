@@ -102,10 +102,14 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     a = f"{round((1 - max(0.05, min(1.0, watermark_opacity))) * 255):02X}"
     wm_style = (f"Style: WM,Poppins SemiBold,{max(14, round(44 * scale))},&H{a}FFFFFF,&H{a}FFFFFF,&H{a}000000,"
                 f"&H{a}000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,7,0,0,0,1\n")
-    brand_style = (f"Style: Brand,Poppins SemiBold,{max(16, round(54 * scale))},&H00FFFFFF,&H00FFFFFF,"
-                   f"&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{max(1, round(4 * scale))},0,5,40,40,0,1\n"
-                   f"Style: BrandSm,Poppins SemiBold,{max(14, round(38 * scale))},&H00FFFFFF,&H00FFFFFF,"
-                   f"&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,5,40,40,0,1\n")
+    # Teks identitas Template Frame: nama channel samar (40%), judul tebal, sumber kecil.
+    brand_style = (
+        f"Style: BrandGhost,Poppins SemiBold,{max(14, round(42 * scale))},&H99FFFFFF,&H99FFFFFF,"
+        f"&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,60,60,0,1\n"
+        f"Style: BrandTitle,Poppins ExtraBold,{max(20, round(68 * scale))},&H00FFFFFF,&H00FFFFFF,"
+        f"&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,{max(2, round(5 * scale))},0,5,60,60,0,1\n"
+        f"Style: BrandSm,Poppins SemiBold,{max(14, round(36 * scale))},&HCCFFFFFF,&HCCFFFFFF,"
+        f"&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,5,60,60,0,1\n")
 
     head = (
         "[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
@@ -131,14 +135,11 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         lines.append(f"Dialogue: 2,{ass_time(0)},{ass_time(total_dur + 1)},WM,,0,0,0,,"
                      f"{{\\an{an}\\pos({x},{y})}}{clean(watermark_text)}")
     if brand:
-        bn = brand.get("name")
-        if bn and bn[0]:
-            lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},Brand,,0,0,0,,"
-                         f"{{\\an4\\pos({bn[1]},{bn[2]})}}{clean(bn[0])}")
-        bs = brand.get("source")
-        if bs and bs[0]:
-            lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},BrandSm,,0,0,0,,"
-                         f"{{\\an2\\pos({bs[1]},{bs[2]})}}{clean(bs[0])}")
+        for key, st_name in (("name", "BrandGhost"), ("title", "BrandTitle"), ("source", "BrandSm")):
+            b = brand.get(key)
+            if b and b[0]:
+                lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},{st_name},,0,0,0,,"
+                             f"{{\\an5\\pos({b[1]},{b[2]})}}{clean(b[0])}")
     if subtitles:
         offset = 0.0
         # pemecahan layar: maksimal 4 kata per baris (preset bisa memilih 2-4)
