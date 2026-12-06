@@ -7,15 +7,30 @@ import os
 import re
 from pathlib import Path
 
+import brand
 import tracking
 from captions import build_ass
-from config import FFMPEG, FONTS
+from config import CUSTOM_FONTS, FFMPEG, FONTS
 
 SIZES = {
     "916": {"720p": (720, 1280), "1080p": (1080, 1920), "2k": (1440, 2560), "4k": (2160, 3840)},
     "square": {"720p": (720, 720), "1080p": (1080, 1080), "2k": (1440, 1440), "4k": (2160, 2160)},
     "landscape": {"720p": (1280, 720), "1080p": (1920, 1080), "2k": (2560, 1440), "4k": (3840, 2160)},
 }
+
+# Preset kualitas encode per resolusi output: CRF makin kecil = makin tajam & file makin besar,
+# maxrate/bufsize jadi plafon bitrate VBV supaya file tidak membengkak di adegan ramai.
+QUALITY_PRESETS = {
+    "720p":  {"crf": "23", "maxrate": "4M",  "bufsize": "8M"},   # Hemat Ukuran
+    "1080p": {"crf": "20", "maxrate": "8M",  "bufsize": "16M"},  # Full HD (Rekomendasi)
+    "2k":    {"crf": "18", "maxrate": "16M", "bufsize": "32M"},  # Tinggi
+    "4k":    {"crf": "16", "maxrate": "30M", "bufsize": "60M"},  # Maksimal
+}
+DEFAULT_QUALITY = {"crf": "19", "maxrate": None, "bufsize": None}
+
+
+def quality_preset(resolution) -> dict:
+    return QUALITY_PRESETS.get(resolution, DEFAULT_QUALITY)
 
 
 def even(x):
@@ -148,6 +163,11 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gam
     """Koordinat crop (w,h,x,y) dan tinggi panel dalam piksel output untuk editor dan FFmpeg."""
     opts = framing or {}
     mode = opts.get("mode", "auto")
+    if fmt == "template916":
+        # Template Frame: latar = gambar template, video 16:9 fit-lebar di tengah,
+        # branding channel (logo/nama/sumber) dirender di overlay_graph.
+        return [{"s": 0.0, "e": 0.0, "kind": "template", "y": opts.get("y", 0.5),
+                 "template_id": opts.get("template_id"), "preset_id": opts.get("preset_id")}]
     if fmt == "blurbg916" or mode == "fit" or (fmt == "landscape" and mode == "auto"):
         kind = "blur" if (opts.get("background") or ("blur" if fmt == "blurbg916" else "black")) == "blur" else "fit"
         color = opts.get("color")
@@ -160,7 +180,11 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gam
         return [{"s": 0.0, "e": 0.0, "kind": "single", "boxes": [box]}]
     if fmt in ("face916", "square"):
         if analysis and analysis.get("shots"):
-            segs = tracking.layout_segments(analysis, W / H, src_w, src_h, allow_dual=(fmt == "face916"))
+            # Face 9:16: saklar "2 Layar Terbagi" (format_options.split_screen) menentukan
+            # boleh/tidaknya shot 2 wajah dipecah jadi 2 panel atas-bawah.
+            segs = tracking.layout_segments(
+                analysis, W / H, src_w, src_h,
+                allow_dual=(fmt == "face916" and opts.get("split_screen", True)))
         else:
             w, h, x, y = center_crop(src_w, src_h, W / H)
             segs = [{"s": 0.0, "e": 0.0, "kind": "single", "boxes": [(w, h, x, y)]}]
@@ -211,6 +235,9 @@ def _gaming_layout(seg, sw, sh, W, H, split, gc):
 
 def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gaming_crop=None, framing=None):
     segs = format_layout(fmt, src_w, src_h, W, H, gaming_split, analysis, gaming_crop, framing)
+    if segs[0]["kind"] == "template":
+        # video 16:9 utuh, lebarnya = lebar output; latar & branding ditambah di overlay_graph
+        return f"[0:v]scale={W}:-2:flags=lanczos,setsar=1[base]", None
     if segs[0]["kind"] not in ("fit", "blur"):
         pos = [(s["s"], s["e"], s["top"] / H if s["kind"] == "gaming"
                 else 0.5 if s["kind"] == "dual" else None) for s in segs]
@@ -321,13 +348,101 @@ def clip_segments(clip: dict, source_dur: float | None = None) -> list[tuple[flo
     return [(round(h_start, 3), round(h_end, 3)), (round(m_start, 3), round(m_end, 3))]
 
 
-def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs, preview=False):
+def _stage_fonts(work: Path):
+    """Salin font bawaan + custom_fonts/ ke work/fonts agar libass menemukan semua family.
+
+    fontsdir libass hanya menerima satu direktori, jadi keduanya disatukan di folder kerja.
+    """
+    import shutil
+
+    dst = work / "fonts"
+    try:
+        dst.mkdir(exist_ok=True)
+        for p in list(FONTS.glob("*.ttf")) + list(FONTS.glob("*.otf")) + \
+                 list(CUSTOM_FONTS.glob("*.ttf")) + list(CUSTOM_FONTS.glob("*.otf")):
+            shutil.copy2(p, dst / p.name)
+        return "fonts" if any(dst.iterdir()) else None
+    except OSError:
+        return None
+
+
+def _tpl_video_h(src_w, src_h, W, H):
+    """Perkiraan tinggi video hasil scale=W:-2 (dipakai untuk posisi logo/teks branding)."""
+    if not src_w or not src_h:
+        return H // 2
+    return min(H, even(W * src_h / src_w))
+
+
+def _brand_ass(preset, W, H, vh, y, has_logo, lw=0, lh=0, pad=0):
+    """Posisi teks branding (nama channel di atas video, sumber di bawah video) untuk ASS."""
+    name = ((preset or {}).get("channel_name") or "").strip()
+    source = ((preset or {}).get("source_text") or "").strip()
+    if not name and not source:
+        return None
+    vy = (H - vh) * y
+    out = {}
+    if name:
+        x = pad + (lw + even(vh * 0.03) if has_logo else 0)
+        yy = vy + pad + (lh // 2 if has_logo else even(vh * 0.02))
+        out["name"] = (name, int(x), int(yy))
+    if source:
+        out["source"] = (source, W // 2, int(vy + vh - pad))
+    return out
+
+
+def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
+                  preview=False, src_w=0, src_h=0):
     import json
 
     fmt = clip["format"]
     start, end = float(clip["start_s"]), float(clip["end_s"])
     wm = watermark or {}
     extra_inputs = []
+    base_label = "base"
+    brand_ass = None
+    if fmt == "template916":
+        # Template Frame: gambar template (atau latar gelap) sebagai base,
+        # video fit-lebar di atasnya, lalu logo channel di sudut kiri atas video.
+        opts = json.loads(clip.get("format_options") or "{}").get("template916") or {}
+        tpl = brand.template_path(opts.get("template_id"))
+        preset = brand.preset_full(opts.get("preset_id"))
+        idx = wm_idx
+        parts = []
+        if tpl:
+            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(tpl)]
+            parts.append(f"[{idx}:v]scale={W}:{H}:force_original_aspect_ratio=increase,"
+                         f"crop={W}:{H},setsar=1,fps=30[tbg]")
+            idx += 1
+        else:
+            total = sum(max(0.0, e - s) for s, e in segs) + 2.0
+            parts.append(f"color=c=0x0B0F17:s={W}x{H}:r=30:d={total:.1f},"
+                         f"format=yuv420p,setsar=1,fps=30[tbg]")
+        try:
+            y = float(opts.get("y", 0.5))
+        except (TypeError, ValueError):
+            y = 0.5
+        y = max(0.0, min(1.0, y))
+        parts.append(f"[tbg][base]overlay=(W-w)/2:(H-h)*{y}:eof_action=repeat[cmp]")
+        top = "cmp"
+        logo = (preset or {}).get("logo")
+        if logo:
+            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(logo)]
+            vh = _tpl_video_h(src_w, src_h, W, H)
+            lh = even(vh * 0.11)
+            lw = even(lh * (preset.get("logo_w") or 1) / max(1, preset.get("logo_h") or 1))
+            pad = even(vh * 0.05)
+            parts.append(f"[{idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[logo]")
+            parts.append(f"[{top}][logo]overlay={pad}:{even((H - vh) * y) + pad}:format=auto[cmp2]")
+            top = "cmp2"
+            idx += 1
+            brand_ass = _brand_ass(preset, W, H, vh, y, True, lw, lh, pad)
+        elif preset:
+            vh = _tpl_video_h(src_w, src_h, W, H)
+            pad = even(vh * 0.05)
+            brand_ass = _brand_ass(preset, W, H, vh, y, False, 0, 0, pad)
+        graph += ";" + ";".join(parts)
+        base_label = top
+        wm_idx = idx
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))
@@ -337,11 +452,9 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         ox = f"{m}" if pos in ("tl", "bl") else f"W-w-{m}"
         oy = f"{m}" if pos in ("tl", "tr") else f"H-h-{m}"
         graph += (f";[{wm_idx}:v]scale={ww}:-2:flags=lanczos,format=rgba,colorchannelmixer=aa={op:.2f}[wm];"
-                  f"[base][wm]overlay={ox}:{oy}:format=auto[basew]")
+                  f"[{base_label}][wm]overlay={ox}:{oy}:format=auto[basew]")
         base_label = "basew"
-        extra_inputs = ["-loop", "1", "-i", str(wm["image"])]
-    else:
-        base_label = "base"
+        extra_inputs += ["-loop", "1", "-i", str(wm["image"])]
     wm_text = wm.get("text", "").strip() if wm.get("mode") == "text" else ""
 
     subs = bool(clip.get("subtitle_on", 1))
@@ -356,12 +469,18 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                       subtitles=subs, title=title, title_y=title_y,
                       watermark_text=wm_text, watermark_pos=wm.get("position", "tr"),
                       watermark_opacity=float(wm.get("opacity", 0.85)),
-                      segments=segs),
+                      segments=segs, brand=brand_ass),
             encoding="utf-8",
         )
         # ffmpeg dijalankan dengan cwd=work, jadi ASS & fontsdir dirujuk relatif:
         # tidak ada titik dua / apostrof / spasi dari path user di dalam filtergraph.
-        fontsdir = f":fontsdir={rel_filter_path(FONTS, work)}" if FONTS.exists() else ""
+        staged = _stage_fonts(work)
+        if staged:
+            fontsdir = f":fontsdir={staged}"
+        elif FONTS.exists():
+            fontsdir = f":fontsdir={rel_filter_path(FONTS, work)}"
+        else:
+            fontsdir = ""
         graph += f";[{base_label}]ass={ass.name}{fontsdir}[v]"
     else:
         graph += f";[{base_label}]null[v]"
@@ -412,11 +531,13 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         audio_map = "0:a:0"
         wm_idx = 1
 
-    graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs)
+    graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
+                                        src_w=src_w, src_h=src_h)
 
     tmp = out_path.with_name(out_path.stem + ".part.mp4")
     try:
-        _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs, on_progress)
+        _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs, on_progress,
+                resolution=clip.get("resolution"))
     except BaseException:
         tmp.unlink(missing_ok=True)  # batal / gagal: jangan tinggalkan file setengah jadi
         raise
@@ -453,7 +574,8 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
         graph = segments_graph([shot], W, H)
     source = f"scale={src_w}:{src_h},setsar=1,setpts=PTS-STARTPTS+{timestamp:.6f}/TB"
     graph = graph.replace("[0:v]", f"[0:v]{source},", 1)
-    graph, extra = overlay_graph(graph, 1, clip, words, W, H, work, style, watermark, cap_pos, segs, preview=True)
+    graph, extra = overlay_graph(graph, 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
+                                 preview=True, src_w=src_w, src_h=src_h)
     out = work / "preview.jpg"
     job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src, *extra,
              "-filter_complex", graph, "-map", "[v]", "-frames:v", "1", "-q:v", "2", out],
@@ -461,10 +583,16 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
     return out.read_bytes()
 
 
-def _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs=(), on_progress=None):
+def _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs=(), on_progress=None,
+            resolution="1080p"):
+    q = quality_preset(resolution)
+    vargs = ["-c:v", "libx264", "-preset", "veryfast", "-crf", q["crf"]]
+    if q["maxrate"]:
+        vargs += ["-maxrate", q["maxrate"], "-bufsize", q["bufsize"]]
+    vargs += ["-pix_fmt", "yuv420p"]
     job.run([
         FFMPEG, "-hide_banner", "-nostats", "-progress", "pipe:1", "-y", *input_args, *extra_inputs,
         "-filter_complex", graph, "-map", "[v]", "-map", audio_map, "-shortest",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
+        *vargs,
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", tmp,
     ], cwd=work, on_progress=on_progress, total_s=dur)

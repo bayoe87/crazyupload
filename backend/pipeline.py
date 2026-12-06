@@ -21,7 +21,7 @@ from proc import Cancelled, Job, probe
 from render import clip_segments, render_clip
 import styles
 from tracking import analyze
-from transcribe import transcribe_online
+from transcribe import transcribe_gemini, transcribe_online
 
 _q: "queue.Queue[tuple]" = queue.Queue()
 _jobs: dict[str, Job] = {}
@@ -131,7 +131,7 @@ def create_session(params: dict) -> dict:
     provider = params.get("provider") or st.get("provider") or "groq"
     model = params.get("model") or st.get("model") or "openai/gpt-oss-120b"
     tmode = params.get("transcribe_mode") or st.get("transcribe_mode") or "online"
-    if tmode not in ("offline", "online"):
+    if tmode not in ("offline", "online", "gemini"):
         tmode = "online"
     clip_count = max(1, min(10, int(params.get("clip_count") or st.get("clip_count") or 5)))
     clip_dur = params.get("clip_duration") or st.get("clip_duration") or "30-60"
@@ -348,6 +348,11 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 item["path"], item["info"]["duration"],
                 st_cur.get("whisper_model") or "small", s["language"], job, sub_ev_tr,
             )
+        elif s["transcribe_mode"] == "gemini":
+            tr = transcribe_gemini(
+                item["path"], item["info"]["duration"], item["work"],
+                keys.get("gemini"), s["language"], job, sub_ev_tr,
+            )
         else:
             tr = transcribe_online(
                 item["path"], item["info"]["duration"], item["work"],
@@ -531,6 +536,8 @@ def _run_pipeline(sid, opts, job: Job):
         from whisper_local import transcribe_offline
         tr = transcribe_offline(src, info["duration"], db.get_settings().get("whisper_model") or "small",
                                 s["language"], job, ev)
+    elif s["transcribe_mode"] == "gemini":
+        tr = transcribe_gemini(src, info["duration"], work, keys.get("gemini"), s["language"], job, ev)
     else:
         tr = transcribe_online(src, info["duration"], work, keys.get("groq"), s["language"], job, ev)
     db.exec_("INSERT OR REPLACE INTO transcripts(session_id, engine, words, segments, created_at) VALUES(?,?,?,?,?)",

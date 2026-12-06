@@ -33,6 +33,9 @@
   <button class="nav" data-view="history">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>History</span>
   </button>
+  <button class="nav" data-view="schedule">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
+  </button>
   <button class="nav" data-view="settings">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Pengaturan</span>
   </button>
@@ -47,10 +50,6 @@
       <button type="button" data-theme="glass" title="Liquid Glass">Glass</button>
       <button type="button" data-theme="light" title="Studio Light">Light</button>
     </div>
-    <button class="update-btn hidden" id="side-update" type="button" title="Update Klipku ke versi terbaru">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
-      <span id="side-update-lbl">Update tersedia</span>
-    </button>
     <button class="support-btn" id="open-support" type="button" title="Dukung kreator via YouTube atau Saweria">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7-4.4-9-8.6C1.4 8.5 3.6 5 7.2 5c2 0 3.6 1 4.8 2.6C13.2 6 14.8 5 16.8 5c3.6 0 5.8 3.5 4.2 6.9-2 4.2-9 8.6-9 8.6Z"/></svg>
       <span>Dukung Kreator</span>
@@ -105,6 +104,10 @@
             <button role="radio" data-v="blurbg916" aria-checked="false">
               <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="24" width="36" height="16" rx="2"/></svg>
               <b>Blur BG</b><small>Video utuh, latar blur.</small>
+            </button>
+            <button role="radio" data-v="template916" aria-checked="false">
+              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="26" width="36" height="14" rx="2"/><circle class="hl" cx="26" cy="12" r="4"/></svg>
+              <b>Template Frame</b><small>Video 16:9 + bingkai &amp; branding.</small>
             </button>
             <button role="radio" data-v="square" aria-checked="false">
               <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="12" y="12" width="40" height="40" rx="4"/><circle class="hl" cx="32" cy="28" r="6"/></svg>
@@ -285,7 +288,8 @@
           <button type="button" role="tab" class="tab-btn on" data-edtab="framing" aria-selected="true">1. Framing</button>
           <button type="button" role="tab" class="tab-btn" data-edtab="caption" aria-selected="false">2. Caption &amp; Terjemah</button>
           <button type="button" role="tab" class="tab-btn" data-edtab="trim" aria-selected="false">3. Durasi &amp; Hook</button>
-          <button type="button" role="tab" class="tab-btn" data-edtab="export" aria-selected="false">4. Ekspor Multi-Format</button>
+          <button type="button" role="tab" class="tab-btn" data-edtab="thumb" aria-selected="false">4. Thumbnail</button>
+          <button type="button" role="tab" class="tab-btn" data-edtab="export" aria-selected="false">5. Ekspor Multi-Format</button>
         </div>
 
         <!-- TAB 1: FRAMING -->
@@ -296,12 +300,17 @@
               <button data-v="face916">Face 9:16</button>
               <button data-v="gaming916">Gaming</button>
               <button data-v="blurbg916">Blur BG</button>
+              <button data-v="template916">Template Frame</button>
               <button data-v="square">Square</button>
               <button data-v="landscape">Landscape</button>
             </div>
             <div class="row gap-l mt wrap">
               <label class="switch"><input type="checkbox" id="ed-face"><span class="sw"></span>Ikuti wajah</label>
               <label class="switch"><input type="checkbox" id="ed-subs"><span class="sw"></span>Subtitle</label>
+            </div>
+            <div class="row gap-l mt wrap">
+              <label class="switch hidden" id="ed-split-screen-row"><input type="checkbox" id="ed-split-screen" checked><span class="sw"></span>2 Layar Terbagi (Split Screen)</label>
+              <span class="hint hidden" id="ed-split-screen-hint">Untuk Face 9:16 — saat ON, 2 pembicara tampil berdampingan atas-bawah; saat OFF, selalu 1 layar mengikuti wajah utama.</span>
             </div>
             <div class="inline-opt col hidden" id="ed-framing">
               <label id="ed-framing-mode-label">Framing <select id="ed-framing-mode">
@@ -383,6 +392,42 @@
               </div>
             </div>
           </div>
+
+          <div class="panel hidden" id="ed-template-panel">
+            <h2>Template Frame &amp; Branding Channel</h2>
+            <div class="inline-opt col">
+              <label class="lbl" for="ed-tpl">Background template 9:16</label>
+              <div class="row wrap">
+                <select id="ed-tpl" class="grow"></select>
+                <button type="button" class="ghost sm" id="ed-tpl-upload">Unggah…</button>
+                <button type="button" class="ghost sm" id="ed-tpl-del">Hapus</button>
+              </div>
+              <span class="hint">Gambar PNG/JPG vertikal 9:16. Disimpan permanen di perangkat, bisa dipakai ulang.</span>
+            </div>
+            <div class="inline-opt col">
+              <div class="row between wrap">
+                <span class="lbl">Preset channel</span>
+                <div class="row wrap">
+                  <select id="ed-preset" class="sm-sel"></select>
+                  <button type="button" class="ghost sm" id="ed-preset-new">+ Tambah Baru</button>
+                  <button type="button" class="ghost sm" id="ed-preset-del">Hapus</button>
+                </div>
+              </div>
+              <div class="row wrap">
+                <div class="tpl-logo-box"><img id="ed-preset-logo-img" class="hidden" alt="Logo channel"><span class="hint" id="ed-preset-logo-empty">Belum ada logo</span></div>
+                <button type="button" class="ghost sm" id="ed-preset-logo-up">Upload logo…</button>
+              </div>
+              <label class="lbl" for="ed-preset-name">Nama channel</label>
+              <input id="ed-preset-name" maxlength="60" placeholder="Nama channel kamu">
+              <label class="lbl" for="ed-preset-source">Teks sumber (di bawah video)</label>
+              <input id="ed-preset-source" maxlength="80" placeholder="Sumber: Nama Channel">
+              <div class="row mt wrap">
+                <button type="button" class="primary sm" id="ed-preset-save">Simpan Preset</button>
+                <span class="hint" id="ed-preset-st"></span>
+              </div>
+            </div>
+            <label class="lbl" for="ed-tpl-y">Posisi vertikal video <input id="ed-tpl-y" type="range" min="0" max="1" step="0.01" value="0.5"></label>
+          </div>
         </div>
 
         <!-- TAB 2: CAPTION & TERJEMAH -->
@@ -402,13 +447,18 @@
             <details id="ed-custom">
               <summary>Buat preset sendiri dari gaya ini</summary>
               <div class="grid2 tight">
-                <div><label class="lbl" for="cs-font">Font</label><select id="cs-font"></select></div>
+                <div><label class="lbl" for="cs-font">Font</label>
+                  <div class="row">
+                    <select id="cs-font" class="grow"></select>
+                    <button type="button" class="ghost xs" id="cs-font-add" title="Unggah font .TTF/.OTF baru">+ Font</button>
+                  </div>
+                </div>
                 <div><label class="lbl" for="cs-size">Ukuran</label><input type="number" id="cs-size" min="20" max="200"></div>
                 <div><label class="lbl" for="cs-color">Warna teks</label><input type="color" id="cs-color"></div>
                 <div><label class="lbl" for="cs-hi">Warna kata aktif</label><input type="color" id="cs-hi"></div>
                 <div><label class="lbl" for="cs-outline">Warna garis / kotak</label><input type="color" id="cs-outline"></div>
                 <div><label class="lbl" for="cs-opx">Tebal garis</label><input type="number" id="cs-opx" min="0" max="40"></div>
-                <div><label class="lbl" for="cs-wpl">Kata per baris</label><input type="number" id="cs-wpl" min="1" max="8"></div>
+                <div><label class="lbl" for="cs-wpl">Kata per baris (2–4)</label><input type="number" id="cs-wpl" min="1" max="4"></div>
                 <div><label class="lbl" for="cs-pos">Posisi vertikal (%)</label><input type="number" id="cs-pos" min="5" max="95"></div>
                 <label class="switch"><input type="checkbox" id="cs-upper"><span class="sw"></span>Huruf besar</label>
                 <label class="switch"><input type="checkbox" id="cs-box"><span class="sw"></span>Kotak di belakang teks</label>
@@ -497,13 +547,89 @@
           </div>
         </div>
 
-        <!-- TAB 4: EKSPOR MULTI-FORMAT -->
+        <!-- TAB 4: THUMBNAIL -->
+        <div class="tab-pane" data-edpane="thumb">
+          <div class="panel">
+            <h2>Generator Thumbnail</h2>
+            <div class="thumb-wrap"><canvas id="th-canvas" width="1280" height="720"></canvas></div>
+            <div class="inline-opt col">
+              <label class="lbl" for="th-frame">Frame video <b class="tnum" id="th-frame-val">0:00</b></label>
+              <input id="th-frame" type="range" min="0" max="1000" step="1" value="0">
+              <div class="grid2 tight">
+                <div><label class="lbl" for="th-contrast">Kontras face</label><input id="th-contrast" type="range" min="50" max="200" value="115"></div>
+                <div><label class="lbl" for="th-sharp">Ketajaman</label><input id="th-sharp" type="range" min="0" max="200" value="110"></div>
+              </div>
+              <span class="hint">Geser slider untuk memilih momen terbaik; kontras &amp; ketajaman membuat wajah lebih menonjol.</span>
+            </div>
+          </div>
+          <div class="panel">
+            <h2>Desain judul</h2>
+            <div class="grid2 tight">
+              <div><label class="lbl" for="th-preset">Template gaya</label>
+                <select id="th-preset">
+                  <option value="podcast">Podcast Viral</option>
+                  <option value="news">Breaking News / Edukasi</option>
+                  <option value="gaming">Gaming / Anime Glow</option>
+                  <option value="minimal">Minimalis Estetik</option>
+                  <option value="custom" selected>Kustom Bebas</option>
+                </select>
+              </div>
+              <div><label class="lbl" for="th-font">Font</label>
+                <div class="row">
+                  <select id="th-font" class="grow"></select>
+                  <button type="button" class="ghost xs" id="th-font-add" title="Tambah font .TTF/.OTF">+ Font</button>
+                </div>
+              </div>
+            </div>
+            <div class="grid2 tight">
+              <div><label class="lbl" for="th-size">Ukuran font</label><input id="th-size" type="range" min="24" max="140" value="72"></div>
+              <div><label class="lbl" for="th-wpl">Maks kata per baris</label><input id="th-wpl" type="range" min="2" max="8" value="5"></div>
+            </div>
+            <div class="grid2 tight">
+              <div><label class="lbl" for="th-color">Warna teks</label><input id="th-color" type="color" value="#FFFFFF"></div>
+              <div><label class="lbl" for="th-hi">Warna kata kunci</label><input id="th-hi" type="color" value="#FFD400"></div>
+              <div><label class="lbl" for="th-outline">Warna outline</label><input id="th-outline" type="color" value="#000000"></div>
+              <div><label class="lbl" for="th-shadow">Warna glow/bayangan</label><input id="th-shadow" type="color" value="#000000"></div>
+            </div>
+            <div class="grid2 tight">
+              <div><label class="lbl" for="th-opx">Tebal outline</label><input id="th-opx" type="range" min="0" max="16" value="6"></div>
+              <div><label class="lbl" for="th-blur">Kekuatan bayangan</label><input id="th-blur" type="range" min="0" max="40" value="0"></div>
+              <div><label class="lbl" for="th-posx">Posisi horizontal (%)</label><input id="th-posx" type="range" min="10" max="90" value="50"></div>
+              <div><label class="lbl" for="th-posy">Posisi vertikal (%)</label><input id="th-posy" type="range" min="10" max="90" value="78"></div>
+            </div>
+            <label class="switch"><input type="checkbox" id="th-upper" checked><span class="sw"></span>HURUF BESAR</label>
+            <div class="mt">
+              <label class="lbl" for="th-title">Judul (diambil otomatis dari Hook AI)</label>
+              <input id="th-title" maxlength="120">
+            </div>
+            <div class="mt">
+              <label class="lbl" for="th-keys">Kata kunci highlight <span class="hint">(kosongkan = otomatis pilih 1–2 kata penting)</span></label>
+              <input id="th-keys" placeholder="mis. rahasia, viral">
+            </div>
+            <div class="row mt wrap">
+              <button class="primary sm" id="th-dl-jpg" type="button">Download JPG</button>
+              <button class="ghost sm" id="th-dl-png" type="button">Download PNG</button>
+              <span class="hint" id="th-st"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: EKSPOR MULTI-FORMAT -->
         <div class="tab-pane" data-edpane="export">
           <div class="panel" id="ed-exports">
             <h2>Ekspor beberapa format sekaligus</h2>
             <p class="hint">Antrekan beberapa kombinasi rasio dan resolusi dari klip ini tanpa menimpa file utama.</p>
             <fieldset><legend>Format</legend><div id="export-formats"></div></fieldset>
-            <fieldset><legend>Resolusi</legend><div id="export-resolutions"></div></fieldset>
+            <div>
+              <label class="lbl" for="export-quality">Kualitas ekspor</label>
+              <select id="export-quality">
+                <option value="720p">720p — Hemat Ukuran</option>
+                <option value="1080p" selected>1080p — Full HD (Rekomendasi)</option>
+                <option value="2k">2K — Tinggi</option>
+                <option value="4k">4K — Maksimal</option>
+              </select>
+              <p class="hint" id="export-quality-hint"></p>
+            </div>
             <button class="primary sm" id="export-submit" type="button">Simpan &amp; ekspor pilihan</button>
             <div id="export-list"></div>
           </div>
@@ -563,6 +689,98 @@
     <div id="history-list" class="list"></div>
   </section>
 
+  <!-- Jadwal & Auto Upload -->
+  <section id="view-schedule" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Jadwal &amp; Auto Upload</h1>
+        <p class="hint">Kelola akun media sosial, jadwalkan massal klip hasil render, pantau status &amp; log upload.</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row between wrap">
+        <h2>Akun media sosial</h2>
+        <button class="primary sm" id="up-acc-new" type="button">+ Tambah Akun</button>
+      </div>
+      <div id="up-quota" class="row wrap gap-l"></div>
+      <div class="table-wrap"><table class="tbl" id="up-accounts"></table></div>
+      <div id="up-acc-form" class="hidden">
+        <div class="grid2 tight">
+          <div><label class="lbl" for="upa-platform">Platform</label>
+            <select id="upa-platform">
+              <option value="youtube">YouTube Shorts</option>
+              <option value="tiktok">TikTok</option>
+              <option value="instagram">Instagram Reels</option>
+              <option value="facebook">Facebook Reels</option>
+            </select>
+          </div>
+          <div><label class="lbl" for="upa-name">Nama akun</label><input id="upa-name" maxlength="80" placeholder="mis. Channel Utama"></div>
+          <div><label class="lbl" for="upa-quota">Kuota upload per hari</label><input id="upa-quota" type="number" min="1" max="500" value="20"></div>
+        </div>
+        <div id="upa-creds" class="grid2 tight"></div>
+        <p class="hint" id="upa-creds-hint"></p>
+        <div class="row mt wrap">
+          <button class="primary sm" id="upa-save" type="button">Simpan Akun</button>
+          <button class="ghost sm" id="upa-cancel" type="button">Batal</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Jadwalkan massal</h2>
+      <div class="grid2">
+        <div>
+          <label class="lbl">Pilih klip (sudah dirender)</label>
+          <div id="up-clips" class="pick-list"></div>
+        </div>
+        <div>
+          <label class="lbl">Pilih akun tujuan</label>
+          <div id="up-acc-pick" class="pick-list"></div>
+        </div>
+      </div>
+      <div class="grid2 tight">
+        <div><label class="lbl" for="upb-start">Mulai tanggal &amp; jam</label><input id="upb-start" type="datetime-local"></div>
+        <div><label class="lbl" for="upb-interval">Interval antar posting (menit)</label><input id="upb-interval" type="number" min="15" max="1440" value="120"></div>
+        <div><label class="lbl" for="upb-dmin">Jeda acak min (menit)</label><input id="upb-dmin" type="number" min="0" max="60" value="3"></div>
+        <div><label class="lbl" for="upb-dmax">Jeda acak maks (menit)</label><input id="upb-dmax" type="number" min="0" max="120" value="10"></div>
+      </div>
+      <div class="grid2 tight">
+        <div><label class="lbl" for="upb-title-tpl">Template judul <span class="hint">(opsional, {title} = hook AI)</span></label><input id="upb-title-tpl" maxlength="100" placeholder="{title}"></div>
+        <div><label class="lbl" for="upb-tags">Hashtag <span class="hint">(kosongkan = otomatis)</span></label><input id="upb-tags" maxlength="300" placeholder="#fyp #Shorts"></div>
+      </div>
+      <label class="lbl" for="upb-desc">Deskripsi (opsional, kosongkan = judul hook)</label>
+      <textarea id="upb-desc" rows="2" maxlength="2000"></textarea>
+      <div class="row mt wrap">
+        <button class="primary sm" id="upb-go" type="button">Jadwalkan terpilih</button>
+        <span class="hint" id="upb-st"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row between wrap">
+        <h2>Antrean upload</h2>
+        <div class="row wrap">
+          <select id="upq-filter" class="sm-sel">
+            <option value="">Semua status</option>
+            <option value="scheduled">Menunggu Jadwal</option>
+            <option value="uploading">Sedang Upload</option>
+            <option value="done">Berhasil</option>
+            <option value="failed">Gagal</option>
+            <option value="cancelled">Dibatalkan</option>
+          </select>
+          <button class="ghost sm" id="upq-refresh" type="button">Muat ulang</button>
+        </div>
+      </div>
+      <div class="table-wrap"><table class="tbl" id="up-queue"></table></div>
+    </div>
+
+    <div class="panel">
+      <h2>Log aktivitas</h2>
+      <div class="table-wrap"><table class="tbl" id="up-logs"></table></div>
+    </div>
+  </section>
+
   <!-- S12 + S13: Pengaturan 4-Tab -->
   <section id="view-settings" class="view">
     <h1>Pengaturan</h1>
@@ -570,7 +788,7 @@
       <button type="button" role="tab" class="tab-btn on" data-sttab="ai" aria-selected="true">AI &amp; Transkrip</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="appearance" aria-selected="false">Tampilan &amp; Watermark</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="youtube" aria-selected="false">YouTube &amp; Folder</button>
-      <button type="button" role="tab" class="tab-btn" data-sttab="engine" aria-selected="false">Mesin &amp; Update</button>
+      <button type="button" role="tab" class="tab-btn" data-sttab="engine" aria-selected="false">Mesin</button>
     </div>
 
     <!-- TAB AI & TRANSKRIP -->
@@ -593,8 +811,8 @@
           </div>
         </div>
         <h3>API key</h3>
-        <p class="hint desktop-only">Disimpan aman di Keychain / Credential Manager sistem. Kamu bebas pakai <b>Gemini</b>, <b>OpenRouter</b>, atau <b>Groq</b> sebagai AI utama. Key Groq hanya diperlukan untuk transkrip online (tanpa key Groq, pilih Mode Transkrip <b>Offline</b> di bawah).</p>
-        <p class="hint hidden" id="web-keys-note">Key yang dimasukkan di sini berlaku sampai container dimulai ulang. Key Groq juga dipakai untuk transkrip online.</p>
+        <p class="hint desktop-only">Disimpan aman di Keychain / Credential Manager sistem. Kamu bebas pakai <b>Gemini</b>, <b>OpenRouter</b>, atau <b>Groq</b> sebagai AI utama. Untuk transkrip online pilih <b>Groq</b> atau <b>Gemini</b> di Mode Transkrip di bawah (keduanya memakai key yang sudah tersimpan di sini). Tanpa key apa pun, pilih Mode Transkrip <b>Offline</b>.</p>
+        <p class="hint hidden" id="web-keys-note">Key yang dimasukkan di sini berlaku sampai container dimulai ulang. Key Groq/Gemini juga dipakai untuk transkrip online.</p>
         <div id="keys"></div>
       </div>
       <div class="panel">
@@ -603,7 +821,8 @@
           <div>
             <label class="lbl" for="tr-mode">Mode</label>
             <select id="tr-mode">
-              <option value="online">Online (Groq, cepat, butuh internet + key)</option>
+              <option value="online">Online - Groq (cepat, butuh key Groq)</option>
+              <option value="gemini">Online - Gemini (pakai key Gemini)</option>
               <option value="offline">Offline (di laptop ini, tanpa key)</option>
             </select>
           </div>
@@ -679,6 +898,15 @@
         </div>
         <div class="row mt"><button class="ghost" id="wm-save">Simpan watermark</button><span class="hint">Berlaku untuk render berikutnya.</span></div>
       </div>
+      <div class="panel">
+        <h2>Font kustom</h2>
+        <p class="hint">Tambahkan font <b>.TTF / .OTF</b> milikmu (bisa pilih banyak sekaligus). Semua font tersimpan permanen di folder <code>custom_fonts</code> dan otomatis muncul di pilihan font caption di Editor, siap dipakai renderer FFmpeg &amp; thumbnail.</p>
+        <div class="row wrap">
+          <button class="ghost sm" id="set-font-add" type="button">Tambah Font Baru (.TTF / .OTF)</button>
+          <span class="hint" id="set-font-st"></span>
+        </div>
+        <div id="set-font-list" class="font-list"></div>
+      </div>
     </div>
 
     <!-- TAB YOUTUBE & FOLDER -->
@@ -735,26 +963,8 @@
         <h2>Mesin aplikasi</h2>
         <div class="row between desktop-only">
           <div class="min0">
-            <b>Versi Klipku</b> <span id="app-ver-status" class="hint">Memuat versi…</span>
-            <p class="hint">Unduh &amp; pasang pembaruan Klipku langsung dari dalam aplikasi (terverifikasi SHA256).</p>
+            <b>Versi Klipku</b> <span id="app-ver-status" class="hint">Klipku Custom Edition</span>
           </div>
-          <div class="row wrap">
-            <button class="ghost sm hidden" id="app-show-notes" type="button">Apa yang baru?</button>
-            <button class="primary sm hidden" id="app-download-update" type="button">Update sekarang</button>
-            <button class="primary sm hidden" id="app-install-update" type="button">Pasang &amp; restart</button>
-            <button class="ghost sm" id="app-check-update" type="button">Cek versi terbaru</button>
-          </div>
-        </div>
-        <div class="up-notes-inline hidden" id="app-notes-box"></div>
-        <div class="up-box hidden" id="app-up-box">
-          <div class="row between">
-            <span class="hint" id="app-up-text">Mengunduh pembaruan…</span>
-            <div class="row">
-              <b class="tnum" id="app-up-pct">0%</b>
-              <button class="ghost xs hidden" id="app-up-cancel" type="button">Batal</button>
-            </div>
-          </div>
-          <span class="meter big"><span id="app-up-bar"></span></span>
         </div>
         <div class="row between sep desktop-only">
           <div><b>yt-dlp</b> <span id="yt-ver" class="hint">Mengecek versi…</span><p class="hint">Kalau download YouTube mulai gagal, update dulu lalu buka ulang app.</p></div>
@@ -808,50 +1018,6 @@
     <div class="wl-foot">
       <button type="button" class="primary wl-enter" id="wl-enter" disabled>Klik YouTube atau Saweria dulu</button>
       <button type="button" class="wl-skip" id="wl-skip" disabled>Sudah subscribe? Lanjut dalam 5d…</button>
-    </div>
-  </div>
-</div>
-
-<!-- Modal Notifikasi Update & Changelog -->
-<div id="update-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="um-title">
-  <div class="modal-card um-card">
-    <div class="um-head">
-      <div class="row min0">
-        <img src="assets/logo-mark.svg" alt="Klipku" width="42" height="42" class="um-logo">
-        <div class="min0">
-          <div class="row wrap">
-            <span class="um-badge" id="um-badge">Update baru</span>
-            <span class="hint" id="um-date"></span>
-          </div>
-          <h2 id="um-title">Pembaruan Klipku Tersedia</h2>
-        </div>
-      </div>
-      <button type="button" class="ghost xs um-close" id="um-close" aria-label="Tutup">✕</button>
-    </div>
-    <p class="hint um-meta" id="um-meta"></p>
-
-    <div class="um-notes-wrap">
-      <div class="um-notes-hdr">Apa yang baru di versi ini</div>
-      <div class="um-notes" id="um-notes"></div>
-    </div>
-
-    <div class="up-box hidden" id="um-prog-box">
-      <div class="row between">
-        <span class="hint" id="um-prog-text">Mengunduh pembaruan…</span>
-        <div class="row">
-          <b class="tnum" id="um-prog-pct">0%</b>
-          <button class="ghost xs hidden" id="um-prog-cancel" type="button">Batal</button>
-        </div>
-      </div>
-      <span class="meter big"><span id="um-prog-bar"></span></span>
-    </div>
-
-    <div class="um-foot">
-      <button type="button" class="ghost sm" id="um-github">Catatan rilis ↗</button>
-      <div class="row">
-        <button type="button" class="ghost" id="um-later">Nanti aja</button>
-        <button type="button" class="primary" id="um-action">Update cepat</button>
-      </div>
     </div>
   </div>
 </div>

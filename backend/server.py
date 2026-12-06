@@ -8,7 +8,9 @@ import asyncio
 import json
 import math
 import platform
+import re
 import secrets
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -33,15 +35,22 @@ ytdlp_update.activate()  # harus sebelum yt_dlp di-import di mana pun
 
 import db  # noqa: E402
 import keys  # noqa: E402
+import brand  # noqa: E402
 import pipeline  # noqa: E402
+import scheduler  # noqa: E402
 import styles  # noqa: E402
 from variants import Format, Resolution, router as export_router  # noqa: E402
-from config import COOKIES_FILE, DENO, FFMPEG, GITHUB_REPO, PROVIDERS, SHELL_VERSION, TOKEN, YUNET  # noqa: E402
+from config import COOKIES_FILE, DENO, FFMPEG, NO_WINDOW, PROVIDERS, TOKEN, YUNET  # noqa: E402
 from server_util import first_line, run  # noqa: E402
 
 VERSION = "2.1.4"
 app = FastAPI(title="Klipku backend", version=VERSION)
 app.include_router(export_router)
+
+
+@app.on_event("startup")
+def _start_scheduler():
+    scheduler.start()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["null", "file://"],
@@ -171,7 +180,7 @@ def put_settings(body: SettingsIn):
         raise HTTPException(400, "Pilih resolusi video")
     if "provider" in data and data["provider"] not in PROVIDERS:
         raise HTTPException(400, "provider tidak dikenal")
-    if "transcribe_mode" in data and data["transcribe_mode"] not in ("online", "offline"):
+    if "transcribe_mode" in data and data["transcribe_mode"] not in ("online", "offline", "gemini"):
         raise HTTPException(400, "mode transkrip tidak dikenal")
     if "cookies_mode" in data and data["cookies_mode"] not in fetch.COOKIES_MODES:
         raise HTTPException(400, "mode cookies tidak dikenal")
@@ -333,46 +342,6 @@ def ytdlp_do_update():
         raise HTTPException(400, f"Update yt-dlp gagal: {e}") from None
 
 
-@app.get("/engine/app-update")
-def check_app_update():
-    """Cek versi terbaru Klipku & aset installer dari GitHub Releases."""
-    import app_update
-    import httpx
-    try:
-        info = app_update.check(VERSION)
-        info["download"] = app_update.status()
-        return info
-    except RuntimeError as e:
-        raise HTTPException(503, str(e)) from None
-    except httpx.HTTPError as e:
-        raise HTTPException(502, f"Tidak bisa terhubung ke GitHub: {e}") from None
-
-
-@app.post("/engine/app-update/download")
-def start_app_update_download():
-    import app_update
-    import httpx
-    try:
-        return app_update.start_download(VERSION)
-    except RuntimeError as e:
-        raise HTTPException(400, str(e)) from None
-    except httpx.HTTPError as e:
-        raise HTTPException(502, f"Tidak bisa terhubung ke GitHub: {e}") from None
-
-
-@app.get("/engine/app-update/status")
-def app_update_status():
-    import app_update
-    return app_update.status()
-
-
-@app.post("/engine/app-update/cancel")
-def cancel_app_update():
-    import app_update
-    app_update.cancel()
-    return app_update.status()
-
-
 def _filter_provider_models(provider: str, data: list) -> list[str]:
     import re
     defaults = list(PROVIDERS[provider]["models"])
@@ -507,7 +476,7 @@ class SessionIn(BaseModel):
     compile_mode: bool = False
 
 
-FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916"}
+FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916"}
 CLIP_DURATIONS = {"30", "60", "90", "30-60", "60-90"}
 SUBTITLE_LANGS = {"", "id", "en", "ms", "ja", "ko"}
 
@@ -754,6 +723,9 @@ class FramingIn(BaseModel):
     color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] = "#000000"
     blur: Annotated[int, Field(ge=2, le=48)] = 24
     dim: Annotated[float, Field(ge=0, le=0.5, allow_inf_nan=False)] = 0.08
+    split_screen: bool = True
+    template_id: str | None = None
+    preset_id: str | None = None
 
 
 class ClipPatch(BaseModel):
@@ -1160,6 +1132,132 @@ def translate_clip(cid: str, body: TranslateIn):
     return res
 
 
+# ---------- Template Frame 9:16: background template & preset branding ----------
+
+def _brand_tpl_out(row):
+    return {**row, "url": f"/brand/templates/{row['id']}/file"}
+
+
+def _brand_preset_out(row):
+    return {**row, "has_logo": bool(row.get("logo_file")),
+            "logo_url": f"/brand/presets/{row['id']}/logo" if row.get("logo_file") else None}
+
+
+class BrandTemplateIn(BaseModel):
+    path: str
+    name: str = ""
+
+
+class BrandPresetIn(BaseModel):
+    name: str = ""
+    channel_name: str = ""
+    source_text: str = ""
+    logo_path: str | None = None
+    clear_logo: bool = False
+
+
+@app.get("/brand/templates")
+def brand_templates():
+    return {"templates": [_brand_tpl_out(r) for r in brand.list_templates()]}
+
+
+@app.post("/brand/templates")
+def brand_template_add(body: BrandTemplateIn):
+    src = Path(body.path)
+    _assert_web_upload_path(src)
+    try:
+        row = brand.add_template(src, body.name)
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+    _cleanup_web_upload(src)
+    return {"template": _brand_tpl_out(row)}
+
+
+@app.delete("/brand/templates/{tid}")
+def brand_template_del(tid: str):
+    if not brand.delete_template(tid):
+        raise HTTPException(404, "template tidak ada")
+    return {"ok": True}
+
+
+@app.get("/brand/templates/{tid}/file")
+def brand_template_file(tid: str):
+    p = brand.template_path(tid)
+    if not p:
+        raise HTTPException(404, "template tidak ada")
+    return FileResponse(p, media_type="image/png")
+
+
+@app.get("/brand/presets")
+def brand_presets():
+    return {"presets": [_brand_preset_out(r) for r in brand.list_presets()]}
+
+
+@app.post("/brand/presets")
+def brand_preset_add(body: BrandPresetIn):
+    logo = _brand_logo_src(body.logo_path)
+    try:
+        row = brand.save_preset(None, body.name, body.channel_name, body.source_text, logo)
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+    if logo:
+        _cleanup_web_upload(logo)
+    return {"preset": _brand_preset_out(row)}
+
+
+@app.put("/brand/presets/{pid}")
+def brand_preset_update(pid: str, body: BrandPresetIn):
+    logo = _brand_logo_src(body.logo_path) if body.logo_path else None
+    try:
+        row = brand.save_preset(pid, body.name, body.channel_name, body.source_text,
+                                logo, clear_logo=body.clear_logo)
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+    if logo:
+        _cleanup_web_upload(logo)
+    return {"preset": _brand_preset_out(row)}
+
+
+@app.delete("/brand/presets/{pid}")
+def brand_preset_del(pid: str):
+    if not brand.delete_preset(pid):
+        raise HTTPException(404, "preset tidak ada")
+    return {"ok": True}
+
+
+@app.get("/brand/presets/{pid}/logo")
+def brand_preset_logo(pid: str):
+    row = brand.preset_row(pid)
+    p = brand.LOGO_DIR / row["logo_file"] if row and row.get("logo_file") else None
+    if not p or not p.is_file():
+        raise HTTPException(404, "logo belum ada")
+    return FileResponse(p, media_type="image/png")
+
+
+def _brand_logo_src(path):
+    if not path:
+        return None
+    src = Path(path)
+    _assert_web_upload_path(src)
+    if not src.is_file():
+        raise HTTPException(400, "File logo tidak ditemukan")
+    return src
+
+
+def _cleanup_web_upload(src: Path):
+    """Mode web: hapus salinan upload sementara setelah aset dipindah ke folder assets."""
+    if not config.WEB:
+        return
+    try:
+        directory = src.resolve().parent
+        uploads = (config.DATA / "uploads").resolve()
+        if uploads in directory.parents and directory.name.startswith("upload-"):
+            import shutil
+            shutil.rmtree(directory, ignore_errors=True)
+    except OSError:
+        pass
+
+
 # ---------- preset caption & font ----------
 
 class StyleIn(BaseModel):
@@ -1175,23 +1273,27 @@ class StyleIn(BaseModel):
     box: int = 0
     words_per_line: int = 3
     position_y: float = 0.70
+    template: str = ""
 
 
 def _check_style(b: StyleIn):
     import re
-    if b.font_family not in styles.FONT_FILES:
+    if b.template not in styles.TEMPLATES:
+        raise HTTPException(400, "template tidak dikenal")
+    if not styles.font_family_known(b.font_family):
         raise HTTPException(400, "font tidak tersedia")
     for col in (b.color, b.highlight_color, b.outline_color):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", col):
             raise HTTPException(400, f"warna tidak valid: {col}")
-    if not (20 <= b.font_size <= 200 and 0 <= b.outline_px <= 40 and 1 <= b.words_per_line <= 8
+    if not (20 <= b.font_size <= 200 and 0 <= b.outline_px <= 40 and 1 <= b.words_per_line <= 4
             and 0.05 <= b.position_y <= 0.95 and b.name.strip()):
         raise HTTPException(400, "nilai gaya di luar batas")
 
 
 @app.get("/caption-styles")
 def list_styles():
-    return {"styles": styles.all_(), "fonts": list(styles.FONT_FILES), "default": db.get_settings()["caption_style_id"]}
+    return {"styles": styles.all_(), "fonts": styles.all_font_families(),
+            "font_files": styles.font_file_map(), "default": db.get_settings()["caption_style_id"]}
 
 
 @app.post("/caption-styles")
@@ -1217,6 +1319,55 @@ def delete_style(sid: str):
         raise HTTPException(400, "Preset bawaan tidak bisa dihapus")
     db.exec_("DELETE FROM caption_styles WHERE id=?", (sid,))
     return {"ok": True}
+
+
+# ---------- Font kustom (custom_fonts/) ----------
+
+class FontsIn(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=50)
+
+
+@app.get("/fonts/custom")
+def custom_fonts_list():
+    return {"fonts": styles.custom_fonts()}
+
+
+@app.post("/fonts/custom")
+def custom_fonts_add(body: FontsIn):
+    imported, errors = [], []
+    for raw in body.paths:
+        src = Path(str(raw).strip())
+        _assert_web_upload_path(src)
+        try:
+            imported.append(styles.import_font(src))
+        except (ValueError, OSError) as e:
+            errors.append(f"{src.name}: {e}")
+        else:
+            _cleanup_web_upload(src)
+    if not imported and errors:
+        raise HTTPException(400, "; ".join(errors))
+    return {"fonts": styles.custom_fonts(), "imported": imported, "errors": errors}
+
+
+@app.delete("/fonts/custom/{fname}")
+def custom_fonts_del(fname: str):
+    if Path(fname).name != fname or Path(fname).suffix.lower() not in styles.FONT_EXT:
+        raise HTTPException(400, "nama font tidak valid")
+    target = config.CUSTOM_FONTS / fname
+    if not target.is_file():
+        raise HTTPException(404, "font tidak ada")
+    target.unlink()
+    return {"ok": True, "fonts": styles.custom_fonts()}
+
+
+@app.get("/fonts/custom/{fname}")
+def custom_fonts_file(fname: str):
+    if Path(fname).name != fname or Path(fname).suffix.lower() not in styles.FONT_EXT:
+        raise HTTPException(400, "nama font tidak valid")
+    target = config.CUSTOM_FONTS / fname
+    if not target.is_file():
+        raise HTTPException(404, "font tidak ada")
+    return FileResponse(target, media_type="font/otf" if fname.lower().endswith(".otf") else "font/ttf")
 
 
 @app.get("/fonts/{name}")
@@ -1251,11 +1402,284 @@ def clip_thumb(cid: str):
     return FileResponse(_clip_file(cid, "thumb_path"), media_type="image/jpeg")
 
 
+@app.get("/clips/{cid}/thumb-frame")
+def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: float = 1.0):
+    """Satu frame JPEG 1280px dari video sumber pada posisi klip (untuk editor thumbnail).
+
+    at = detik relatif ke timeline klip (sudah termasuk urutan segmen kompilasi).
+    contrast 0.5-2.0, sharp 0-3 (jumlah unsharp FFmpeg).
+    """
+    row = db.one("SELECT c.*, s.source_path, s.duration_s FROM clips c "
+                 "JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    from render import clip_segments
+    segs = clip_segments(row, row["duration_s"])
+    if not segs:
+        raise HTTPException(422, "Klip tidak punya segmen valid")
+    acc, src_t = 0.0, segs[0][0]
+    tt = max(0.0, min(at, sum(max(0.0, e - s) for s, e in segs) - 0.01))
+    for ss, se in segs:
+        d = max(0.0, se - ss)
+        if tt <= acc + d or (ss, se) == segs[-1]:
+            src_t = ss + max(0.0, min(tt - acc, d))
+            break
+        acc += d
+    contrast = max(0.5, min(2.0, float(contrast)))
+    sharp = max(0.0, min(3.0, float(sharp)))
+    vf = (f"scale=1280:-2:flags=lanczos,eq=contrast={contrast:.2f}:saturation=1.08:brightness=0.01")
+    if sharp > 0.01:
+        vf += f",unsharp=5:5:{sharp:.2f}:5:5:0.0"
+    p = subprocess.run(
+        [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{src_t:.3f}", "-i", str(src),
+         "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "3", "-"],
+        capture_output=True, timeout=60, creationflags=NO_WINDOW,
+    )
+    if p.returncode != 0 or not p.stdout:
+        err = p.stderr.decode("utf-8", "replace")[-200:] if p.stderr else "frame kosong"
+        raise HTTPException(422, f"Gagal mengambil frame: {err}")
+    return Response(p.stdout, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+# ---------- Jadwal & Auto Upload ----------
+
+class AccountIn(BaseModel):
+    platform: Literal["youtube", "tiktok", "instagram", "facebook"]
+    name: str
+    credentials: dict = {}
+    daily_quota: int = 20
+    enabled: int = 1
+
+
+@app.get("/upload/accounts")
+def list_accounts():
+    rows = db.all_("SELECT * FROM upload_accounts ORDER BY created_at")
+    for a in rows:
+        a["used_today"] = scheduler.quota_used_today(a["id"])
+        a["credentials"] = {k: ("•••" if v else "") for k, v in
+                            json.loads(a.get("credentials") or "{}").items()}
+    return {"accounts": rows}
+
+
+@app.post("/upload/accounts")
+def create_account(b: AccountIn):
+    aid = db.new_id()
+    now = db.now()
+    db.exec_(
+        "INSERT INTO upload_accounts(id, platform, name, credentials, daily_quota, enabled, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (aid, b.platform, b.name.strip()[:80] or b.platform, json.dumps(b.credentials),
+         max(1, min(500, b.daily_quota)), 1 if b.enabled else 0, now, now))
+    return db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
+
+
+@app.put("/upload/accounts/{aid}")
+def update_account(aid: str, b: AccountIn):
+    if not db.one("SELECT id FROM upload_accounts WHERE id=?", (aid,)):
+        raise HTTPException(404, "akun tidak ada")
+    # credentials kosong/••• = pertahankan yang lama
+    old = json.loads(db.one("SELECT credentials FROM upload_accounts WHERE id=?", (aid,))["credentials"] or "{}")
+    creds = {k: v for k, v in b.credentials.items() if v and v != "•••"}
+    merged = {**old, **creds}
+    db.update("upload_accounts", aid, {
+        "platform": b.platform, "name": b.name.strip()[:80] or b.platform,
+        "credentials": json.dumps(merged), "daily_quota": max(1, min(500, b.daily_quota)),
+        "enabled": 1 if b.enabled else 0,
+    })
+    return db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
+
+
+@app.delete("/upload/accounts/{aid}")
+def delete_account(aid: str):
+    if not db.one("SELECT id FROM upload_accounts WHERE id=?", (aid,)):
+        raise HTTPException(404, "akun tidak ada")
+    db.exec_("DELETE FROM upload_queue WHERE account_id=?", (aid,))
+    db.exec_("DELETE FROM upload_accounts WHERE id=?", (aid,))
+    return {"ok": True}
+
+
+@app.get("/upload/clips")
+def upload_clips():
+    """Klip siap upload (sudah dirender) untuk pemilih batch."""
+    return {"clips": db.all_(
+        "SELECT c.id, c.hook_title, c.rank, c.format, c.created_at, c.output_path, s.title AS session_title "
+        "FROM clips c JOIN sessions s ON s.id=c.session_id "
+        "WHERE c.status='done' AND c.output_path IS NOT NULL ORDER BY c.created_at DESC LIMIT 300")}
+
+
+_TAG_STOP = {"yang", "dan", "di", "ke", "dari", "untuk", "dengan", "ini", "itu", "adalah", "pada",
+             "sebagai", "oleh", "karena", "jika", "saat", "sudah", "belum", "tidak", "ada", "juga",
+             "lebih", "sangat", "bisa", "akan", "kami", "kita", "mereka", "dia", "the", "a", "an", "to",
+             "of", "in", "on", "for", "and", "or", "is", "are", "was", "were", "be", "it", "this", "that"}
+_PLATFORM_TAG = {"youtube": "#Shorts", "tiktok": "#fyp", "instagram": "#reels", "facebook": "#reels"}
+
+
+def _auto_tags(title: str, platform: str) -> str:
+    words = []
+    for w in re.split(r"[^\w]+", (title or "").lower()):
+        if len(w) >= 4 and w not in _TAG_STOP and w not in words:
+            words.append(w)
+    tags = ["#" + w for w in words[:4]]
+    if _PLATFORM_TAG.get(platform) and _PLATFORM_TAG[platform] not in tags:
+        tags.append(_PLATFORM_TAG[platform])
+    return " ".join(tags)
+
+
+class BulkIn(BaseModel):
+    clip_ids: list[str] = Field(min_length=1, max_length=100)
+    account_ids: list[str] = Field(min_length=1, max_length=20)
+    start_at: str                       # "YYYY-MM-DDTHH:MM" waktu lokal
+    interval_min: int = Field(default=120, ge=15, le=1440)
+    delay_min: int = Field(default=3, ge=0, le=60)
+    delay_max: int = Field(default=10, ge=0, le=120)
+    description: str = ""
+    hashtags: str = ""
+    title_template: str = ""            # opsional, {title} = hook_title klip
+
+
+@app.post("/upload/queue/bulk")
+def bulk_schedule(b: BulkIn):
+    import random as _rnd
+    from datetime import datetime as _dt, timedelta as _td
+    try:
+        base = _dt.fromisoformat(b.start_at.strip())
+    except ValueError:
+        raise HTTPException(400, "Format tanggal mulai tidak valid (pakai YYYY-MM-DDTHH:MM).")
+    if b.delay_max < b.delay_min:
+        raise HTTPException(400, "Jeda acak maks harus >= min.")
+    accs = {a["id"]: a for a in db.all_(
+        "SELECT * FROM upload_accounts WHERE enabled=1") if a["id"] in b.account_ids}
+    if not accs:
+        raise HTTPException(400, "Tidak ada akun aktif yang dipilih.")
+    clips = {c["id"]: c for c in db.all_(
+        "SELECT c.*, s.title AS session_title FROM clips c JOIN sessions s ON s.id=c.session_id "
+        "WHERE c.id IN (%s)" % ",".join("?" * len(b.clip_ids)), tuple(b.clip_ids))}
+    clips = {k: v for k, v in clips.items() if v.get("output_path")}
+    if not clips:
+        raise HTTPException(400, "Tidak ada klip terpilih yang sudah dirender.")
+    pairs = [(cid, aid) for cid in b.clip_ids if cid in clips for aid in accs]
+    if len(pairs) > 500:
+        raise HTTPException(400, "Maksimal 500 antrean per batch.")
+    cursor = base
+    created = 0
+    for cid, aid in pairs:
+        c = clips[cid]
+        hook = (c.get("hook_title") or c.get("session_title") or "Klipping Klipku").strip()
+        title = b.title_template.strip().replace("{title}", hook) if b.title_template.strip() else hook
+        tags = b.hashtags.strip() or _auto_tags(hook, accs[aid]["platform"])
+        desc = b.description.strip() or hook
+        jid = db.new_id()
+        now = db.now()
+        db.exec_(
+            "INSERT INTO upload_queue(id, account_id, clip_id, video_path, title, description, hashtags, "
+            "status, scheduled_at, attempts, created_at, updated_at) VALUES(?,?,?,?,?,?,'scheduled',?,0,?,?)",
+            (jid, aid, cid, c["output_path"], title[:100], desc[:2000], tags[:300],
+             cursor.isoformat(timespec="seconds"), now, now))
+        scheduler.log(jid, "info", f"Dijadwalkan {cursor:%d %b %Y %H:%M} -> {accs[aid]['platform']} ({accs[aid]['name']}).")
+        cursor += _td(minutes=b.interval_min + _rnd.uniform(b.delay_min, b.delay_max))
+        created += 1
+    return {"created": created, "first_at": base.isoformat(timespec="seconds")}
+
+
+@app.get("/upload/queue")
+def list_queue(status: str | None = None, limit: int = 300):
+    sql = ("SELECT q.*, a.platform, a.name AS account_name, a.daily_quota, "
+           "c.hook_title, c.rank AS clip_rank, s.title AS session_title "
+           "FROM upload_queue q JOIN upload_accounts a ON a.id=q.account_id "
+           "LEFT JOIN clips c ON c.id=q.clip_id LEFT JOIN sessions s ON s.id=c.session_id")
+    args = []
+    if status:
+        sql += " WHERE q.status=?"
+        args.append(status)
+    sql += " ORDER BY q.scheduled_at DESC LIMIT ?"
+    args.append(min(500, limit))
+    return {"jobs": db.all_(sql, tuple(args))}
+
+
+class JobPatch(BaseModel):
+    title: str | None = None
+    description: str | None = None
+    hashtags: str | None = None
+    scheduled_at: str | None = None
+    status: Literal["scheduled", "cancelled"] | None = None
+
+
+@app.patch("/upload/queue/{jid}")
+def patch_job(jid: str, b: JobPatch):
+    job = db.one("SELECT * FROM upload_queue WHERE id=?", (jid,))
+    if not job:
+        raise HTTPException(404, "antrean tidak ada")
+    fields = {}
+    if b.title is not None:
+        fields["title"] = b.title.strip()[:100]
+    if b.description is not None:
+        fields["description"] = b.description[:2000]
+    if b.hashtags is not None:
+        fields["hashtags"] = b.hashtags[:300]
+    if b.scheduled_at is not None:
+        try:
+            from datetime import datetime as _dt
+            _dt.fromisoformat(b.scheduled_at.strip())
+            fields["scheduled_at"] = b.scheduled_at.strip()
+        except ValueError:
+            raise HTTPException(400, "Format jadwal tidak valid.")
+    if b.status is not None:
+        fields["status"] = b.status
+    if fields:
+        db.update("upload_queue", jid, fields)
+    return db.one("SELECT * FROM upload_queue WHERE id=?", (jid,))
+
+
+@app.post("/upload/queue/{jid}/retry")
+def retry_job(jid: str):
+    job = db.one("SELECT * FROM upload_queue WHERE id=?", (jid,))
+    if not job:
+        raise HTTPException(404, "antrean tidak ada")
+    if job["status"] not in ("failed", "cancelled"):
+        raise HTTPException(400, "Hanya job gagal/dibatalkan yang bisa di-retry.")
+    from datetime import datetime, timedelta
+    db.update("upload_queue", jid, {
+        "status": "scheduled",
+        "scheduled_at": (datetime.now() + timedelta(minutes=2)).isoformat(timespec="seconds"),
+        "last_error": None})
+    scheduler.log(jid, "info", "Di-retry manual oleh user.")
+    return {"ok": True}
+
+
+@app.delete("/upload/queue/{jid}")
+def delete_job(jid: str):
+    if not db.one("SELECT id FROM upload_queue WHERE id=?", (jid,)):
+        raise HTTPException(404, "antrean tidak ada")
+    db.exec_("DELETE FROM upload_queue WHERE id=?", (jid,))
+    return {"ok": True}
+
+
+@app.get("/upload/logs")
+def upload_logs(limit: int = 200):
+    return {"logs": db.all_(
+        "SELECT l.*, q.title AS job_title, a.platform, a.name AS account_name "
+        "FROM upload_logs l LEFT JOIN upload_queue q ON q.id=l.job_id "
+        "LEFT JOIN upload_accounts a ON a.id=q.account_id "
+        "ORDER BY l.created_at DESC LIMIT ?", (min(500, limit),))}
+
+
+@app.get("/upload/quota")
+def upload_quota():
+    rows = db.all_("SELECT * FROM upload_accounts")
+    return {"quota": [{"account_id": a["id"], "platform": a["platform"], "name": a["name"],
+                       "daily_quota": a["daily_quota"], "used_today": scheduler.quota_used_today(a["id"])}
+                      for a in rows]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
     args = ap.parse_args()
     import uvicorn
+    scheduler.start()
     uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

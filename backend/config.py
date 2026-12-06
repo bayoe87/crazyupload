@@ -15,6 +15,7 @@ FFPROBE = BIN / f"ffprobe{EXE}"
 DENO = BIN / f"deno{EXE}"
 YUNET = ENGINE / "models" / "face_detection_yunet_2023mar.onnx"
 FONTS = ENGINE / "fonts"
+CUSTOM_FONTS = DATA / "custom_fonts"   # font .ttf/.otf buatan user (Font Manager)
 DB_PATH = DATA / "klipku.db"
 COOKIES_FILE = DATA / "cookies.txt"
 SCHEMA = Path(__file__).resolve().parent / "schema.sql"
@@ -46,9 +47,7 @@ PROVIDERS = {
     },
 }
 GROQ_STT_MODEL = "whisper-large-v3-turbo"
-GITHUB_REPO = "creative273/klipku"
-SHELL_VERSION = os.environ.get("KLIPKU_SHELL_VERSION", "").strip()
-API_USER_AGENT = "Klipku/2.1 (+https://github.com/creative273/klipku)"
+API_USER_AGENT = "Klipku/2.1 (Custom Edition)"
 
 
 def api_headers(provider: str, key: str) -> dict[str, str]:

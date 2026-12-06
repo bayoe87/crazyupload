@@ -59,6 +59,8 @@ async def upload(
     formats = {
         "video": {".mp4", ".mov", ".mkv", ".webm", ".m4v", ".avi"},
         "logo": {".png", ".jpg", ".jpeg", ".webp"},
+        "asset": {".png", ".jpg", ".jpeg", ".webp"},
+        "font": {".ttf", ".otf"},
     }
     if Path(filename).suffix.lower() not in formats.get(kind, set()):
         raise HTTPException(400, "Format file belum didukung")
@@ -85,6 +87,12 @@ async def upload(
             raise HTTPException(400, "File kosong")
         if kind == "logo":
             return await run_in_threadpool(server.put_watermark_image, server.PathIn(path=str(source)))
+        if kind == "asset":
+            keep = True
+            return {"path": str(source)}
+        if kind == "font":
+            keep = True
+            return {"path": str(source)}
         options.file_path = str(source)
         options.url = None
         result = await run_in_threadpool(server.create_session, options)

@@ -10,6 +10,7 @@ const K = window.klipku || {
   openExternal: (url) => window.open(url, '_blank', 'noopener,noreferrer'),
   pickVideo: () => pickBrowserFile('.mp4,.mov,.mkv,.webm,.m4v,.avi'),
   pickImage: () => pickBrowserFile('.png,.jpg,.jpeg,.webp'),
+  pickFonts: () => pickBrowserFiles('.ttf,.otf'),
   pathForFile: (file) => file,
 };
 
@@ -29,7 +30,7 @@ let es = null; // EventSource progres
 let settingsCache = null;
 let ready = { ok: false, missing: [] };
 
-const FORMAT_LABEL = { face916: 'Face 9:16', gaming916: 'Gaming', blurbg916: 'Blur BG', square: 'Square', landscape: 'Landscape' };
+const FORMAT_LABEL = { face916: 'Face 9:16', gaming916: 'Gaming', blurbg916: 'Blur BG', template916: 'Template Frame', square: 'Square', landscape: 'Landscape' };
 const STAGES = ['fetch', 'transcribe', 'detect', 'render'];
 const STAGE_LABEL = { queued: 'Menunggu antrian', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen', render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan' };
 // bobot tiap tahap terhadap total progres (render paling lama)
@@ -51,10 +52,14 @@ async function api(path, { method = 'GET', body } = {}) {
 const media = (path) => `${B.url}${path}${path.includes('?') ? '&' : '?'}t=${B.token}`;
 
 function pickBrowserFile(accept) {
+  return pickBrowserFiles(accept).then((f) => f[0] || null);
+}
+
+function pickBrowserFiles(accept) {
   return new Promise((resolve) => {
-    const input = el('input', { type: 'file', accept });
-    input.onchange = () => resolve(input.files[0]);
-    input.oncancel = () => resolve(null);
+    const input = el('input', { type: 'file', accept, multiple: true });
+    input.onchange = () => resolve(Array.from(input.files || []));
+    input.oncancel = () => resolve([]);
     input.click();
   });
 }
@@ -138,6 +143,7 @@ function show(view) {
   if (view !== 'session' && view !== 'editor' && es) { es.close(); es = null; }
   if (view !== 'editor') { const v = $('ed-video'); if (v) v.pause(); }
   if (view === 'history') loadHistory();
+  if (view === 'schedule') loadSchedule();
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
   document.querySelector('main').scrollTop = 0;
@@ -272,11 +278,15 @@ async function refreshRunNote() {
     const st = await api('/settings');
     settingsCache = st;
     const p = st.settings.provider;
-    const offline = st.settings.transcribe_mode === 'offline';
+    const tmode = st.settings.transcribe_mode || 'online';
+    const offline = tmode === 'offline';
+    const trProvider = tmode === 'gemini' ? 'gemini' : 'groq';
     const missing = [];
-    if (!offline && !st.keys.groq) missing.push('API key Groq untuk transkrip online (atau ubah Transkrip ke Offline)');
+    if (!offline && !st.keys[trProvider]) {
+      missing.push(`API key ${st.providers[trProvider].label} untuk transkrip online (atau ubah Transkrip ke ${tmode === 'gemini' ? 'Groq/Offline' : 'Gemini/Offline'})`);
+    }
     if (offline && !st.settings.whisper[st.settings.whisper_model].installed) missing.push('model transkrip offline');
-    if (!st.keys[p] && !(p === 'groq' && missing.length)) missing.push(`API key ${st.providers[p].label}`);
+    if (!st.keys[p] && !(p === trProvider && !offline && missing.length)) missing.push(`API key ${st.providers[p].label}`);
     ready = { ok: !missing.length, missing };
     const box = $('ready');
     box.innerHTML = '';
@@ -284,7 +294,7 @@ async function refreshRunNote() {
       box.append(el('span', { class: 'warn' }, `Belum siap: ${missing.join(', ')}.`),
         el('button', { class: 'ghost sm', onclick: () => show('settings') }, 'Buka Pengaturan'));
     } else {
-      box.append(el('span', {}, `AI ${st.providers[p].label} · transkrip ${offline ? 'offline' : 'online'} · hasil ke ${st.settings.output_dir_effective}`));
+      box.append(el('span', {}, `AI ${st.providers[p].label} · transkrip ${offline ? 'offline' : tmode === 'gemini' ? 'Gemini' : 'Groq'} · hasil ke ${st.settings.output_dir_effective}`));
     }
   } catch { /* backend belum siap */ }
   updateRunButton();
@@ -619,10 +629,9 @@ async function loadSettings() {
   fillTranscribe(st.settings);
   fillWatermark(st.settings);
   fillCookies(st.settings);
+  renderCustomFonts();
   if (st.settings.theme) applyTheme(st.settings.theme, false);
-  if (APP_VERSION && !$('app-ver-status').dataset.checked) {
-    $('app-ver-status').textContent = `Versi ${APP_VERSION}`;
-  }
+  $('app-ver-status').textContent = 'Klipku Custom Edition';
   if (!isWeb) loadYtdlp();
   const prov = $('provider');
   prov.innerHTML = '';
@@ -779,12 +788,17 @@ const FONT_FILE = {
   'Poppins ExtraBold': 'Poppins-ExtraBold.ttf', 'Poppins SemiBold': 'Poppins-SemiBold.ttf',
   Anton: 'Anton-Regular.ttf', 'Bebas Neue': 'BebasNeue-Regular.ttf', 'Archivo Black': 'ArchivoBlack-Regular.ttf',
 };
+let FONT_URL = {}; // family -> '/fonts/...' atau '/fonts/custom/...' (dari backend)
 const loadedFonts = new Set();
 function ensureFont(family) {
-  if (loadedFonts.has(family) || !FONT_FILE[family]) return;
+  if (loadedFonts.has(family)) return;
+  const builtin = FONT_FILE[family];
+  const custom = FONT_URL[family];
+  const url = builtin ? `/fonts/${builtin}` : custom;
+  if (!url) return;
   loadedFonts.add(family);
-  const f = new FontFace(family, `url(${media('/fonts/' + FONT_FILE[family])})`);
-  f.load().then((ff) => { document.fonts.add(ff); drawOverlay(); }).catch(() => loadedFonts.delete(family));
+  const f = new FontFace(family, `url(${media(url)})`);
+  f.load().then((ff) => { document.fonts.add(ff); drawOverlay(); thDraw(); }).catch(() => loadedFonts.delete(family));
 }
 
 async function loadStyles() {
@@ -792,8 +806,10 @@ async function loadStyles() {
     const r = await api('/caption-styles');
     STYLES = r.styles;
     FONTS = r.fonts;
+    FONT_URL = r.font_files || {};
     STYLES.forEach((x) => ensureFont(x.font_family));
     ensureFont('Poppins ExtraBold');
+    if ($('th-font')) thFillFonts();
     if (!createStyleId || !STYLES.some((x) => x.id === createStyleId)) createStyleId = r.default;
     renderCreatePresets();
   } catch { /* belum siap */ }
@@ -951,6 +967,10 @@ function drawLayoutFrame(canvas, video) {
   const vw = video.videoWidth, vh = video.videoHeight;
   ctx.fillStyle = shot.color || 'black';
   ctx.fillRect(0, 0, w, h);
+  if (shot.kind === 'template') {
+    drawTemplateFrame(ctx, video, shot, w, h);
+    return;
+  }
   if (shot.boxes) {
     const sx = vw / layout.source_width, sy = vh / layout.source_height;
     const top = shot.boxes.length === 1 ? h : Math.round(h * (shot.top || layout.height / 2) / layout.height);
@@ -973,6 +993,130 @@ function drawLayoutFrame(canvas, video) {
   }
   const fit = Math.min(w / vw, h / vh);
   ctx.drawImage(video, (w - vw * fit) / 2, (h - vh * fit) * (shot.y ?? 0.5), vw * fit, vh * fit);
+}
+
+// ---------- Template Frame 9:16: template background & preset branding ----------
+
+ED.brand = { templates: [], presets: [], loaded: false };
+const brandImgs = {};
+
+function brandImg(url) {
+  if (!url) return null;
+  if (!brandImgs[url]) {
+    const img = new Image();
+    img.src = url;
+    img.onload = () => { if ($('view-editor')?.classList.contains('on')) drawOverlay(); };
+    brandImgs[url] = img;
+  }
+  const im = brandImgs[url];
+  return im.complete && im.naturalWidth ? im : null;
+}
+
+async function pickAssetPath() {
+  const p = await K.pickImage();
+  if (!p) return null;
+  if (isWeb) return { path: (await uploadFile('asset', p)).path, name: p.name };
+  return { path: p, name: String(p).split(/[\\/]/).pop() };
+}
+
+function tplOpts() {
+  return ED.formatOptions?.template916 || {};
+}
+
+function saveTplOpts(patch) {
+  ED.formatOptions.template916 = { ...tplOpts(), ...patch };
+}
+
+async function loadBrand() {
+  fillBrandUi();
+  if (ED.brand.loaded) return;
+  try {
+    const [t, p] = await Promise.all([api('/brand/templates'), api('/brand/presets')]);
+    ED.brand.templates = t.templates || [];
+    ED.brand.presets = p.presets || [];
+    ED.brand.loaded = true;
+  } catch (e) { toast(e.message, true); }
+  fillBrandUi();
+}
+
+function fillBrandUi() {
+  const opts = tplOpts();
+  const sel = $('ed-tpl');
+  sel.replaceChildren(el('option', { value: '' }, '— Tanpa template (latar gelap) —'),
+    ...ED.brand.templates.map((t) => el('option', { value: t.id }, t.name)));
+  sel.value = ED.brand.templates.some((t) => t.id === opts.template_id) ? opts.template_id : '';
+  const psel = $('ed-preset');
+  psel.replaceChildren(el('option', { value: '' }, '— Tanpa preset —'),
+    ...ED.brand.presets.map((p) => el('option', { value: p.id }, p.name)));
+  psel.value = ED.brand.presets.some((p) => p.id === opts.preset_id) ? opts.preset_id : '';
+  $('ed-tpl-y').value = opts.y ?? 0.5;
+  syncPresetForm();
+}
+
+function syncPresetForm() {
+  const p = ED.brand.presets.find((x) => x.id === $('ed-preset').value);
+  $('ed-preset-name').value = p?.channel_name || '';
+  $('ed-preset-source').value = p?.source_text || '';
+  $('ed-preset-st').textContent = p ? '' : 'Pilih preset atau buat baru.';
+  const img = $('ed-preset-logo-img');
+  const empty = $('ed-preset-logo-empty');
+  if (p?.has_logo) {
+    img.src = media(`/brand/presets/${p.id}/logo`) + `&v=${Date.now()}`;
+    img.classList.remove('hidden');
+    empty.classList.add('hidden');
+  } else {
+    img.classList.add('hidden');
+    img.removeAttribute('src');
+    empty.classList.remove('hidden');
+  }
+}
+
+function drawTemplateFrame(ctx, video, shot, w, h) {
+  ctx.fillStyle = '#0B0F17';
+  ctx.fillRect(0, 0, w, h);
+  const tpl = ED.brand.templates.find((t) => t.id === shot.template_id);
+  const tplImg = tpl ? brandImg(media(`/brand/templates/${tpl.id}/file`)) : null;
+  if (tplImg) {
+    const s = Math.max(w / tplImg.naturalWidth, h / tplImg.naturalHeight);
+    const dw = tplImg.naturalWidth * s, dh = tplImg.naturalHeight * s;
+    ctx.drawImage(tplImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  }
+  const vw = video.videoWidth, vh0 = video.videoHeight;
+  const vh = w * vh0 / vw;
+  const vy = (h - vh) * (shot.y ?? 0.5);
+  ctx.drawImage(video, 0, vy, w, vh);
+  const preset = ED.brand.presets.find((p) => p.id === shot.preset_id);
+  const pad = vh * 0.05, lh = vh * 0.11;
+  let nameX = pad;
+  const logoImg = preset?.has_logo ? brandImg(media(`/brand/presets/${preset.id}/logo`)) : null;
+  if (logoImg) {
+    const lw = lh * (logoImg.naturalWidth / logoImg.naturalHeight);
+    ctx.drawImage(logoImg, pad, vy + pad, lw, lh);
+    nameX = pad + lw + vh * 0.03;
+  }
+  const name = (preset?.channel_name || '').trim();
+  const source = (preset?.source_text || '').trim();
+  if (!name && !source) return;
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  if (name) {
+    const ny = vy + pad + (logoImg ? lh / 2 : vh * 0.03);
+    ctx.font = `600 ${Math.round(vh * 0.085)}px "Poppins SemiBold", sans-serif`;
+    ctx.lineWidth = Math.max(1, vh * 0.008);
+    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+    ctx.fillStyle = '#fff';
+    ctx.strokeText(name, nameX, ny);
+    ctx.fillText(name, nameX, ny);
+  }
+  if (source) {
+    const sy = vy + vh - pad;
+    ctx.font = `600 ${Math.round(vh * 0.06)}px "Poppins SemiBold", sans-serif`;
+    ctx.lineWidth = Math.max(1, vh * 0.007);
+    ctx.textAlign = 'center';
+    ctx.strokeText(source, w / 2, sy);
+    ctx.fillText(source, w / 2, sy);
+    ctx.textAlign = 'left';
+  }
 }
 
 function drawVideoFit(ctx, video, w, h, y) {
@@ -1716,7 +1860,7 @@ function tlSetupInteractions() {
   // Shortcut keyboard di Editor: Spasi untuk Putar/Jeda, panah kiri/kanan di timeline untuk geser ±1 dtk
   window.addEventListener('keydown', (ev) => {
     if (!$('view-editor').classList.contains('on') || !ED.clip) return;
-    if (!$('welcome-modal').classList.contains('hidden') || !$('update-modal').classList.contains('hidden')) return;
+    if (!$('welcome-modal').classList.contains('hidden')) return;
     const ae = document.activeElement;
     const isInput = ae && (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(ae.tagName) || ae.isContentEditable);
     if (ev.code === 'Space' && !isInput) {
@@ -1847,6 +1991,7 @@ async function openEditor(cid) {
   renderPresets();
   renderWords();
   fillCustomForm(edStyle());
+  thInit();
   tlRender(true);
   drawOverlay();
 }
@@ -1876,7 +2021,7 @@ const FRAMING_FIELDS = ['mode', 'x', 'y', 'zoom', 'background', 'color', 'blur',
 function framingSettings() {
   const background = ED.formatOptions?.[ED.format]?.background;
   return {
-    mode: 'auto', x: 0.5, y: 0.5, zoom: 1, blur: 24, dim: 0.08, color: '#000000',
+    mode: 'auto', x: 0.5, y: 0.5, zoom: 1, blur: 24, dim: 0.08, color: '#000000', split_screen: true,
     ...(ED.formatOptions?.[ED.format] || {}),
     background: background === 'black' ? 'solid' : background || (ED.format === 'blurbg916' ? 'blur' : 'solid'),
   };
@@ -1919,7 +2064,7 @@ function showFraming() {
   const fill = !blurPreset && options.mode === 'fill';
   const visible = { mode: !blurPreset, x: fill, y: fill || fit, zoom: fill,
     background: fit, color: fit && options.background === 'solid', blur: fit && options.background === 'blur', dim: fit && options.background === 'blur' };
-  $('ed-framing').classList.toggle('hidden', ED.format === 'gaming916');
+  $('ed-framing').classList.toggle('hidden', ['gaming916', 'template916'].includes(ED.format));
   for (const key of FRAMING_FIELDS) {
     $(`ed-framing-${key}`).value = options[key];
     $(`ed-framing-${key}-label`).classList.toggle('hidden', !visible[key]);
@@ -1950,7 +2095,13 @@ function edFormatUi() {
   $('ed-no-facecam').disabled = manual;
   $('ed-crop-box').classList.toggle('hidden', !manual);
   $('ed-split-val').textContent = `${$('ed-split').value}%`;
+  $('ed-template-panel').classList.toggle('hidden', f !== 'template916');
+  if (f === 'template916') loadBrand();
   $('ed-face').disabled = !['face916', 'square', 'gaming916'].includes(f) || manual;
+  const isFace = f === 'face916';
+  $('ed-split-screen-row').classList.toggle('hidden', !isFace);
+  $('ed-split-screen-hint').classList.toggle('hidden', !isFace);
+  $('ed-split-screen').checked = framingSettings().split_screen !== false;
   $('ed-stage-hint').textContent = manual
     ? 'Preview langsung sesuai area Facecam (atas) dan Gameplay (bawah) yang kamu pilih.'
     : 'Preview memakai video sumber dengan crop tengah. Posisi wajah dan layout 2 orang terlihat di hasil render.';
@@ -1963,6 +2114,107 @@ function edFormatUi() {
 }
 $('ed-split').addEventListener('input', edFormatUi);
 $('ed-face').addEventListener('change', edFormatUi);
+$('ed-split-screen').addEventListener('change', () => {
+  if (!ED.clip || ED.format !== 'face916') return;
+  ED.formatOptions.face916 = { ...framingSettings(), split_screen: $('ed-split-screen').checked };
+  refreshLayout();
+});
+
+// ---------- Template Frame: kontrol panel ----------
+
+$('ed-tpl').addEventListener('change', () => {
+  saveTplOpts({ template_id: $('ed-tpl').value || null });
+  refreshLayout();
+});
+$('ed-tpl-y').addEventListener('input', () => {
+  saveTplOpts({ y: Number($('ed-tpl-y').value) });
+  refreshLayout();
+});
+$('ed-tpl-upload').onclick = async () => {
+  try {
+    const picked = await pickAssetPath();
+    if (!picked) return;
+    const r = await api('/brand/templates', { method: 'POST', body: { path: picked.path, name: picked.name } });
+    ED.brand.loaded = false;
+    await loadBrand();
+    saveTplOpts({ template_id: r.template.id });
+    refreshLayout();
+    toast('Template background disimpan.');
+  } catch (e) { toast(e.message, true); }
+};
+$('ed-tpl-del').onclick = async () => {
+  const id = $('ed-tpl').value;
+  if (!id) return toast('Pilih template dulu.', true);
+  try {
+    await api(`/brand/templates/${id}`, { method: 'DELETE' });
+    ED.brand.loaded = false;
+    saveTplOpts({ template_id: null });
+    await loadBrand();
+    refreshLayout();
+    toast('Template dihapus.');
+  } catch (e) { toast(e.message, true); }
+};
+$('ed-preset').addEventListener('change', () => {
+  saveTplOpts({ preset_id: $('ed-preset').value || null });
+  syncPresetForm();
+  refreshLayout();
+});
+$('ed-preset-new').onclick = async () => {
+  try {
+    const r = await api('/brand/presets', { method: 'POST', body: {} });
+    ED.brand.loaded = false;
+    await loadBrand();
+    saveTplOpts({ preset_id: r.preset.id });
+    fillBrandUi();
+    $('ed-preset-name').focus();
+    toast('Preset baru dibuat — isi lalu Simpan Preset.');
+  } catch (e) { toast(e.message, true); }
+};
+$('ed-preset-del').onclick = async () => {
+  const id = $('ed-preset').value;
+  if (!id) return toast('Pilih preset dulu.', true);
+  try {
+    await api(`/brand/presets/${id}`, { method: 'DELETE' });
+    ED.brand.loaded = false;
+    saveTplOpts({ preset_id: null });
+    await loadBrand();
+    refreshLayout();
+    toast('Preset dihapus.');
+  } catch (e) { toast(e.message, true); }
+};
+$('ed-preset-save').onclick = async () => {
+  const id = $('ed-preset').value;
+  const channel = $('ed-preset-name').value.trim();
+  const cur = ED.brand.presets.find((p) => p.id === id);
+  const body = { name: channel || cur?.name || '', channel_name: channel,
+    source_text: $('ed-preset-source').value };
+  try {
+    if (!id) return toast('Buat preset dulu dengan "+ Tambah Baru".', true);
+    await api(`/brand/presets/${id}`, { method: 'PUT', body });
+    ED.brand.loaded = false;
+    await loadBrand();
+    refreshLayout();
+    $('ed-preset-st').textContent = 'Preset tersimpan.';
+    toast('Preset channel tersimpan.');
+  } catch (e) { toast(e.message, true); }
+};
+$('ed-preset-logo-up').onclick = async () => {
+  const id = $('ed-preset').value;
+  if (!id) return toast('Simpan/buat preset dulu, lalu upload logo.', true);
+  try {
+    const picked = await pickAssetPath();
+    if (!picked) return;
+    const cur = ED.brand.presets.find((p) => p.id === id);
+    await api(`/brand/presets/${id}`, { method: 'PUT', body: {
+      name: cur?.name || '', channel_name: $('ed-preset-name').value,
+      source_text: $('ed-preset-source').value, logo_path: picked.path,
+    } });
+    ED.brand.loaded = false;
+    await loadBrand();
+    refreshLayout();
+    toast('Logo channel disimpan.');
+  } catch (e) { toast(e.message, true); }
+};
 for (const [id, key] of [['ed-gameplay-fit', 'gameplay_fit'], ['ed-gaming-swap', 'swap'], ['ed-no-facecam', 'no_facecam']]) {
   $(id).addEventListener('change', () => {
     ED.gamingCrop[key] = $(id).checked ? (key === 'no_facecam' ? 'fit' : true) : false;
@@ -2008,9 +2260,18 @@ function drawOverlay() {
       let active = 0;
       for (let k = 0; k < g.length; k++) if (t >= g[k].s) active = k;
       const line = el('span');
+      const tpl = st.template || '';
       g.forEach((w, k) => {
         const txt = st.uppercase ? w.t.toUpperCase() : w.t;
-        line.append(el('span', { style: `color:${k === active ? st.highlight_color : st.color}` }, txt), k < g.length - 1 ? ' ' : '');
+        // karaoke: semua kata yang sudah "ternyanyi" berwarna sorotan (\k sweep)
+        const sung = tpl === 'karaoke' ? k <= active : k === active;
+        const sp = el('span', { style: `color:${sung ? st.highlight_color : st.color}` }, txt);
+        if (k === active && tpl === 'bounce') {
+          Object.assign(sp.style, { display: 'inline-block', transform: 'scale(1.3)', transition: 'transform .08s' });
+        } else if (k === active && tpl === 'comic') {
+          Object.assign(sp.style, { display: 'inline-block', transform: 'rotate(-4deg) scale(1.12)', transition: 'transform .08s' });
+        }
+        line.append(sp, k < g.length - 1 ? ' ' : '');
       });
       Object.assign(line.style, {
         fontFamily: `"${st.font_family}"`, fontSize: `${px}px`, fontWeight: st.bold ? '700' : '400',
@@ -2018,7 +2279,8 @@ function drawOverlay() {
       });
       const o = Math.max(0, st.outline_px * (land ? 0.75 * H / 1080 : H / 1920));
       if (st.box) {
-        Object.assign(line.style, { background: st.outline_color, padding: `${o * 0.6}px ${o}px`, boxDecorationBreak: 'clone' });
+        const bg = st.template === 'berita' ? 'rgba(0,0,0,0.8)' : st.outline_color;
+        Object.assign(line.style, { background: bg, padding: `${o * 0.6}px ${o}px`, boxDecorationBreak: 'clone' });
       } else if (o > 0) {
         line.style.webkitTextStroke = `${o * 2}px ${st.outline_color}`;
         line.style.paintOrder = 'stroke fill';
@@ -2221,6 +2483,7 @@ function customFromForm() {
     outline_color: $('cs-outline').value.toUpperCase(), outline_px: Number($('cs-opx').value),
     words_per_line: Number($('cs-wpl').value), position_y: Number($('cs-pos').value) / 100,
     uppercase: $('cs-upper').checked ? 1 : 0, box: $('cs-box').checked ? 1 : 0, bold: 0,
+    template: edStyle().template || '',
   };
 }
 // edit form = preview langsung (sementara, belum disimpan)
@@ -2375,8 +2638,15 @@ function renderModels(ws) {
 $('tr-mode').addEventListener('change', async () => {
   const mode = $('tr-mode').value;
   const st = await api('/settings', { method: 'PUT', body: { transcribe_mode: mode } });
-  const m = st.settings.whisper[st.settings.whisper_model];
-  toast(mode === 'offline' && !m.installed ? 'Mode offline aktif. Unduh modelnya dulu sebelum Run pipeline.' : 'Mode transkrip disimpan.');
+  let warn = null;
+  if (mode === 'offline' && !st.settings.whisper[st.settings.whisper_model].installed) {
+    warn = 'Mode offline aktif. Unduh modelnya dulu sebelum Run pipeline.';
+  } else if (mode === 'gemini' && !st.keys.gemini) {
+    warn = 'API key Gemini belum diisi — isi dulu di bagian API key di atas.';
+  } else if (mode === 'online' && !st.keys.groq) {
+    warn = 'API key Groq belum diisi — isi dulu atau pilih mode Gemini/Offline.';
+  }
+  toast(warn || 'Mode transkrip disimpan.');
   refreshRunNote();
 });
 $('tr-model').addEventListener('change', async () => {
@@ -2429,6 +2699,64 @@ $('wm-save').onclick = async () => {
       opacity: Number($('wm-op').value) / 100, size: Number($('wm-size').value) / 100,
     } } });
     toast(mode === 'off' ? 'Watermark dimatikan.' : 'Watermark disimpan.');
+  } catch (e) { toast(e.message, true); }
+};
+
+// ---------- Font kustom (custom_fonts/) ----------
+
+async function pickFontFiles() {
+  if (isWeb) {
+    const files = await pickBrowserFiles('.ttf,.otf');
+    const paths = [];
+    for (const f of files) paths.push((await uploadFile('font', f)).path);
+    return paths;
+  }
+  return (await K.pickFonts()) || [];
+}
+
+async function uploadFonts(paths) {
+  if (!paths.length) return;
+  const r = await api('/fonts/custom', { method: 'POST', body: { paths } });
+  if (r.errors?.length) toast(r.errors.join(' · '), true);
+  await loadStyles();
+  if ($('view-editor')?.classList.contains('on') && edStyle()) fillCustomForm(edStyle());
+  renderCustomFonts();
+  toast(`${r.imported.length} font ditambahkan — langsung muncul di pilihan font.`);
+}
+
+async function renderCustomFonts() {
+  const box = $('set-font-list');
+  if (!box) return;
+  try {
+    const r = await api('/fonts/custom');
+    box.replaceChildren(...(r.fonts || []).map((f) => el('div', { class: 'font-row' },
+      el('span', { class: 'font-name' }, f.family),
+      el('span', { class: 'hint' }, f.file),
+      el('button', { class: 'ghost xs', 'data-del-font': f.file, onclick: async (ev) => {
+        try {
+          await api(`/fonts/custom/${encodeURIComponent(ev.target.dataset.delFont)}`, { method: 'DELETE' });
+          await loadStyles();
+          if ($('view-editor')?.classList.contains('on') && edStyle()) fillCustomForm(edStyle());
+          renderCustomFonts();
+          toast('Font dihapus.');
+        } catch (e) { toast(e.message, true); }
+      } }, 'Hapus'))));
+    if (!(r.fonts || []).length) box.replaceChildren(el('span', { class: 'hint' }, 'Belum ada font kustom.'));
+  } catch (e) { box.replaceChildren(el('span', { class: 'hint' }, e.message)); }
+}
+
+$('set-font-add').onclick = async () => {
+  try {
+    const paths = await pickFontFiles();
+    if (!paths.length) return;
+    await uploadFonts(paths);
+  } catch (e) { toast(e.message, true); }
+};
+$('cs-font-add').onclick = async () => {
+  try {
+    const paths = await pickFontFiles();
+    if (!paths.length) return;
+    await uploadFonts(paths);
   } catch (e) { toast(e.message, true); }
 };
 
@@ -2559,394 +2887,6 @@ $('yt-update').onclick = async () => {
   loadYtdlp();
 };
 
-// ---------- Pengaturan: auto-update Klipku & Notifikasi Changelog ----------
-
-const APP_UP = { info: null, dl: null, timer: null, autoShown: false, pendingModal: false };
-
-function fmtSize(bytes) {
-  if (!bytes) return '0 KB';
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function fmtReleaseDate(iso) {
-  if (!iso) return '';
-  try {
-    const d = new Date(iso);
-    if (Number.isNaN(d.getTime())) return '';
-    return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-  } catch { return ''; }
-}
-
-function appendInlineMd(parent, text) {
-  // Parser inline aman tanpa innerHTML: dukung **tebal** dan `kode`
-  const re = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-  let last = 0;
-  let m;
-  while ((m = re.exec(text)) !== null) {
-    if (m.index > last) parent.append(document.createTextNode(text.slice(last, m.index)));
-    const tok = m[0];
-    if (tok.startsWith('**') && tok.endsWith('**')) {
-      parent.append(el('b', {}, tok.slice(2, -2)));
-    } else if (tok.startsWith('`') && tok.endsWith('`')) {
-      parent.append(el('code', { class: 'rn-code' }, tok.slice(1, -1)));
-    }
-    last = m.index + tok.length;
-  }
-  if (last < text.length) parent.append(document.createTextNode(text.slice(last)));
-}
-
-function renderReleaseNotes(md, container) {
-  if (!container) return;
-  container.innerHTML = '';
-  const raw = String(md || '').trim();
-  if (!raw) {
-    container.append(el('p', { class: 'rn-p hint' }, 'Pembaruan fitur dan perbaikan stabilitas terbaru dari Klipku.'));
-    return;
-  }
-  const lines = raw.replace(/\r\n/g, '\n').split('\n');
-  let ul = null;
-  const closeList = () => { ul = null; };
-  for (const rawLine of lines) {
-    const line = rawLine.trim();
-    if (!line) { closeList(); continue; }
-    if (/^(-{3,}|\*{3,}|_{3,})$/.test(line)) {
-      closeList();
-      container.append(el('hr', { class: 'rn-hr' }));
-      continue;
-    }
-    const hMatch = line.match(/^#{1,4}\s+(.+)$/);
-    if (hMatch) {
-      closeList();
-      const h = el('h4', { class: 'rn-h' });
-      appendInlineMd(h, hMatch[1].trim());
-      container.append(h);
-      continue;
-    }
-    const liMatch = line.match(/^[-*•]\s+(.+)$/);
-    if (liMatch) {
-      if (!ul) {
-        ul = el('ul', { class: 'rn-ul' });
-        container.append(ul);
-      }
-      const li = el('li');
-      appendInlineMd(li, liMatch[1].trim());
-      ul.append(li);
-      continue;
-    }
-    closeList();
-    const p = el('p', { class: 'rn-p' });
-    appendInlineMd(p, line);
-    container.append(p);
-  }
-}
-
-function openUpdateModal() {
-  if (!APP_UP.info) return;
-  APP_UP.pendingModal = false;
-  renderAppUpdate();
-  $('update-modal').classList.remove('hidden');
-}
-
-function closeUpdateModal(dismissVersion = false) {
-  $('update-modal').classList.add('hidden');
-  if (dismissVersion && APP_UP.info && APP_UP.info.latest) {
-    try { localStorage.setItem('klipku_dismissed_update', APP_UP.info.latest); } catch { /* abaikan */ }
-  }
-}
-
-function renderAppUpdate() {
-  const info = APP_UP.info;
-  const dl = APP_UP.dl || { state: 'idle' };
-  const st = $('app-ver-status');
-  const dlBtn = $('app-download-update');
-  const instBtn = $('app-install-update');
-  const showNotesBtn = $('app-show-notes');
-  const inlineNotes = $('app-notes-box');
-  const box = $('app-up-box');
-  const txt = $('app-up-text');
-  const pct = $('app-up-pct');
-  const bar = $('app-up-bar');
-  const cancelBtn = $('app-up-cancel');
-  const sideBtn = $('side-update');
-  const sideLbl = $('side-update-lbl');
-
-  const hasUp = Boolean(info && info.has_update && info.latest);
-  const busy = dl.state === 'downloading' || dl.state === 'verifying';
-  const isPatch = (dl.mode || (info && info.update_mode)) === 'patch';
-  const ready = dl.state === 'ready' && (dl.mode === 'patch' || Boolean(dl.installer_path));
-
-  if (hasUp || busy || ready) {
-    sideBtn.classList.remove('hidden');
-    if (dl.state === 'downloading') sideLbl.textContent = `Mengunduh ${Math.floor(dl.pct || 0)}%`;
-    else if (dl.state === 'verifying') sideLbl.textContent = 'Memverifikasi…';
-    else if (ready) sideLbl.textContent = dl.mode === 'patch' ? `Restart v${dl.version || info.latest}` : `Pasang v${dl.version || info.latest}`;
-    else sideLbl.textContent = `Update v${info.latest}`;
-  } else {
-    sideBtn.classList.add('hidden');
-  }
-
-  if (info) {
-    st.dataset.checked = '1';
-    if (hasUp) {
-      const sz = info.asset_size ? ` · ${fmtSize(info.asset_size)}` : '';
-      const modeTag = info.update_mode === 'patch' ? ' · update cepat tanpa installer' : '';
-      st.textContent = `Tersedia v${info.latest} (terpasang v${info.current}${sz}${modeTag})`;
-      st.className = 'ok';
-    } else if (!info.latest) {
-      st.textContent = `Versi ${info.current} · ${info.message || 'Belum ada rilis di GitHub'}`;
-      st.className = 'hint';
-    } else {
-      st.textContent = `Versi ${info.current} (sudah terbaru)`;
-      st.className = 'ok';
-    }
-  }
-
-  if (showNotesBtn) {
-    const canShowNotes = Boolean(info && (info.notes || hasUp));
-    showNotesBtn.classList.toggle('hidden', !canShowNotes);
-    showNotesBtn.textContent = hasUp ? 'Apa yang baru?' : 'Catatan versi ini';
-  }
-  if (inlineNotes) {
-    const showInline = Boolean(info && hasUp && info.notes);
-    inlineNotes.classList.toggle('hidden', !showInline);
-    if (showInline && inlineNotes.dataset.ver !== info.latest) {
-      inlineNotes.dataset.ver = info.latest;
-      renderReleaseNotes(info.notes, inlineNotes);
-    }
-  }
-
-  dlBtn.classList.toggle('hidden', !hasUp || busy || ready);
-  if (hasUp) {
-    dlBtn.textContent = info.can_download
-      ? (info.update_mode === 'patch' ? 'Update cepat' : 'Update sekarang')
-      : 'Buka rilis ↗';
-  }
-  instBtn.classList.toggle('hidden', !ready);
-  if (ready) instBtn.textContent = dl.mode === 'patch' ? 'Restart sekarang' : 'Pasang & restart';
-  $('app-check-update').disabled = busy;
-
-  const showBox = busy || ready || dl.state === 'error';
-  let statusMsg = '';
-  let statusCls = 'hint';
-  let pctStr = '';
-  let barW = '0%';
-  if (dl.state === 'downloading') {
-    const prog = dl.total ? `${fmtSize(dl.bytes || 0)} / ${fmtSize(dl.total)}` : fmtSize(dl.bytes || 0);
-    statusMsg = `${isPatch ? 'Mengunduh update cepat' : 'Mengunduh Klipku'} v${dl.version} · ${prog}`;
-    pctStr = `${Math.floor(dl.pct || 0)}%`;
-    barW = `${dl.pct || 0}%`;
-  } else if (dl.state === 'verifying') {
-    statusMsg = `Memverifikasi checksum SHA256 v${dl.version}…`;
-    pctStr = '99%';
-    barW = '99%';
-  } else if (ready) {
-    statusMsg = dl.mode === 'patch'
-      ? `Update cepat v${dl.version} terpasang (terverifikasi SHA256). Klik Restart sekarang untuk memakai versi baru.`
-      : `Klipku v${dl.version} siap dipasang (terverifikasi SHA256).`;
-    statusCls = 'ok hint';
-    pctStr = '100%';
-    barW = '100%';
-  } else if (dl.state === 'error') {
-    statusMsg = dl.error || 'Unduhan pembaruan gagal.';
-    statusCls = 'bad hint';
-  }
-
-  box.classList.toggle('hidden', !showBox);
-  cancelBtn.classList.toggle('hidden', dl.state !== 'downloading');
-  if (showBox) {
-    txt.textContent = statusMsg;
-    txt.className = statusCls;
-    pct.textContent = pctStr;
-    bar.style.width = barW;
-  }
-
-  // Sinkronkan Modal Notifikasi Update (#update-modal)
-  if (info && $('update-modal')) {
-    const verLabel = hasUp ? `v${info.current} → v${info.latest}` : `v${info.current} · Terbaru`;
-    $('um-badge').textContent = verLabel;
-    $('um-date').textContent = fmtReleaseDate(info.published_at);
-    $('um-title').textContent = hasUp
-      ? (info.name && info.name !== `v${info.latest}` ? info.name : `Pembaruan Klipku v${info.latest}`)
-      : (info.name || `Catatan Rilis Klipku v${info.current}`);
-    const metaParts = [];
-    if (hasUp) {
-      metaParts.push(info.update_mode === 'patch' ? 'Update cepat (tanpa installer)' : 'Installer penuh');
-      if (info.asset_size) metaParts.push(fmtSize(info.asset_size));
-      metaParts.push('Terverifikasi SHA256');
-    } else {
-      metaParts.push('Kamu sudah memakai versi terbaru Klipku.');
-    }
-    $('um-meta').textContent = metaParts.join(' · ');
-
-    const notesEl = $('um-notes');
-    const notesKey = `${info.latest || info.current}:${(info.notes || '').length}`;
-    if (notesEl.dataset.key !== notesKey) {
-      notesEl.dataset.key = notesKey;
-      renderReleaseNotes(info.notes, notesEl);
-    }
-
-    const umBox = $('um-prog-box');
-    umBox.classList.toggle('hidden', !showBox);
-    $('um-prog-cancel').classList.toggle('hidden', dl.state !== 'downloading');
-    if (showBox) {
-      $('um-prog-text').textContent = statusMsg;
-      $('um-prog-text').className = statusCls;
-      $('um-prog-pct').textContent = pctStr;
-      $('um-prog-bar').style.width = barW;
-    }
-
-    const actBtn = $('um-action');
-    const laterBtn = $('um-later');
-    if (ready) {
-      actBtn.classList.remove('hidden');
-      actBtn.disabled = false;
-      actBtn.textContent = dl.mode === 'patch' ? 'Restart sekarang' : 'Pasang & restart';
-      laterBtn.textContent = 'Nanti aja';
-    } else if (busy) {
-      actBtn.classList.remove('hidden');
-      actBtn.disabled = true;
-      actBtn.textContent = dl.state === 'verifying' ? 'Memverifikasi…' : `Mengunduh ${Math.floor(dl.pct || 0)}%`;
-      laterBtn.textContent = 'Tutup (lanjut di latar)';
-    } else if (hasUp) {
-      actBtn.classList.remove('hidden');
-      actBtn.disabled = false;
-      actBtn.textContent = info.can_download
-        ? (info.update_mode === 'patch' ? 'Update cepat sekarang' : 'Update sekarang')
-        : 'Buka rilis ↗';
-      laterBtn.textContent = 'Nanti aja';
-    } else {
-      actBtn.classList.add('hidden');
-      laterBtn.textContent = 'Tutup';
-    }
-  }
-}
-
-async function pollAppUpdate() {
-  clearTimeout(APP_UP.timer);
-  try {
-    APP_UP.dl = await api('/engine/app-update/status');
-    renderAppUpdate();
-    if (APP_UP.dl.state === 'downloading' || APP_UP.dl.state === 'verifying') {
-      APP_UP.timer = setTimeout(pollAppUpdate, 400);
-    } else if (APP_UP.dl.state === 'ready') {
-      toast(APP_UP.dl.mode === 'patch'
-        ? `Update cepat v${APP_UP.dl.version} siap! Klik "Restart sekarang" (tanpa installer).`
-        : `Klipku v${APP_UP.dl.version} selesai diunduh! Klik "Pasang & restart" untuk memperbarui.`);
-    } else if (APP_UP.dl.state === 'error') {
-      toast(APP_UP.dl.error || 'Unduh update gagal.', true);
-    }
-  } catch { /* abaikan error sementara */ }
-}
-
-async function checkAppUpdate(silent = false) {
-  const b = $('app-check-update');
-  const st = $('app-ver-status');
-  if (!silent) {
-    b.disabled = true;
-    b.textContent = 'Mengecek…';
-    st.textContent = 'Menghubungi GitHub…';
-    st.className = 'hint';
-  }
-  try {
-    const r = await api('/engine/app-update');
-    APP_UP.info = r;
-    if (r.download) APP_UP.dl = r.download;
-    renderAppUpdate();
-    if (APP_UP.dl && (APP_UP.dl.state === 'downloading' || APP_UP.dl.state === 'verifying')) pollAppUpdate();
-
-    if (r.has_update && r.latest) {
-      if (!silent) {
-        openUpdateModal();
-      } else if (!APP_UP.autoShown) {
-        let dismissed = null;
-        try { dismissed = localStorage.getItem('klipku_dismissed_update'); } catch { dismissed = null; }
-        if (dismissed !== r.latest) {
-          APP_UP.autoShown = true;
-          if ($('welcome-modal').classList.contains('hidden')) openUpdateModal();
-          else APP_UP.pendingModal = true;
-        }
-      }
-    } else if (!silent) {
-      if (!r.latest) toast(`Klipku v${r.current}. ${r.message || ''}`);
-      else toast(`Klipku sudah versi terbaru (v${r.current}).`);
-    }
-  } catch (e) {
-    if (!silent) {
-      st.textContent = `Versi ${APP_VERSION || '?'} · gagal cek update`;
-      st.className = 'bad hint';
-      toast(e.message, true);
-    }
-  }
-  if (!silent) {
-    b.disabled = false;
-    b.textContent = 'Cek versi terbaru';
-  }
-}
-
-async function startAppUpdateDownload() {
-  if (!APP_UP.info) return;
-  if (!APP_UP.info.can_download) {
-    if (APP_UP.info.url && K) K.openExternal(APP_UP.info.url);
-    return;
-  }
-  try {
-    APP_UP.dl = await api('/engine/app-update/download', { method: 'POST' });
-    renderAppUpdate();
-    pollAppUpdate();
-  } catch (e) { toast(e.message, true); }
-}
-
-async function cancelAppUpdateDownload() {
-  try {
-    APP_UP.dl = await api('/engine/app-update/cancel', { method: 'POST' });
-    clearTimeout(APP_UP.timer);
-    renderAppUpdate();
-    toast('Unduhan update dibatalkan.');
-  } catch (e) { toast(e.message, true); }
-}
-
-async function applyAppUpdateInstall() {
-  const dl = APP_UP.dl;
-  if (!dl || !K) return;
-  if (ACTIVE_ID && !confirm('Sedang ada proses video berjalan. Tutup Klipku dan pasang update sekarang?')) return;
-  try {
-    if (dl.mode === 'patch') {
-      toast(`Membuka ulang Klipku dengan v${dl.version}…`);
-      await K.relaunch();
-      return;
-    }
-    if (!dl.installer_path || !K.installUpdate) return;
-    toast('Menutup Klipku dan menjalankan installer pembaruan…');
-    await K.installUpdate(dl.installer_path);
-  } catch (e) { toast(e.message, true); }
-}
-
-$('app-check-update').onclick = () => checkAppUpdate(false);
-$('app-show-notes').onclick = () => openUpdateModal();
-$('app-download-update').onclick = startAppUpdateDownload;
-$('app-up-cancel').onclick = cancelAppUpdateDownload;
-$('app-install-update').onclick = applyAppUpdateInstall;
-
-$('um-close').onclick = () => closeUpdateModal(false);
-$('um-later').onclick = () => {
-  const busy = APP_UP.dl && (APP_UP.dl.state === 'downloading' || APP_UP.dl.state === 'verifying');
-  closeUpdateModal(!busy && Boolean(APP_UP.info && APP_UP.info.has_update));
-};
-$('um-github').onclick = () => {
-  if (APP_UP.info && APP_UP.info.url && K) K.openExternal(APP_UP.info.url);
-};
-$('um-prog-cancel').onclick = cancelAppUpdateDownload;
-$('um-action').onclick = () => {
-  const dl = APP_UP.dl || { state: 'idle' };
-  const ready = dl.state === 'ready' && (dl.mode === 'patch' || Boolean(dl.installer_path));
-  if (ready) applyAppUpdateInstall();
-  else startAppUpdateDownload();
-};
-$('update-modal').addEventListener('click', (ev) => {
-  if (ev.target === $('update-modal')) closeUpdateModal(false);
-});
-
 // ---------- v2.0: 3 Tema (Obsidian Dark · Liquid Glass · Studio Light) & Tab Studio ----------
 
 function applyTheme(theme, persist = false) {
@@ -2977,6 +2917,253 @@ document.querySelectorAll('#theme-switcher button, #theme-cards button').forEach
     toast(`Tema diganti ke ${lbl}.`);
   });
 });
+
+// ---------- Generator Thumbnail ----------
+
+const TH = { img: null, imgKey: '', seq: 0, preset: 'custom', frameT: 0 };
+const TH_PRESETS = {
+  podcast: { font: 'Poppins ExtraBold', size: 84, color: '#FFFFFF', hi: '#FFD400', outline: '#000000',
+             opx: 7, shadow: '#000000', blur: 0, posx: 50, posy: 80, upper: 1, wpl: 4, keybox: '#E02424' },
+  news: { font: 'Poppins ExtraBold', size: 76, color: '#FFFFFF', hi: '#FFD400', outline: '#000000',
+          opx: 6, shadow: '#000000', blur: 8, posx: 50, posy: 80, upper: 1, wpl: 5, keybox: null },
+  gaming: { font: 'Anton', size: 108, color: '#FFFFFF', hi: '#00E5FF', outline: '#140B2E',
+            opx: 8, shadow: '#00E5FF', blur: 20, posx: 50, posy: 78, upper: 1, wpl: 4, keybox: null },
+  minimal: { font: 'Poppins SemiBold', size: 54, color: '#F5F5F5', hi: '#FFFFFF', outline: '#000000',
+             opx: 3, shadow: '#000000', blur: 0, posx: 50, posy: 68, upper: 0, wpl: 6, keybox: null },
+  custom: { font: 'Poppins ExtraBold', size: 72, color: '#FFFFFF', hi: '#FFD400', outline: '#000000',
+            opx: 6, shadow: '#000000', blur: 0, posx: 50, posy: 78, upper: 1, wpl: 5, keybox: null },
+};
+const TH_STOP = new Set(('yang dan di ke dari untuk dengan ini itu adalah pada sebagai oleh karena jika saat sudah belum tidak ada juga lebih sangat bisa akan kami kita mereka dia ia the a an to of in on for and or is are was were be been it its this that with as at by from'.split(' ')));
+
+function thParams() {
+  return {
+    font: $('th-font').value || 'Poppins ExtraBold',
+    size: Number($('th-size').value) || 72,
+    color: ($('th-color').value || '#FFFFFF').toUpperCase(),
+    hi: ($('th-hi').value || '#FFD400').toUpperCase(),
+    outline: ($('th-outline').value || '#000000').toUpperCase(),
+    shadow: ($('th-shadow').value || '#000000').toUpperCase(),
+    opx: Number($('th-opx').value) || 0,
+    blur: Number($('th-blur').value) || 0,
+    posx: Number($('th-posx').value) || 50,
+    posy: Number($('th-posy').value) || 78,
+    upper: $('th-upper').checked,
+    wpl: Number($('th-wpl').value) || 5,
+    title: ($('th-title').value || '').trim(),
+    keys: $('th-keys').value || '',
+  };
+}
+
+function thFillFonts() {
+  const f = $('th-font');
+  if (!f) return;
+  const cur = f.value;
+  f.innerHTML = '';
+  FONTS.forEach((n) => f.append(el('option', { value: n, selected: n === cur }, n)));
+}
+
+function thPresetFill(key) {
+  const p = TH_PRESETS[key] || TH_PRESETS.custom;
+  TH.preset = key;
+  $('th-font').value = p.font;
+  $('th-size').value = p.size;
+  $('th-color').value = p.color.toLowerCase();
+  $('th-hi').value = p.hi.toLowerCase();
+  $('th-outline').value = p.outline.toLowerCase();
+  $('th-shadow').value = p.shadow.toLowerCase();
+  $('th-opx').value = p.opx;
+  $('th-blur').value = p.blur;
+  $('th-posx').value = p.posx;
+  $('th-posy').value = p.posy;
+  $('th-upper').checked = !!p.upper;
+  $('th-wpl').value = p.wpl;
+  thDraw();
+}
+
+function thClipDur() { return Math.max(0.5, edTotalDur()); }
+function thClipTime() { return (Number($('th-frame').value) / 1000) * thClipDur(); }
+
+let thFrameTimer = null;
+function thFrameInput() {
+  const t = thClipTime();
+  $('th-frame-val').textContent = fmtDurDec(t);
+  clearTimeout(thFrameTimer);
+  thFrameTimer = setTimeout(thLoadFrame, 120);
+}
+
+async function thLoadFrame() {
+  if (!ED.clip) return;
+  const dur = thClipDur();
+  const at = Math.max(0, Math.min(dur - 0.05, thClipTime()));
+  const contrast = (Number($('th-contrast').value) / 100).toFixed(2);
+  const sharp = (Number($('th-sharp').value) / 100).toFixed(2);
+  const key = `${ED.clip.id}|${at.toFixed(2)}|${contrast}|${sharp}`;
+  if (key === TH.imgKey && TH.img) { thDraw(); return; }
+  const seq = ++TH.seq;
+  try {
+    const url = media(`/clips/${ED.clip.id}/thumb-frame?at=${at.toFixed(2)}&contrast=${contrast}&sharp=${sharp}`);
+    const blob = await (await fetch(url)).blob();
+    if (seq !== TH.seq) return;
+    TH.img = await createImageBitmap(blob);
+    TH.imgKey = key;
+    thDraw();
+  } catch (e) {
+    if (seq === TH.seq) $('th-st').textContent = 'Frame gagal dimuat.';
+  }
+}
+
+const TH_KEY_RE = /[^\p{L}\p{N}]+/gu;
+function thKeywords(title, keysStr) {
+  const manual = (keysStr || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (manual.length) return new Set(manual);
+  // otomatis: pilih maks 2 kata terpanjang yang bukan kata umum
+  const words = title.split(/\s+/).map((w) => w.replace(TH_KEY_RE, '').toLowerCase()).filter((w) => w.length >= 4 && !TH_STOP.has(w));
+  const uniq = [...new Set(words)].sort((a, b) => b.length - a.length).slice(0, 2);
+  return new Set(uniq);
+}
+
+function thWrapLines(tokens, ctx, maxW, wpl) {
+  const lines = [];
+  let cur = [], curW = 0;
+  const spW = ctx.measureText(' ').width;
+  for (const tk of tokens) {
+    const w = ctx.measureText(tk.text).width;
+    const add = cur.length ? spW + w : w;
+    if (cur.length && (curW + add > maxW || cur.length >= wpl)) {
+      lines.push(cur); cur = [tk]; curW = w;
+    } else { cur.push(tk); curW += add; }
+  }
+  if (cur.length) lines.push(cur);
+  return lines;
+}
+
+function thLayout(p, ctx) {
+  const W = 1280, maxW = W * 0.88;
+  const title = p.upper ? p.title.toUpperCase() : p.title;
+  const keys = thKeywords(title, p.keys);
+  const weight = /black|bold|extrabold/i.test(p.font) ? 700 : 600;
+  let size = p.size;
+  let lines = null;
+  const wpl = Math.max(2, p.wpl);
+  for (; size >= 22; size -= 2) {
+    ctx.font = `${weight} ${size}px "${p.font}"`;
+    const tokens = title.split(/\s+/).filter(Boolean).map((t) => ({
+      text: t, key: keys.has(t.replace(TH_KEY_RE, '').toLowerCase()),
+    }));
+    lines = thWrapLines(tokens, ctx, maxW, wpl);
+    const widest = Math.max(...lines.map((ln) => {
+      let w = 0;
+      ln.forEach((tk, i) => { w += ctx.measureText(tk.text).width + (i ? ctx.measureText(' ').width : 0); });
+      return w;
+    }));
+    if (widest <= maxW || size <= 24) break;
+  }
+  return { lines, size, weight };
+}
+
+function thDraw() {
+  const cv = $('th-canvas');
+  if (!cv || !ED.clip) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#0B0F17';
+  ctx.fillRect(0, 0, W, H);
+  if (TH.img) {
+    const s = Math.max(W / TH.img.width, H / TH.img.height);
+    const dw = TH.img.width * s, dh = TH.img.height * s;
+    ctx.drawImage(TH.img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  }
+  const p = thParams();
+  if (!p.title) return;
+  ensureFont(p.font);
+  const { lines, size, weight } = thLayout(p, ctx);
+  if (!lines || !lines.length) return;
+  const lineH = size * 1.18;
+  const blockH = lines.length * lineH;
+  const cx = (p.posx / 100) * W;
+  const top = (p.posy / 100) * H - blockH / 2;
+  const keybox = TH_PRESETS[TH.preset] ? TH_PRESETS[TH.preset].keybox : null;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = p.shadow;
+  ctx.shadowBlur = p.blur;
+  ctx.shadowOffsetY = p.blur * 0.2;
+  lines.forEach((ln, li) => {
+    const y = top + li * lineH + lineH / 2;
+    // lebar baris untuk centering
+    let total = 0;
+    ln.forEach((tk, i) => { total += ctx.measureText(tk.text).width + (i ? ctx.measureText(' ').width : 0); });
+    let x = cx - total / 2;
+    ln.forEach((tk, i) => {
+      const tw = ctx.measureText(tk.text).width;
+      const pad = size * 0.18;
+      if (tk.key && keybox) {
+        const bh = size * 1.12;
+        ctx.save();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = keybox;
+        ctx.beginPath();
+        ctx.roundRect(x - pad * 0.7, y - bh / 2, tw + pad * 1.4, bh, size * 0.18);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.font = `${weight} ${size}px "${p.font}"`;
+      if (p.opx > 0) {
+        ctx.lineWidth = p.opx * 2;
+        ctx.strokeStyle = p.outline;
+        ctx.strokeText(tk.text, x, y);
+      }
+      ctx.fillStyle = tk.key ? p.hi : p.color;
+      ctx.fillText(tk.text, x, y);
+      x += tw + (i < ln.length - 1 ? ctx.measureText(' ').width : 0);
+    });
+  });
+  ctx.shadowBlur = 0;
+}
+
+function thDownload(ext) {
+  if (!ED.clip) return;
+  thDraw();
+  const cv = $('th-canvas');
+  cv.toBlob((b) => {
+    if (!b) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = `thumbnail-${ED.clip.id.slice(0, 6)}-${Date.now()}.${ext}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    $('th-st').textContent = `Thumbnail ${ext.toUpperCase()} diunduh.`;
+  }, ext === 'jpg' ? 'image/jpeg' : 'image/png', 0.92);
+}
+
+function thInit() {
+  if (!ED.clip || !$('th-canvas')) return;
+  TH.img = null; TH.imgKey = ''; TH.seq++;
+  thFillFonts();
+  $('th-title').value = ED.clip.hook_title || '';
+  $('th-keys').value = '';
+  $('th-frame').value = 500;
+  TH.preset = 'custom';
+  thPresetFill('custom');
+  $('th-st').textContent = '';
+  thFrameInput();
+}
+
+$('th-preset').addEventListener('change', () => thPresetFill($('th-preset').value));
+$('th-font').addEventListener('change', () => { ensureFont($('th-font').value); thDraw(); });
+$('th-font-add').onclick = async () => {
+  try {
+    const paths = await pickFontFiles();
+    if (paths && paths.length) { await uploadFonts(paths); thFillFonts(); }
+  } catch (e) { toast(e.message, true); }
+};
+['th-size', 'th-wpl', 'th-color', 'th-hi', 'th-outline', 'th-shadow', 'th-opx', 'th-blur', 'th-posx', 'th-posy', 'th-upper']
+  .forEach((id) => $(id).addEventListener('input', () => { if (id === 'th-font') return; thDraw(); }));
+['th-title', 'th-keys'].forEach((id) => $(id).addEventListener('input', thDraw));
+$('th-dl-jpg').onclick = () => thDownload('jpg');
+$('th-dl-png').onclick = () => thDownload('png');
 
 function setEditorTab(tab) {
   document.querySelectorAll('#ed-tabs .tab-btn').forEach((b) => {
@@ -3009,19 +3196,6 @@ function setSettingsTab(tab) {
 document.querySelectorAll('#st-tabs .tab-btn').forEach((b) => {
   b.addEventListener('click', () => setSettingsTab(b.dataset.sttab));
 });
-
-$('side-update').onclick = () => {
-  if (APP_UP.info && (APP_UP.info.has_update || (APP_UP.dl && APP_UP.dl.state !== 'idle'))) {
-    openUpdateModal();
-    return;
-  }
-  show('settings');
-  setSettingsTab('engine');
-  setTimeout(() => {
-    const p = $('panel-engine');
-    if (p) p.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, 120);
-};
 
 // ---------- Layar awal & Dukung Kreator (YouTube + Saweria) ----------
 
@@ -3084,9 +3258,6 @@ async function finishWelcome() {
     try { localStorage.setItem('klipku_welcome_seen', '1'); } catch { /* abaikan */ }
     try { await api('/settings', { method: 'PUT', body: { welcome_seen: true } }); } catch { /* abaikan */ }
   }
-  if (APP_UP.pendingModal && APP_UP.info && APP_UP.info.has_update) {
-    setTimeout(openUpdateModal, 300);
-  }
 }
 
 $('wl-yt').onclick = () => {
@@ -3105,7 +3276,6 @@ $('welcome-modal').addEventListener('click', (ev) => {
 });
 window.addEventListener('keydown', (ev) => {
   if (ev.key !== 'Escape') return;
-  if (!$('update-modal').classList.contains('hidden')) { closeUpdateModal(false); return; }
   if (!$('welcome-modal').classList.contains('hidden') && !WL.gate) finishWelcome();
 });
 
@@ -3133,11 +3303,11 @@ async function init() {
     try {
       const h = await api('/health');
       APP_VERSION = h.app;
-      $('ver').textContent = `v${h.app}`;
+      $('ver').textContent = 'Custom Edition';
       try {
         const prev = localStorage.getItem('klipku_last_seen_ver');
         if (prev && prev !== h.app) {
-          toast(`Klipku berhasil diperbarui ke v${h.app}! Cek detail perubahan di Pengaturan → Mesin & Update.`);
+          toast(`Klipku Custom Edition v${h.app} aktif.`);
         }
         localStorage.setItem('klipku_last_seen_ver', h.app);
       } catch { /* abaikan */ }
@@ -3146,10 +3316,291 @@ async function init() {
       updateMoreSummary();
       pollActive();
       checkWelcome();
-      if (!isWeb) setTimeout(() => checkAppUpdate(true), 2500);
       return;
     } catch { await new Promise((r) => setTimeout(r, 500)); }
   }
   toast('Mesin app tidak merespons. Buka Pengaturan > Tes mesin.', true);
 }
 init();
+
+
+// ---------- Jadwal & Auto Upload ----------
+
+const UP_PLATFORMS = {
+  youtube: {
+    label: 'YouTube Shorts',
+    creds: [['client_id', 'Client ID (Google Cloud)'], ['client_secret', 'Client Secret'], ['refresh_token', 'Refresh Token OAuth2']],
+    hint: 'Buat project di Google Cloud, aktifkan YouTube Data API v3, lalu buat OAuth consent + refresh token. Simpan Client ID/Secret/Refresh Token di sini.',
+  },
+  tiktok: {
+    label: 'TikTok',
+    creds: [['access_token', 'Access Token (Content Posting API)']],
+    hint: 'Daftarkan app di TikTok for Developers, minta scope video.upload / video.publish, lalu simpan access token di sini.',
+  },
+  instagram: {
+    label: 'Instagram Reels',
+    creds: [['access_token', 'Access Token (long-lived Meta)'], ['ig_user_id', 'Instagram User ID']],
+    hint: 'Butuh Meta app dengan Instagram Graph API (Reels butuh akun profesional). Simpan long-lived token + IG User ID.',
+  },
+  facebook: {
+    label: 'Facebook Reels',
+    creds: [['access_token', 'Page Access Token'], ['page_id', 'Facebook Page ID']],
+    hint: 'Butuh Meta app dengan permission pages_manage_posts & pages_read_engagement. Simpan Page Access Token + Page ID.',
+  },
+};
+const UP_STATUS = { scheduled: 'Menunggu Jadwal', uploading: 'Sedang Upload', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' };
+let UP = { accounts: [], clips: [], editing: null };
+
+function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
+
+async function loadSchedule() {
+  await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs()]);
+}
+
+async function upLoadAccounts() {
+  try {
+    const r = await api('/upload/accounts');
+    UP.accounts = r.accounts || [];
+    renderUpAccounts();
+    renderUpAccPick();
+    renderUpQuota();
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderUpQuota() {
+  const box = $('up-quota');
+  box.innerHTML = '';
+  for (const a of UP.accounts) {
+    box.append(el('span', { class: 'quota-chip' },
+      `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} · ${a.name}: `,
+      el('b', {}, `${a.used_today || 0}/${a.daily_quota}`), ' hari ini'));
+  }
+  if (!UP.accounts.length) box.append(el('span', { class: 'hint' }, 'Belum ada akun. Klik "+ Tambah Akun".'));
+}
+
+function renderUpAccounts() {
+  const t = $('up-accounts');
+  t.innerHTML = '';
+  const head = el('tr');
+  ['Platform', 'Nama', 'Kuota hari ini', 'Status', 'Aksi'].forEach((h) => head.append(el('th', {}, h)));
+  t.append(head);
+  if (!UP.accounts.length) {
+    const tr = el('tr'); const td = el('td', { colspan: '5' });
+    td.append(el('span', { class: 'hint' }, 'Belum ada akun. Klik "+ Tambah Akun" untuk menambah.'));
+    tr.append(td); t.append(tr); return;
+  }
+  for (const a of UP.accounts) {
+    const tr = el('tr');
+    upTd(tr, upEsc((UP_PLATFORMS[a.platform] || {}).label || a.platform));
+    upTd(tr, upEsc(a.name));
+    upTd(tr, `${a.used_today || 0} / ${a.daily_quota}`);
+    upTd(tr, a.enabled ? 'Aktif' : 'Nonaktif');
+    const act = upTd(tr, '');
+    act.append(
+      el('button', { class: 'ghost xs', onclick: () => upEditAccount(a) }, 'Edit'),
+      ' ',
+      el('button', { class: 'ghost xs danger', onclick: async () => {
+        if (!confirm(`Hapus akun "${a.name}" beserta seluruh antreannya?`)) return;
+        try { await api(`/upload/accounts/${a.id}`, { method: 'DELETE' }); await upLoadAccounts(); await upLoadQueue(); }
+        catch (e) { toast(e.message, true); }
+      } }, 'Hapus'));
+    t.append(tr);
+  }
+}
+
+function upCredFields(platform) {
+  const box = $('upa-creds');
+  box.innerHTML = '';
+  const spec = UP_PLATFORMS[platform] || UP_PLATFORMS.youtube;
+  const fields = spec.creds || [];
+  for (const [key, label] of fields) {
+    const wrap = el('div');
+    wrap.append(el('label', { class: 'lbl', for: `upa-${key}` }, label));
+    wrap.append(el('input', { id: `upa-${key}`, type: 'password', autocomplete: 'off', placeholder: 'kosongkan = tetap lama' }));
+    box.append(wrap);
+  }
+  $('upa-creds-hint').textContent = spec.hint || '';
+}
+
+$('upa-platform').addEventListener('change', () => upCredFields($('upa-platform').value));
+$('up-acc-new').onclick = () => {
+  UP.editing = null;
+  $('up-acc-form').classList.remove('hidden');
+  $('upa-name').value = ''; $('upa-quota').value = 20;
+  upCredFields($('upa-platform').value);
+};
+$('upa-cancel').onclick = () => { $('up-acc-form').classList.add('hidden'); UP.editing = null; };
+
+function upEditAccount(a) {
+  UP.editing = a.id;
+  $('up-acc-form').classList.remove('hidden');
+  $('upa-platform').value = a.platform;
+  $('upa-name').value = a.name;
+  $('upa-quota').value = a.daily_quota;
+  upCredFields(a.platform);
+}
+
+$('upa-save').onclick = async () => {
+  const platform = $('upa-platform').value;
+  const spec = UP_PLATFORMS[platform];
+  const credentials = {};
+  for (const [key] of (spec.creds || [])) {
+    const v = $(`upa-${key}`).value.trim();
+    if (v) credentials[key] = v;
+  }
+  const body = {
+    platform, name: $('upa-name').value.trim() || (spec.label || platform),
+    credentials, daily_quota: Number($('upa-quota').value) || 20, enabled: 1,
+  };
+  try {
+    if (UP.editing) await api(`/upload/accounts/${UP.editing}`, { method: 'PUT', body });
+    else await api('/upload/accounts', { method: 'POST', body });
+    $('up-acc-form').classList.add('hidden');
+    UP.editing = null;
+    await upLoadAccounts();
+    toast('Akun disimpan.');
+  } catch (e) { toast(e.message, true); }
+};
+
+async function upLoadClips() {
+  try {
+    const r = await api('/upload/clips');
+    UP.clips = r.clips || [];
+    renderUpClips();
+  } catch (e) { /* abaikan */ }
+}
+
+function renderUpClips() {
+  const box = $('up-clips');
+  box.innerHTML = '';
+  if (!UP.clips.length) { box.append(el('span', { class: 'hint' }, 'Belum ada klip yang sudah dirender.')); return; }
+  const all = el('label', { class: 'pick-all' }, el('input', { type: 'checkbox', id: 'upc-all' }), ' Pilih semua');
+  box.append(all);
+  $('upc-all').onchange = (e) => box.querySelectorAll('input[data-clip]').forEach((c) => { c.checked = e.target.checked; });
+  for (const c of UP.clips.slice(0, 100)) {
+    const lb = el('label', { class: 'pick-item' });
+    lb.append(el('input', { type: 'checkbox', 'data-clip': c.id }), ' ',
+      el('span', {}, `#${c.rank ?? ''} ${c.hook_title || c.session_title || 'Klipping'}`),
+      el('span', { class: 'hint' }, ` ${c.format || ''}`));
+    box.append(lb);
+  }
+  if (UP.clips.length > 100) box.append(el('span', { class: 'hint' }, `…dan ${UP.clips.length - 100} klip lainnya.`));
+}
+
+function renderUpAccPick() {
+  const box = $('up-acc-pick');
+  box.innerHTML = '';
+  const aktif = UP.accounts.filter((a) => a.enabled);
+  if (!aktif.length) { box.append(el('span', { class: 'hint' }, 'Belum ada akun aktif.')); return; }
+  for (const a of aktif) {
+    const lb = el('label', { class: 'pick-item' });
+    lb.append(el('input', { type: 'checkbox', 'data-acc': a.id }), ' ',
+      el('span', {}, `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} · ${a.name}`));
+    box.append(lb);
+  }
+}
+
+$('upb-go').onclick = async () => {
+  const clipIds = [...document.querySelectorAll('#up-clips input[data-clip]:checked')].map((c) => c.dataset.clip);
+  const accIds = [...document.querySelectorAll('#up-acc-pick input[data-acc]:checked')].map((c) => c.dataset.acc);
+  const start = $('upb-start').value;
+  if (!clipIds.length) return toast('Pilih minimal 1 klip.', true);
+  if (!accIds.length) return toast('Pilih minimal 1 akun tujuan.', true);
+  if (!start) return toast('Isi tanggal & jam mulai dulu.', true);
+  const body = {
+    clip_ids: clipIds, account_ids: accIds, start_at: start,
+    interval_min: Number($('upb-interval').value) || 120,
+    delay_min: Number($('upb-dmin').value) || 0,
+    delay_max: Number($('upb-dmax').value) || 0,
+    description: $('upb-desc').value.trim(),
+    hashtags: $('upb-tags').value.trim(),
+    title_template: $('upb-title-tpl').value.trim(),
+  };
+  if (body.delay_max < body.delay_min) return toast('Jeda acak maks harus >= min.', true);
+  const b = $('upb-go');
+  b.disabled = true;
+  try {
+    const r = await api('/upload/queue/bulk', { method: 'POST', body });
+    $('upb-st').textContent = `${r.created} antrean dibuat, mulai ${String(r.first_at).replace('T', ' ')}.`;
+    toast(`${r.created} video dijadwalkan.`);
+    await upLoadQueue();
+  } catch (e) { toast(e.message, true); }
+  b.disabled = false;
+};
+
+async function upLoadQueue() {
+  try {
+    const st = $('upq-filter').value;
+    const r = await api(`/upload/queue${st ? `?status=${st}` : ''}`);
+    renderUpQueue(r.jobs || []);
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderUpQueue(jobs) {
+  const t = $('up-queue');
+  t.innerHTML = '';
+  const head = el('tr');
+  ['Jadwal', 'Platform / Akun', 'Judul', 'Status', 'Link / Error', 'Aksi'].forEach((h) => head.append(el('th', {}, h)));
+  t.append(head);
+  if (!jobs.length) {
+    const tr = el('tr'); const td = el('td', { colspan: '6' });
+    td.append(el('span', { class: 'hint' }, 'Antrean kosong.'));
+    tr.append(td); t.append(tr); return;
+  }
+  for (const j of jobs) {
+    const tr = el('tr');
+    upTd(tr, j.scheduled_at ? j.scheduled_at.replace('T', ' ').slice(0, 16) : '-');
+    upTd(tr, `${(UP_PLATFORMS[j.platform] || {}).label || j.platform}<br><span class="hint">${upEsc(j.account_name)}</span>`);
+    upTd(tr, upEsc(j.title));
+    const st = upTd(tr, '');
+    st.append(el('span', { class: `badge st-${j.status}` }, UP_STATUS[j.status] || j.status));
+    if (j.attempts > 0) st.append(el('span', { class: 'hint' }, ` · ${j.attempts}x`));
+    const le = upTd(tr, '');
+    if (j.status === 'done' && j.video_url) {
+      le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));
+    } else if (j.last_error) {
+      le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 80)) + (j.last_error.length > 80 ? '…' : '')));
+    } else le.append(el('span', { class: 'hint' }, '-'));
+    const act = upTd(tr, '');
+    if (j.status === 'failed' || j.status === 'cancelled') {
+      act.append(el('button', { class: 'ghost xs', onclick: async () => {
+        try { await api(`/upload/queue/${j.id}/retry`, { method: 'POST' }); await upLoadQueue(); }
+        catch (e) { toast(e.message, true); }
+      } }, 'Retry'));
+    }
+    act.append(' ', el('button', { class: 'ghost xs danger', onclick: async () => {
+      if (!confirm('Hapus antrean ini?')) return;
+      try { await api(`/upload/queue/${j.id}`, { method: 'DELETE' }); await upLoadQueue(); }
+      catch (e) { toast(e.message, true); }
+    } }, 'Hapus'));
+    t.append(tr);
+  }
+}
+
+async function upLoadLogs() {
+  try {
+    const r = await api('/upload/logs?limit=100');
+    const t = $('up-logs');
+    t.innerHTML = '';
+    const head = el('tr');
+    ['Waktu', 'Level', 'Akun', 'Pesan'].forEach((h) => head.append(el('th', {}, h)));
+    t.append(head);
+    const logs = r.logs || [];
+    if (!logs.length) {
+      const tr = el('tr'); const td = el('td', { colspan: '4' });
+      td.append(el('span', { class: 'hint' }, 'Belum ada log.')); tr.append(td); t.append(tr);
+    }
+    for (const l of logs.slice(0, 100)) {
+      const tr = el('tr');
+      upTd(tr, (l.created_at || '').replace('T', ' ').slice(5, 16));
+      upTd(tr, el('span', { class: `badge lv-${l.level}` }, l.level));
+      upTd(tr, upEsc(l.account_name || '-'));
+      upTd(tr, upEsc(l.message));
+      t.append(tr);
+    }
+  } catch (e) { /* abaikan */ }
+}
+
+$('upq-filter').addEventListener('change', upLoadQueue);
+$('upq-refresh').onclick = () => loadSchedule();

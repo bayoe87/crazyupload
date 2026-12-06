@@ -146,9 +146,11 @@ def transcribe_offline(src, duration, name, language, job, emit) -> dict:
     emit("log", text="Memuat model transkrip offline...")
     model = _get_model(name)
     audio = load_audio(src, job)
+    from transcribe import EN_SLANG_PROMPT, ID_SLANG_PROMPT
     segs, info = model.transcribe(
         audio,
         language=language if language in ("id", "en") else None,
+        initial_prompt=EN_SLANG_PROMPT if language == "en" else ID_SLANG_PROMPT,
         word_timestamps=True,
         vad_filter=True,
         beam_size=3,

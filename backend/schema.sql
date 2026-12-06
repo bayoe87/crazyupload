@@ -22,7 +22,7 @@ CREATE TABLE sessions (
   language      TEXT,                 -- 'id' | 'en' | 'mixed' | NULL (auto)
   provider      TEXT NOT NULL,        -- 'groq' | 'gemini' | 'openrouter'
   model         TEXT NOT NULL,
-  transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online')),
+  transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini')),
   clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 10),
   clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
   stage         TEXT NOT NULL DEFAULT 'queued'
@@ -42,7 +42,7 @@ CREATE INDEX sessions_stage_idx ON sessions (stage);
 -- words = [{"t":"halo","s":1.20,"e":1.48,"p":0.93}], segments = [{"s":..,"e":..,"text":..}]
 CREATE TABLE transcripts (
   session_id  TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE,
-  engine      TEXT NOT NULL,          -- 'faster-whisper:small' | 'groq:whisper-large-v3-turbo'
+  engine      TEXT NOT NULL,          -- 'faster-whisper:small' | 'groq:whisper-large-v3-turbo' | 'gemini:gemini-2.5-flash'
   words       TEXT NOT NULL CHECK (json_valid(words)),
   segments    TEXT NOT NULL CHECK (json_valid(segments)),
   created_at  TEXT NOT NULL
@@ -64,6 +64,7 @@ CREATE TABLE caption_styles (
   box             INTEGER NOT NULL DEFAULT 0 CHECK (box IN (0,1)),
   words_per_line  INTEGER NOT NULL DEFAULT 0, -- 0 = auto
   position_y      REAL NOT NULL DEFAULT 0.70 CHECK (position_y BETWEEN 0 AND 1),
+  template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin')),
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );
@@ -83,7 +84,7 @@ CREATE TABLE clips (
   reason        TEXT,                 -- alasan AI memilih momen ini
   hook_title    TEXT NOT NULL,
   format        TEXT NOT NULL DEFAULT 'face916'
-    CHECK (format IN ('face916','blurbg916','square','landscape','gaming916')),
+    CHECK (format IN ('face916','blurbg916','square','landscape','gaming916','template916')),
   face_tracking INTEGER NOT NULL DEFAULT 1 CHECK (face_tracking IN (0,1)),
   subtitle_on   INTEGER NOT NULL DEFAULT 1 CHECK (subtitle_on IN (0,1)),
   title_overlay INTEGER NOT NULL DEFAULT 0 CHECK (title_overlay IN (0,1)), -- judul hook tampil 3 dtk pertama

@@ -36,6 +36,8 @@ def init():
         c.executescript(SCHEMA.read_text(encoding="utf-8"))
     _migrate(c)
     c.executescript(SCHEMA.with_name("export_schema.sql").read_text(encoding="utf-8"))
+    c.executescript(SCHEMA.with_name("brand_schema.sql").read_text(encoding="utf-8"))
+    c.executescript(SCHEMA.with_name("schedule_schema.sql").read_text(encoding="utf-8"))
     # sesi yang terputus karena app ditutup paksa: tandai error, jangan menggantung
     c.execute(
         "UPDATE sessions SET stage='error', error='App ditutup saat proses berjalan', updated_at=? "
@@ -43,6 +45,8 @@ def init():
         (now(),),
     )
     c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('tracking','rendering')")
+    # upload yang terputus karena app ditutup: jadwalkan ulang
+    c.execute("UPDATE upload_queue SET status='scheduled', updated_at=? WHERE status='uploading'", (now(),))
     c.commit()
 
 
@@ -68,14 +72,86 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN heat_score INTEGER NOT NULL DEFAULT 0 CHECK (heat_score BETWEEN 0 AND 100)")
     if "segments" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN segments TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments))")
+    cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
+    if "template" not in cstyle_cols:
+        c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
     c.commit()
     _migrate_sessions_duration_check(c)
+    _migrate_clips_format(c)
+
+
+def _migrate_clips_format(c):
+    """Bangun ulang tabel clips bila CHECK format-nya belum memuat 'template916'."""
+    row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='clips'").fetchone()
+    if not row_ or not row_[0] or "'template916'" in row_[0]:
+        return
+    c.commit()
+    c.execute("PRAGMA foreign_keys = OFF")
+    try:
+        c.execute("BEGIN")
+        c.execute(
+            """CREATE TABLE clips_new (
+              id            TEXT PRIMARY KEY,
+              session_id    TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+              rank          INTEGER NOT NULL,
+              start_s       REAL NOT NULL,
+              end_s         REAL NOT NULL,
+              score_total   INTEGER NOT NULL CHECK (score_total BETWEEN 0 AND 100),
+              score_hook    INTEGER NOT NULL CHECK (score_hook BETWEEN 0 AND 100),
+              score_flow    INTEGER NOT NULL CHECK (score_flow BETWEEN 0 AND 100),
+              score_value   INTEGER NOT NULL CHECK (score_value BETWEEN 0 AND 100),
+              heat_score    INTEGER NOT NULL DEFAULT 0 CHECK (heat_score BETWEEN 0 AND 100),
+              reason        TEXT,
+              hook_title    TEXT NOT NULL,
+              format        TEXT NOT NULL DEFAULT 'face916'
+                CHECK (format IN ('face916','blurbg916','square','landscape','gaming916','template916')),
+              face_tracking INTEGER NOT NULL DEFAULT 1 CHECK (face_tracking IN (0,1)),
+              subtitle_on   INTEGER NOT NULL DEFAULT 1 CHECK (subtitle_on IN (0,1)),
+              title_overlay INTEGER NOT NULL DEFAULT 0 CHECK (title_overlay IN (0,1)),
+              hook_clip_on  INTEGER NOT NULL DEFAULT 0 CHECK (hook_clip_on IN (0,1)),
+              peak_s        REAL,
+              segments      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments)),
+              caption_style_id TEXT REFERENCES caption_styles(id) ON DELETE SET NULL,
+              caption_overrides TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(caption_overrides)),
+              gaming_split  REAL NOT NULL DEFAULT 0.40 CHECK (gaming_split BETWEEN 0.25 AND 0.60),
+              gaming_crop   TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(gaming_crop)),
+              resolution    TEXT NOT NULL DEFAULT '1080p' CHECK (resolution IN ('720p','1080p','2k','4k')),
+              status        TEXT NOT NULL DEFAULT 'pending'
+                CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
+              error         TEXT,
+              output_path   TEXT,
+              thumb_path    TEXT,
+              created_at    TEXT NOT NULL,
+              updated_at    TEXT NOT NULL,
+              format_options TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(format_options)),
+              CHECK (end_s > start_s),
+              UNIQUE (session_id, rank)
+            )"""
+        )
+        cols = [r[1] for r in c.execute("PRAGMA table_info(clips)")]
+        col_list = ", ".join(cols)
+        c.execute(f"INSERT INTO clips_new ({col_list}) SELECT {col_list} FROM clips")
+        c.execute("DROP TABLE clips")
+        c.execute("ALTER TABLE clips_new RENAME TO clips")
+        c.execute("CREATE INDEX IF NOT EXISTS clips_session_idx ON clips (session_id, score_total DESC)")
+        c.execute("CREATE INDEX IF NOT EXISTS clips_status_idx ON clips (status)")
+        c.execute("CREATE INDEX IF NOT EXISTS clips_style_idx ON clips (caption_style_id)")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.execute("PRAGMA foreign_keys = ON")
 
 
 def _migrate_sessions_duration_check(c):
-    """Perluas CHECK constraint sessions.clip_duration pada DB lama agar mendukung '90' dan '60-90'."""
+    """Bangun ulang tabel sessions bila CHECK constraint-nya versi lama
+    (clip_duration tanpa '90'/'60-90', atau transcribe_mode tanpa 'gemini')."""
     row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
-    if not row_ or not row_[0] or "'90'" in row_[0] or "clip_duration" not in row_[0]:
+    if not row_ or not row_[0] or "clip_duration" not in row_[0]:
+        return
+    sql = row_[0]
+    if "'90'" in sql and "'gemini'" in sql:
         return
     c.commit()
     c.execute("PRAGMA foreign_keys = OFF")
@@ -96,7 +172,7 @@ def _migrate_sessions_duration_check(c):
               language      TEXT,
               provider      TEXT NOT NULL,
               model         TEXT NOT NULL,
-              transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online')),
+              transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini')),
               clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 10),
               clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
               stage         TEXT NOT NULL DEFAULT 'queued'

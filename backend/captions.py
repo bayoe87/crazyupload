@@ -15,6 +15,7 @@ DEFAULT_STYLE = {
     "uppercase": 1,
     "words_per_line": 3,
     "position_y": 0.70,
+    "template": "",   # '' | 'bounce' | 'box' | 'karaoke' | 'berita' | 'comic' | 'thin'
 }
 
 
@@ -53,7 +54,7 @@ def group_words(words, max_words):
 
 def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=None, positions=None,
               subtitles=True, title=None, title_y=0.10, watermark_text="", watermark_pos="tr",
-              watermark_opacity=0.85, segments=None):
+              watermark_opacity=0.85, segments=None, brand=None):
     """words: transkrip penuh [{t,s,e}]. Kembalikan teks file ASS untuk satu klip.
 
     positions: [(s, e, y)] posisi vertikal caption (0..1) per rentang waktu klip.
@@ -78,17 +79,21 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 break
         return round(height * (yy if yy is not None else st["position_y"]))
     base, hi = ass_color(st["color"]), ass_color(st["highlight_color"])
+    tpl = st.get("template") or ""
+    italic = -1 if tpl == "thin" else 0
 
     segs = list(segments) if segments else [(clip_start, clip_end)]
     total_dur = sum(max(0.0, e - s) for s, e in segs)
 
     if st.get("box"):
-        # BorderStyle 3 = kotak solid; libass memakai OutlineColour sebagai warna kotak
-        cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{ass_color(st['outline_color'])},"
-                     f"&H00000000,{-1 if st['bold'] else 0},0,0,0,100,100,0,0,3,{outline},0,5,40,40,0,1\n")
+        # BorderStyle 3 = kotak solid; libass memakai OutlineColour sebagai warna kotak.
+        # Template 'berita': kotak hitam semi-transparan (alpha CC) khas dokumenter.
+        box_col = "&HCC000000" if tpl == "berita" else ass_color(st["outline_color"])
+        cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{box_col},"
+                     f"&H00000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,0,0,3,{outline},0,5,40,40,0,1\n")
     else:
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{ass_color(st['outline_color'])},"
-                     f"&H80000000,{-1 if st['bold'] else 0},0,0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},"
+                     f"&H80000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},"
                      "5,40,40,0,1\n")
     tsize = max(16, round(76 * scale))
     title_style = (f"Style: Title,Poppins ExtraBold,{tsize},&H00111111,&H00111111,&H00FFFFFF,&H00000000,"
@@ -97,6 +102,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     a = f"{round((1 - max(0.05, min(1.0, watermark_opacity))) * 255):02X}"
     wm_style = (f"Style: WM,Poppins SemiBold,{max(14, round(44 * scale))},&H{a}FFFFFF,&H{a}FFFFFF,&H{a}000000,"
                 f"&H{a}000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,7,0,0,0,1\n")
+    brand_style = (f"Style: Brand,Poppins SemiBold,{max(16, round(54 * scale))},&H00FFFFFF,&H00FFFFFF,"
+                   f"&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{max(1, round(4 * scale))},0,5,40,40,0,1\n"
+                   f"Style: BrandSm,Poppins SemiBold,{max(14, round(38 * scale))},&H00FFFFFF,&H00FFFFFF,"
+                   f"&H00000000,&H80000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,5,40,40,0,1\n")
 
     head = (
         "[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
@@ -106,7 +115,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding\n"
         + cap_style
-        + title_style + wm_style + "\n"
+        + title_style + wm_style + brand_style + "\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = []
@@ -121,9 +130,31 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         y = m if an in (7, 9) else height - m
         lines.append(f"Dialogue: 2,{ass_time(0)},{ass_time(total_dur + 1)},WM,,0,0,0,,"
                      f"{{\\an{an}\\pos({x},{y})}}{clean(watermark_text)}")
+    if brand:
+        bn = brand.get("name")
+        if bn and bn[0]:
+            lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},Brand,,0,0,0,,"
+                         f"{{\\an4\\pos({bn[1]},{bn[2]})}}{clean(bn[0])}")
+        bs = brand.get("source")
+        if bs and bs[0]:
+            lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},BrandSm,,0,0,0,,"
+                         f"{{\\an2\\pos({bs[1]},{bs[2]})}}{clean(bs[0])}")
     if subtitles:
         offset = 0.0
-        max_w = max(1, int(st["words_per_line"] or 3))
+        # pemecahan layar: maksimal 4 kata per baris (preset bisa memilih 2-4)
+        max_w = max(1, min(4, int(st["words_per_line"] or 3)))
+        big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
+
+        def word_fx(active):
+            """Tag override untuk kata aktif sesuai template."""
+            if not active:
+                return "", ""
+            if tpl == "bounce":
+                return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{base}\\fs{size}\\fscy100}}"
+            if tpl == "comic":
+                return f"{{\\c{hi}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{base}\\fscx100\\fscy100\\frz0}}"
+            return f"{{\\c{hi}}}", f"{{\\c{base}}}"
+
         for seg_s, seg_e in segs:
             seg_dur = max(0.0, seg_e - seg_s)
             sel = []
@@ -144,6 +175,19 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 g_end = g[-1]["e"]
                 nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
                 hold = min(nxt_start, g_end + 0.4, seg_end_out)
+                if tpl == "karaoke":
+                    # Satu event per grup dengan tag \k per kata: warna sorotan
+                    # menyapu dari kiri ke kanan mengikuti ucapan (Primary=aktif).
+                    parts = []
+                    for wi, w in enumerate(g):
+                        nxt_w = g[wi + 1]["s"] if wi + 1 < len(g) else hold
+                        dur_cs = max(1, round((nxt_w - w["s"]) * 100))
+                        txt = clean(w["t"].upper() if st["uppercase"] else w["t"])
+                        parts.append(f"{{\\k{dur_cs}}}{txt}")
+                    text = " ".join(parts)
+                    lines.append(f"Dialogue: 0,{ass_time(g[0]['s'])},{ass_time(hold)},Cap,,0,0,0,,"
+                                 f"{{\\pos({width // 2},{y_at(g[0]['s'])})\\1c{hi}\\2c{base}}}{text}")
+                    continue
                 for wi, w in enumerate(g):
                     s = w["s"]
                     e = g[wi + 1]["s"] if wi + 1 < len(g) else hold
@@ -152,7 +196,8 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                     parts = []
                     for k, x in enumerate(g):
                         txt = clean(x["t"].upper() if st["uppercase"] else x["t"])
-                        parts.append(f"{{\\c{hi}}}{txt}{{\\c{base}}}" if k == wi else txt)
+                        open_tag, close_tag = word_fx(k == wi)
+                        parts.append(f"{open_tag}{txt}{close_tag}" if open_tag else txt)
                     text = " ".join(parts)
                     lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{\\pos({width // 2},{y_at(s)})}}{text}")
             offset = seg_end_out
