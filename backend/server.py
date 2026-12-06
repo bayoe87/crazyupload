@@ -1329,25 +1329,29 @@ def custom_fonts_add(body: FontsIn):
     return {"fonts": styles.custom_fonts(), "imported": imported, "errors": errors}
 
 
-@app.delete("/fonts/custom/{fname}")
-def custom_fonts_del(fname: str):
-    if Path(fname).name != fname or Path(fname).suffix.lower() not in styles.FONT_EXT:
+def _custom_font_path(fpath: str):
+    """Resolve path font custom (boleh bersubfolder) dengan guard traversal."""
+    rel = Path(fpath)
+    if rel.is_absolute() or ".." in rel.parts or rel.suffix.lower() not in styles.FONT_EXT:
         raise HTTPException(400, "nama font tidak valid")
-    target = config.CUSTOM_FONTS / fname
-    if not target.is_file():
+    target = (config.CUSTOM_FONTS / rel).resolve()
+    root = config.CUSTOM_FONTS.resolve()
+    if root not in target.parents or not target.is_file():
         raise HTTPException(404, "font tidak ada")
+    return target
+
+
+@app.delete("/fonts/custom/{fpath:path}")
+def custom_fonts_del(fpath: str):
+    target = _custom_font_path(fpath)
     target.unlink()
     return {"ok": True, "fonts": styles.custom_fonts()}
 
 
-@app.get("/fonts/custom/{fname}")
-def custom_fonts_file(fname: str):
-    if Path(fname).name != fname or Path(fname).suffix.lower() not in styles.FONT_EXT:
-        raise HTTPException(400, "nama font tidak valid")
-    target = config.CUSTOM_FONTS / fname
-    if not target.is_file():
-        raise HTTPException(404, "font tidak ada")
-    return FileResponse(target, media_type="font/otf" if fname.lower().endswith(".otf") else "font/ttf")
+@app.get("/fonts/custom/{fpath:path}")
+def custom_fonts_file(fpath: str):
+    target = _custom_font_path(fpath)
+    return FileResponse(target, media_type="font/otf" if fpath.lower().endswith(".otf") else "font/ttf")
 
 
 @app.get("/fonts/{name}")

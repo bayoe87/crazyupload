@@ -797,7 +797,9 @@ function ensureFont(family) {
   const url = builtin ? `/fonts/${builtin}` : custom;
   if (!url) return;
   loadedFonts.add(family);
-  const f = new FontFace(family, `url(${media(url)})`);
+  // nama file font bisa mengandung spasi/kurung — wajib quoted + encoded
+  // agar FontFace benar-benar memuat (kalau gagal, canvas fallback = "font tidak berubah")
+  const f = new FontFace(family, `url("${encodeURI(media(url)).replace(/#/g, '%23')}")`);
   f.load().then((ff) => { document.fonts.add(ff); drawOverlay(); thDraw(); }).catch(() => loadedFonts.delete(family));
 }
 
@@ -1156,6 +1158,7 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
     const bcolor = opts.box_color || '#ffffff';
     const tcolor = opts.title_color || contrastColor(bcolor);
     const tfont = opts.title_font || 'Poppins ExtraBold';
+    ensureFont(tfont);   // muat FontFace bila font kustom (nama family internal)
     ctx.save();
     ctx.globalAlpha = 0.97;
     ctx.fillStyle = bcolor;

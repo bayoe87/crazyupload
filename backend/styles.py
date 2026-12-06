@@ -167,13 +167,18 @@ def font_family_name(path) -> str | None:
 
 
 def custom_fonts() -> list[dict]:
-    """Semua font di custom_fonts/ → [{family, file}] (family dari name table, fallback stem)."""
+    """Semua font di custom_fonts/ (termasuk subfolder) → [{family, file}].
+
+    family diambil dari name table internal font (nameID 16/1), fallback stem.
+    file = path relatif posix terhadap CUSTOM_FONTS (dipakai endpoint serve).
+    """
     out = []
     if CUSTOM_FONTS.is_dir():
-        for p in sorted(CUSTOM_FONTS.iterdir()):
+        for p in sorted(CUSTOM_FONTS.rglob("*")):
             if p.suffix.lower() in FONT_EXT and p.is_file():
                 fam = font_family_name(p) or p.stem
-                out.append({"family": fam, "file": p.name})
+                rel = p.relative_to(CUSTOM_FONTS).as_posix()
+                out.append({"family": fam, "file": rel})
     return out
 
 
