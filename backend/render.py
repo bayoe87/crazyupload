@@ -359,10 +359,20 @@ def _stage_fonts(work: Path):
     dst = work / "fonts"
     try:
         dst.mkdir(exist_ok=True)
-        for p in list(FONTS.glob("*.ttf")) + list(FONTS.glob("*.otf")) + \
-                 list(CUSTOM_FONTS.glob("*.ttf")) + list(CUSTOM_FONTS.glob("*.otf")):
+        n = 0
+        for p in list(FONTS.glob("*.ttf")) + list(FONTS.glob("*.otf")):
             shutil.copy2(p, dst / p.name)
-        return "fonts" if any(dst.iterdir()) else None
+            n += 1
+        # custom_fonts bisa bersubfolder — pertahankan struktur agar nama file
+        # yang sama di folder berbeda tidak saling timpa (fontconfig rekursif)
+        for p in CUSTOM_FONTS.rglob("*"):
+            if p.suffix.lower() in (".ttf", ".otf") and p.is_file():
+                rel = p.relative_to(CUSTOM_FONTS)
+                target = dst / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(p, target)
+                n += 1
+        return "fonts" if n else None
     except OSError:
         return None
 

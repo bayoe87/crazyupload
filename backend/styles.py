@@ -190,10 +190,22 @@ def font_family_known(name: str) -> bool:
     return name in FONT_FILES or any(f["family"] == name for f in custom_fonts())
 
 
+def _pick_font_file(cands: list[str]) -> str:
+    """Pilih file perwakilan family: utamakan weight Regular agar preview
+    browser/Pillow menampilkan bentuk huruf yang benar (bukan Black/dll)."""
+    for c in cands:
+        if "regular" in Path(c).name.lower():
+            return c
+    return cands[0]
+
+
 def font_file_map() -> dict:
     """family -> path file untuk FontFace preview browser (/fonts/... atau /fonts/custom/...)."""
     out = {fam: f"/fonts/{fn}" for fam, fn in FONT_FILES.items()}
-    out.update({f["family"]: f"/fonts/custom/{f['file']}" for f in custom_fonts()})
+    by_fam: dict[str, list[str]] = {}
+    for f in custom_fonts():
+        by_fam.setdefault(f["family"], []).append(f["file"])
+    out.update({fam: f"/fonts/custom/{_pick_font_file(c)}" for fam, c in by_fam.items()})
     return out
 
 
@@ -202,10 +214,10 @@ def font_fs_path(family: str):
     if family in FONT_FILES:
         p = FONTS / FONT_FILES[family]
         return p if p.is_file() else None
-    for f in custom_fonts():
-        if f["family"] == family:
-            p = CUSTOM_FONTS / f["file"]
-            return p if p.is_file() else None
+    cands = [f["file"] for f in custom_fonts() if f["family"] == family]
+    if cands:
+        p = CUSTOM_FONTS / _pick_font_file(cands)
+        return p if p.is_file() else None
     return None
 
 
