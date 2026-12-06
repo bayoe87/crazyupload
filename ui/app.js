@@ -1049,9 +1049,17 @@ function fillBrandUi() {
   psel.replaceChildren(el('option', { value: '' }, '— Tanpa preset —'),
     ...ED.brand.presets.map((p) => el('option', { value: p.id }, p.name)));
   psel.value = ED.brand.presets.some((p) => p.id === opts.preset_id) ? opts.preset_id : '';
-  $('ed-tpl-y').value = opts.y ?? 0.5;
+  $('ed-tpl-y').value = opts.y ?? 0.28;
   $('ed-tpl-title').value = opts.title || '';
   $('ed-tpl-source').value = opts.source || '';
+  const fsel = $('ed-tpl-font');
+  if (fsel && !fsel.options.length) {
+    fsel.append(el('option', { value: '' }, '— Default (Poppins ExtraBold) —'));
+    FONTS.forEach((n) => fsel.append(el('option', { value: n }, n)));
+  }
+  if (fsel) fsel.value = opts.title_font || '';
+  $('ed-tpl-tcolor').value = opts.title_color || '#111111';
+  $('ed-tpl-bcolor').value = opts.box_color || '#ffffff';
   syncPresetForm();
 }
 
@@ -1062,23 +1070,15 @@ function syncPresetForm() {
   $('ed-preset-st').textContent = p ? '' : 'Pilih preset atau buat baru.';
 }
 
-// Judul & sumber efektif (input manual > preset > otomatis dari metadata video)
-function tplTexts() {
-  const opts = tplOpts();
-  const preset = ED.brand.presets.find((p) => p.id === opts.preset_id);
-  const clip = ED.clip || {};
-  const autoSource = clip.source_channel ? `Sumber: ${clip.source_channel}` : '';
-  return {
-    name: (preset?.channel_name || '').trim(),
-    title: (opts.title || '').trim() || (clip.hook_title || '').trim(),
-    source: (opts.source || '').trim() || (preset?.source_text || '').trim() || autoSource,
-  };
-}
-
+// Susunannya otomatis: Source di puncak → kotak putih judul → video 16:9 →
+// nama channel samar di dalam video (selaras dengan backend render.py).
 function drawTemplateFrame(ctx, video, shot, w, h) {
+  // Mirror backend render.py::_tpl_layout — semua hitungan dalam ruang 1080x1920
+  // lalu diskalakan k = h/1920 ke piksel canvas.
   ctx.fillStyle = '#0B0F17';
   ctx.fillRect(0, 0, w, h);
-  const tpl = ED.brand.templates.find((t) => t.id === shot.template_id);
+  const opts = tplOpts();
+  const tpl = ED.brand.templates.find((t) => t.id === (shot.template_id ?? opts.template_id));
   const tplImg = tpl ? brandImg(media(`/brand/templates/${tpl.id}/file`)) : null;
   if (tplImg) {
     const s = Math.max(w / tplImg.naturalWidth, h / tplImg.naturalHeight);
@@ -1086,52 +1086,101 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
     ctx.drawImage(tplImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
   }
   const vw = video.videoWidth, vh0 = video.videoHeight;
-  const vh = w * vh0 / vw;
-  const y = shot.y ?? 0.5;
-  const vy = (h - vh) * y;
-  ctx.drawImage(video, 0, vy, w, vh);
-  // teks identitas di area bingkai — skala dari PlayRes 1080x1920 ke tinggi canvas
+  const vh_f = 1080 * vh0 / vw;                    // tinggi video ruang-frame
+  const vh = vh_f * (h / 1920);
   const k = h / 1920;
-  const t = tplTexts();
+  const clip = ED.clip || {};
+  const preset = ED.brand.presets.find((p) => p.id === (shot.preset_id ?? opts.preset_id));
+  const chan = (clip.source_channel || '').trim();
+  const source = (opts.source || '').trim() || (preset?.source_text || '').trim()
+    || (chan ? `Source : ${chan}` : '');
+  const name = (preset?.channel_name || '').trim();
+  const title = (opts.title || '').trim() || (clip.hook_title || '').trim();
+
+  // --- metrik kotak judul (sama dengan backend pngbox.box_metrics) ---
+  const tsize = Math.round(Math.min(76, Math.max(44, vh_f * 0.115)));
+  const padX = tsize, padY = tsize * 0.75, lineH = tsize * 1.30;
+  const cpl = Math.max(8, Math.floor((1080 - 2 * padX) / (tsize * 0.55)));
+  const nlines = title ? Math.max(1, Math.ceil(title.length / cpl)) : 0;
+  const boxH_f = nlines ? nlines * lineH + 2 * padY : 0;
+  const gap_f = 58;                                // H*0.03
+  // posisi video: didorong ke bawah bila kotak judul tinggi (area aman)
+  let y = Number(shot.y ?? opts.y ?? 0.28);
+  y = Math.max(0, Math.min(1, y));
+  const vy_y = (1920 - vh_f) * y;
+  const vy_min = 0.11 * 1920 + boxH_f + gap_f;
+  const vy_f = Math.max(vy_min, Math.min(vy_y, 1920 - vh_f));
+  const box_top_f = vy_f - gap_f - boxH_f;
+  const vy = vy_f * k, box_top = box_top_f * k, boxH = boxH_f * k;
+
+  ctx.drawImage(video, 0, vy, w, vh);
+
+  // --- Posisi 3: teks Source di puncak frame (sebelum kotak judul) ---
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  const line = (txt, size, alpha, yPos, weight = 600, shadow = 0) => {
-    if (!txt) return;
-    // wrap proporsional seperti ASS (WrapStyle 0), blok tetap di tengah
+  if (source) {
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.font = `${weight} ${Math.round(size * k)}px "Poppins", sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.lineWidth = Math.max(1, size * k * (shadow >= 2 ? 0.14 : 0.09));
-    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+    ctx.globalAlpha = 0.85;
+    ctx.font = `600 ${Math.round(36 * k)}px "Poppins", sans-serif`;
+    ctx.lineWidth = Math.max(1, 36 * k * 0.14);
+    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
     ctx.fillStyle = '#fff';
-    if (shadow) {
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = size * k * (0.22 * shadow);
-      ctx.shadowOffsetY = size * k * (0.1 * shadow);
-    }
-    const maxW = w * 0.88, lh = size * k * 1.25;
+    ctx.shadowColor = 'rgba(0,0,0,0.55)';
+    ctx.shadowBlur = 36 * k * 0.22;
+    ctx.shadowOffsetY = 36 * k * 0.1;
+    ctx.strokeText(source, w / 2, 1920 * 0.065 * k);
+    ctx.fillText(source, w / 2, 1920 * 0.065 * k);
+    ctx.restore();
+  }
+
+  // --- Posisi 2: kotak putih rounded + judul di atas tepi video ---
+  if (title && boxH > 0) {
+    const bcolor = opts.box_color || '#ffffff';
+    const tcolor = opts.title_color || '#111111';
+    const tfont = opts.title_font || 'Poppins ExtraBold';
+    ctx.save();
+    ctx.globalAlpha = 0.97;
+    ctx.fillStyle = bcolor;
+    const r = Math.max(4, tsize * 0.42 * k);
+    ctx.beginPath();
+    ctx.roundRect(0, box_top, w, boxH, r);
+    ctx.fill();
+    ctx.restore();
+    // judul: wrap proporsional di dalam kotak, blok di tengah vertikal
+    ctx.save();
+    ctx.fillStyle = tcolor;
+    ctx.font = `800 ${Math.round(tsize * k)}px "${tfont}", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const maxW = w - 2 * padX * k;
     const lines = [''];
-    for (const wd of txt.split(' ')) {
+    for (const wd of title.split(' ')) {
       const li = lines.length - 1;
       const test = lines[li] ? lines[li] + ' ' + wd : wd;
       if (ctx.measureText(test).width > maxW && lines[li]) lines.push(wd);
       else lines[li] = test;
     }
-    const y0 = yPos - (lines.length - 1) * lh / 2;
-    lines.forEach((ln, i) => {
-      const yy = y0 + i * lh;
-      ctx.strokeText(ln, w / 2, yy);
-      ctx.fillText(ln, w / 2, yy);
-    });
+    const lh = lineH * k;
+    const y0 = box_top + boxH / 2 - (lines.length - 1) * lh / 2;
+    lines.forEach((ln, i) => ctx.fillText(ln, w / 2, y0 + i * lh));
     ctx.restore();
-  };
-  // nama channel: kecil & samar (~40%) di atas judul
-  if (t.name) line(t.name, 42, 0.4, Math.max(70 * k, vy - 215 * k), 600, 0);
-  // judul klip: tebal + outline gelap + drop shadow tepat di atas video
-  if (t.title) line(t.title, 68, 1, Math.max(70 * k, vy - 95 * k), 800, 2);
-  // teks sumber: di bawah video dengan shadow sedang
-  if (t.source) line(t.source, 36, 0.85, Math.min(h - 70 * k, vy + vh + 100 * k), 600, 1);
+  }
+
+  // --- Posisi 4: nama channel samar di pojok kiri atas DI DALAM video ---
+  if (name) {
+    ctx.save();
+    ctx.globalAlpha = 0.4;
+    ctx.fillStyle = '#fff';
+    ctx.font = `600 ${Math.round(42 * k)}px "Poppins", sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.lineWidth = Math.max(1, 42 * k * 0.05);
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+    ctx.strokeText(name, w * 0.045, vy + 1920 * 0.024 * k);
+    ctx.fillText(name, w * 0.045, vy + 1920 * 0.024 * k);
+    ctx.restore();
+  }
 }
 
 function drawVideoFit(ctx, video, w, h, y) {
@@ -2215,16 +2264,6 @@ $('ed-preset-save').onclick = async () => {
     toast('Preset channel tersimpan.');
   } catch (e) { toast(e.message, true); }
 };
-$('ed-tpl-gen').onclick = async () => {
-  try {
-    const r = await api('/brand/templates/generate', { method: 'POST' });
-    saveTplOpts({ template_id: r.template.id });
-    ED.brand.loaded = false;
-    await loadBrand();
-    refreshLayout();
-    toast(`Template baru dibuat: ${r.template.name}`);
-  } catch (e) { toast(e.message, true); }
-};
 $('ed-tpl-title').addEventListener('input', (e) => {
   saveTplOpts({ title: e.target.value });
   refreshLayout();
@@ -2233,56 +2272,18 @@ $('ed-tpl-source').addEventListener('input', (e) => {
   saveTplOpts({ source: e.target.value });
   refreshLayout();
 });
-$('ed-tpl-pin-go').onclick = async () => {
-  const url = $('ed-tpl-pin').value.trim();
-  if (!url) return toast('Tempel link pin Pinterest dulu.', true);
-  const st = $('ed-tpl-pin-st');
-  st.textContent = 'Mengambil gambar resolusi asli…';
-  try {
-    const r = await api('/brand/templates/pin', { method: 'POST', body: { url } });
-    saveTplOpts({ template_id: r.template.id });
-    ED.brand.loaded = false;
-    await loadBrand();
-    refreshLayout();
-    st.textContent = '';
-    toast(`Template dari Pinterest tersimpan: ${r.template.name}`);
-  } catch (e) { st.textContent = ''; toast(e.message, true); }
-};
-$('ed-tpl-pins').onclick = () => {
-  $('ed-tpl-search').classList.toggle('hidden');
-};
-$('ed-tpl-pq-go').onclick = async () => {
-  const q = $('ed-tpl-pq').value.trim();
-  const grid = $('ed-tpl-grid');
-  if (!q) return toast('Isi kata kunci pencarian.', true);
-  grid.innerHTML = '<p class="hint">Mencari…</p>';
-  try {
-    const r = await api('/brand/templates/search', { method: 'POST', body: { q } });
-    grid.innerHTML = '';
-    for (const item of r.results || []) {
-      const cell = el('button', { type: 'button', class: 'pin-item', title: 'Simpan sebagai template' });
-      const img = el('img', { src: item.image, loading: 'lazy', alt: 'hasil pinterest' });
-      img.onerror = () => cell.remove();
-      cell.appendChild(img);
-      cell.onclick = async () => {
-        cell.disabled = true;
-        try {
-          const res = await api('/brand/templates/pin-image', { method: 'POST', body: { url: item.image } });
-          saveTplOpts({ template_id: res.template.id });
-          ED.brand.loaded = false;
-          await loadBrand();
-          refreshLayout();
-          toast(`Template tersimpan: ${res.template.name}`);
-        } catch (e) { cell.disabled = false; toast(e.message, true); }
-      };
-      grid.appendChild(cell);
-    }
-    if (!grid.children.length) grid.innerHTML = '<p class="hint">Tidak ada gambar yang bisa dimuat.</p>';
-  } catch (e) {
-    grid.innerHTML = '';
-    toast(e.message, true);
-  }
-};
+$('ed-tpl-font').addEventListener('change', (e) => {
+  saveTplOpts({ title_font: e.target.value });
+  refreshLayout();
+});
+$('ed-tpl-tcolor').addEventListener('input', (e) => {
+  saveTplOpts({ title_color: e.target.value });
+  refreshLayout();
+});
+$('ed-tpl-bcolor').addEventListener('input', (e) => {
+  saveTplOpts({ box_color: e.target.value });
+  refreshLayout();
+});
 for (const [id, key] of [['ed-gameplay-fit', 'gameplay_fit'], ['ed-gaming-swap', 'swap'], ['ed-no-facecam', 'no_facecam']]) {
   $(id).addEventListener('change', () => {
     ED.gamingCrop[key] = $(id).checked ? (key === 'no_facecam' ? 'fit' : true) : false;
@@ -2600,7 +2601,36 @@ function closeRenderedFrame() {
   $('ed-close-frame').classList.add('hidden');
 }
 $('ed-close-frame').onclick = closeRenderedFrame;
+// Simulasi UI Reels/Shorts/TikTok — HANYA di live preview (DOM overlay,
+// tidak pernah ikut ter-render ke file video FFmpeg).
+const SAFE_SVG = {
+  heart: '<svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4 20-7z"/></svg>',
+  save: '<svg viewBox="0 0 24 24"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+};
+function ensureSafeUi() {
+  const box = $('ed-safe-area');
+  if (!box || box.dataset.built) return;
+  box.dataset.built = '1';
+  const item = (icon, count) =>
+    `<div class="sui-item">${SAFE_SVG[icon]}<span>${count}</span></div>`;
+  box.innerHTML = `
+    <div class="safeui-guide safe"></div>
+    <div class="safeui-guide botline"></div>
+    <div class="safeui-rail">
+      ${item('heart', '12,4rb')}${item('chat', '318')}${item('share', '1,2rb')}${item('save', '9,8rb')}
+    </div>
+    <div class="safeui-meta">
+      <div class="sui-avatar">K</div>
+      <div class="sui-user">@namakamu</div>
+      <div class="sui-cap">Caption video kamu tampil di sini — dua baris teks abu-abu khas reels.</div>
+      <div class="sui-cap2">…lagu asli · audio</div>
+      <div class="sui-comment">Tambahkan komentar...</div>
+    </div>`;
+}
 $('ed-show-safe-area').addEventListener('change', (event) => {
+  if (event.target.checked) ensureSafeUi();
   $('ed-safe-area').classList.toggle('hidden', !event.target.checked);
 });
 $('view-editor').addEventListener('input', closeRenderedFrame);

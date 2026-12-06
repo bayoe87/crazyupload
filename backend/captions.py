@@ -138,11 +138,15 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         lines.append(f"Dialogue: 2,{ass_time(0)},{ass_time(total_dur + 1)},WM,,0,0,0,,"
                      f"{{\\an{an}\\pos({x},{y})}}{clean(watermark_text)}")
     if brand:
-        for key, st_name in (("name", "BrandGhost"), ("title", "BrandTitle"), ("source", "BrandSm")):
-            b = brand.get(key)
-            if b and b[0]:
-                lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},{st_name},,0,0,0,,"
-                             f"{{\\an5\\pos({b[1]},{b[2]})}}{clean(b[0])}")
+        # brand = list of {"text","x","y","an","style","tags"} — tags = override inline ASS
+        for b in brand:
+            txt = (b.get("text") or "").strip()
+            if not txt:
+                continue
+            an = b.get("an", 5)
+            tags = b.get("tags") or ""
+            lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},{b.get('style', 'BrandSm')},,0,0,0,,"
+                         f"{{\\an{an}\\pos({b['x']},{b['y']}){tags}}}{clean(txt)}")
     if subtitles:
         offset = 0.0
         # pemecahan layar: maksimal 4 kata per baris (preset bisa memilih 2-4)

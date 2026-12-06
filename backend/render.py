@@ -8,8 +8,9 @@ import re
 from pathlib import Path
 
 import brand
+import pngbox
 import tracking
-from captions import build_ass
+from captions import ass_color, build_ass
 from config import CUSTOM_FONTS, FFMPEG, FONTS
 
 SIZES = {
@@ -164,9 +165,9 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gam
     opts = framing or {}
     mode = opts.get("mode", "auto")
     if fmt == "template916":
-        # Template Frame: latar = gambar template, video 16:9 fit-lebar di tengah,
-        # branding channel (logo/nama/sumber) dirender di overlay_graph.
-        return [{"s": 0.0, "e": 0.0, "kind": "template", "y": opts.get("y", 0.5),
+        # Template Frame: latar = gambar template, video 16:9 fit-lebar di area
+        # atas yang aman; judul/sumber/branding dirender di overlay_graph.
+        return [{"s": 0.0, "e": 0.0, "kind": "template", "y": opts.get("y", 0.28),
                  "template_id": opts.get("template_id"), "preset_id": opts.get("preset_id")}]
     if fmt == "blurbg916" or mode == "fit" or (fmt == "landscape" and mode == "auto"):
         kind = "blur" if (opts.get("background") or ("blur" if fmt == "blurbg916" else "black")) == "blur" else "fit"
@@ -367,27 +368,58 @@ def _stage_fonts(work: Path):
 
 
 def _tpl_video_h(src_w, src_h, W, H):
-    """Perkiraan tinggi video hasil scale=W:-2 (dipakai untuk posisi logo/teks branding)."""
+    """Perkiraan tinggi video hasil scale=W:-2 (dipakai untuk layout Template Frame)."""
     if not src_w or not src_h:
         return H // 2
     return min(H, even(W * src_h / src_w))
 
 
-def _brand_ass(texts, W, H, vh, y):
-    """Posisi teks identitas di area bingkai template (DI LUAR kotak video).
+def _tpl_layout(opts, clip, W, H, src_w, src_h):
+    """Posisi video & kotak judul Template Frame (area aman) dalam ruang W×H.
 
-    texts: {"name": nama channel user, "title": judul klip, "source": teks sumber}.
-    Area atas video: nama channel (kecil/samar) + judul; area bawah: teks sumber.
+    Susunan otomatis: teks Source di puncak frame, kotak putih judul tepat di
+    atas tepi video, video 16:9 di area atas (±18–68%), nama channel samar di
+    dalam video. Kotak judul yang tinggi mendorong video ke bawahsecukupnya.
     """
-    out = {}
-    vy = (H - vh) * y
-    for key, dy in (("name", -215), ("title", -95), ("source", None)):
-        txt = (texts.get(key) or "").strip()
-        if not txt:
-            continue
-        yy = int(min(H - 70, vy + vh + 100)) if key == "source" else int(max(70, vy + dy))
-        out[key] = (txt, W // 2, yy)
-    return out or None
+    try:
+        y = float(opts.get("y", 0.28))
+    except (TypeError, ValueError):
+        y = 0.28
+    y = max(0.0, min(1.0, y))
+    vh = _tpl_video_h(src_w, src_h, W, H)
+    title = (opts.get("title") or clip.get("hook_title") or "").strip()
+    tsize = round(min(76, max(44, vh * 0.115)))
+    bm = pngbox.box_metrics(title, W, tsize) if title else None
+    box_h = bm["box_h"] if bm else 0
+    gap = round(H * 0.03)
+    vy = int(round((H - vh) * y))
+    vy = max(round(H * 0.11) + box_h + gap, min(vy, H - vh))
+    return {"vh": vh, "vy": vy, "tsize": tsize, "box_h": box_h,
+            "box_top": vy - gap - box_h, "title": title}
+
+
+def _brand_items(opts, preset, clip, lay, W, H):
+    """Item teks ASS untuk Template Frame: Source (puncak), judul (dalam kotak),
+    nama channel samar (pojok kiri atas DI DALAM video)."""
+    items = []
+    chan = (clip.get("source_channel") or "").strip()
+    src_txt = (opts.get("source") or "").strip() or ((preset or {}).get("source_text") or "").strip()
+    if not src_txt and chan:
+        src_txt = f"Source : {chan}"
+    if src_txt:
+        items.append({"text": src_txt, "x": W // 2, "y": int(H * 0.05), "an": 8, "style": "BrandSm"})
+    name = ((preset or {}).get("channel_name") or "").strip()
+    if name:
+        items.append({"text": name, "x": int(W * 0.045), "y": int(lay["vy"] + H * 0.024),
+                      "an": 7, "style": "BrandGhost"})
+    if lay["title"]:
+        tcolor = str(opts.get("title_color") or "#111111")
+        tfont = str(opts.get("title_font") or "Poppins ExtraBold").strip()[:60]
+        tags = f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{lay['tsize']}"
+        items.append({"text": lay["title"], "x": W // 2,
+                      "y": lay["box_top"] + lay["box_h"] // 2, "an": 5,
+                      "style": "BrandTitle", "tags": tags})
+    return items or None
 
 
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
@@ -401,11 +433,13 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     base_label = "base"
     brand_ass = None
     if fmt == "template916":
-        # Template Frame: gambar template (atau latar gelap) sebagai base,
-        # video fit-lebar di atasnya, teks identitas di area bingkai.
+        # Template Frame: latar template (atau gelap), video fit-lebar di area
+        # atas yang aman, kotak putih judul + teks Source di header frame, dan
+        # nama channel samar di dalam video — identik dengan live preview.
         opts = json.loads(clip.get("format_options") or "{}").get("template916") or {}
         tpl = brand.template_path(opts.get("template_id"))
         preset = brand.preset_full(opts.get("preset_id"))
+        lay = _tpl_layout(opts, clip, W, H, src_w, src_h)
         idx = wm_idx
         parts = []
         if tpl:
@@ -417,27 +451,18 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             total = sum(max(0.0, e - s) for s, e in segs) + 2.0
             parts.append(f"color=c=0x0B0F17:s={W}x{H}:r=30:d={total:.1f},"
                          f"format=yuv420p,setsar=1,fps=30[tbg]")
-        try:
-            y = float(opts.get("y", 0.5))
-        except (TypeError, ValueError):
-            y = 0.5
-        y = max(0.0, min(1.0, y))
-        vh = _tpl_video_h(src_w, src_h, W, H)
-        parts.append(f"[tbg][base]overlay=(W-w)/2:(H-h)*{y}:eof_action=repeat[cmp]")
+        parts.append(f"[tbg][base]overlay=(W-w)/2:{lay['vy']}:eof_action=repeat[cmp]")
         top = "cmp"
-        # Teks identitas dipindah ke area bingkai (di luar video):
-        #   atas  = nama channel user (kecil, samar) + judul klip
-        #   bawah = teks sumber, otomatis "Sumber: <channel asli>" dari metadata yt-dlp
-        clip_title = (opts.get("title") or clip.get("hook_title") or "").strip()
-        src_txt = (opts.get("source") or "").strip() or ((preset or {}).get("source_text") or "").strip()
-        chan = (clip.get("source_channel") or "").strip()
-        if not src_txt and chan:
-            src_txt = f"Sumber: {chan}"
-        brand_ass = _brand_ass(
-            {"name": (preset or {}).get("channel_name") or "",
-             "title": clip_title,
-             "source": src_txt},
-            W, H, vh, y)
+        if lay["title"]:
+            bx = work / f"tplbox_{clip['id']}.png"
+            pngbox.rounded_rect_png(bx, W, lay["box_h"], round(lay["tsize"] * 0.42),
+                                    str(opts.get("box_color") or "#FFFFFF"), 250)
+            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bx)]
+            parts.append(f"[{idx}:v]format=rgba[bxx]")
+            parts.append(f"[cmp][bxx]overlay=0:{lay['box_top']}:format=auto[cmpb]")
+            top = "cmpb"
+            idx += 1
+        brand_ass = _brand_items(opts, preset, clip, lay, W, H)
         graph += ";" + ";".join(parts)
         base_label = top
         wm_idx = idx

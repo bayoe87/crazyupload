@@ -36,7 +36,6 @@ ytdlp_update.activate()  # harus sebelum yt_dlp di-import di mana pun
 import db  # noqa: E402
 import keys  # noqa: E402
 import brand  # noqa: E402
-import pinterest  # noqa: E402
 import pipeline  # noqa: E402
 import scheduler  # noqa: E402
 import styles  # noqa: E402
@@ -729,6 +728,9 @@ class FramingIn(BaseModel):
     preset_id: str | None = None
     title: Annotated[str, Field(max_length=100)] | None = None
     source: Annotated[str, Field(max_length=100)] | None = None
+    title_font: Annotated[str, Field(max_length=60)] | None = None
+    title_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
+    box_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
 
 
 class ClipPatch(BaseModel):
@@ -1173,63 +1175,8 @@ def brand_template_add(body: BrandTemplateIn):
     return {"template": _brand_tpl_out(row)}
 
 
-@app.post("/brand/templates/generate")
-def brand_template_generate():
-    """Buat variasi template baru otomatis (tema + aksen acak)."""
-    try:
-        row = brand.generate_template()
-    except (ValueError, OSError) as e:
-        raise HTTPException(400, str(e)) from None
-    return {"template": _brand_tpl_out(row)}
-
-
-class BrandPinIn(BaseModel):
-    url: str = Field(max_length=1000)
-
-
-class BrandPinImageIn(BaseModel):
-    url: str = Field(max_length=2000)
-    name: str = Field(default="", max_length=60)
-
-
-class BrandSearchIn(BaseModel):
-    q: str = Field(default="", max_length=200)
-
-
-@app.post("/brand/templates/pin")
-def brand_template_pin(body: BrandPinIn):
-    """Import gambar resolusi tertinggi dari link pin Pinterest."""
-    try:
-        row = pinterest.pin_to_template(body.url)
-    except (ValueError, RuntimeError) as e:
-        raise HTTPException(400, str(e)) from None
-    return {"template": _brand_tpl_out(row)}
-
-
-@app.post("/brand/templates/pin-image")
-def brand_template_pin_image(body: BrandPinImageIn):
-    """Simpan URL gambar hasil pencarian sebagai template."""
-    try:
-        row = pinterest.image_to_template(body.url, body.name or None)
-    except (ValueError, RuntimeError, OSError) as e:
-        raise HTTPException(400, str(e)) from None
-    return {"template": _brand_tpl_out(row)}
-
-
-@app.post("/brand/templates/search")
-def brand_template_search(body: BrandSearchIn):
-    """Cari gambar web ( Pinterest/Bing ) untuk latar template."""
-    try:
-        return {"results": pinterest.search_images(body.q)}
-    except (ValueError, RuntimeError) as e:
-        raise HTTPException(400, str(e)) from None
-
-
-@app.delete("/brand/templates/{tid}")
-def brand_template_del(tid: str):
-    if not brand.delete_template(tid):
-        raise HTTPException(404, "template tidak ada")
-    return {"ok": True}
+_TPL_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".webp": "image/webp", ".gif": "image/gif"}
 
 
 @app.get("/brand/templates/{tid}/file")
@@ -1237,7 +1184,14 @@ def brand_template_file(tid: str):
     p = brand.template_path(tid)
     if not p:
         raise HTTPException(404, "template tidak ada")
-    return FileResponse(p, media_type="image/png")
+    return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
+
+
+@app.delete("/brand/templates/{tid}")
+def brand_template_del(tid: str):
+    if not brand.delete_template(tid):
+        raise HTTPException(404, "template tidak ada")
+    return {"ok": True}
 
 
 @app.get("/brand/presets")

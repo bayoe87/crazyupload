@@ -1,7 +1,11 @@
-"""Template Frame 9:16 & preset branding channel — DB + DATA/assets (permanen)."""
+"""Template Frame 9:16 & preset branding channel — DB + DATA/assets (permanen).
+
+Template latar berasal dari dua sumber:
+- Koleksi bawaan: PNG/JPG di backend/assets/templates/ (manifest.json) — read-only.
+- Template user: upload/generate manual di DATA/assets/templates + tabel frame_templates.
+"""
 import json
 import re
-import shutil
 import sqlite3
 import time
 import uuid
@@ -10,21 +14,11 @@ from pathlib import Path
 from config import DATA
 
 ASSET = Path(__file__).resolve().parent
-PKG_TEMPLATES = ASSET / "assets" / "templates"   # PNG bawaan yang di-commit
-TPL_DIR = DATA / "assets" / "templates"          # PNG hasil upload/generate user
+PKG_TEMPLATES = ASSET / "assets" / "templates"   # koleksi bawaan (manifest.json)
+TPL_DIR = DATA / "assets" / "templates"          # PNG/JPG hasil upload user
 
 _ID = re.compile(r"^[0-9a-f]{32,40}$")
-_BUILTIN_IDS = {
-    "builtin-podcast": ("Podcast Neon", "podcast.png"),
-    "builtin-comedy": ("Komedi Kuning-Oranye", "comedy.png"),
-    "builtin-news": ("Breaking News Merah-Hitam", "news.png"),
-    "builtin-luxury": ("Dark Luxury Hitam-Emas", "luxury.png"),
-    "builtin-pastel": ("Estetik Pastel", "pastel.png"),
-    "builtin-cyber": ("Gaming Cyber", "cyber.png"),
-}
-_BUILTIN_ORDER = ["builtin-podcast", "builtin-comedy", "builtin-news",
-                  "builtin-luxury", "builtin-pastel", "builtin-cyber"]
-_PREWARM_STARTED = False
+_COLL_ID = re.compile(r"^coll-\d{2,3}$")
 
 
 def _rid() -> str:
@@ -33,6 +27,25 @@ def _rid() -> str:
 
 def _now() -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _collection() -> list[dict]:
+    """Template bawaan dari paket (manifest.json). Di-cache per proses."""
+    mf = PKG_TEMPLATES / "manifest.json"
+    if not mf.is_file():
+        return []
+    try:
+        rows = json.loads(mf.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    out = []
+    for r in rows:
+        f = PKG_TEMPLATES / str(r.get("file") or "")
+        if f.is_file() and _COLL_ID.match(str(r.get("id") or "")):
+            out.append({"id": r["id"], "name": str(r.get("name") or r["id"])[:60],
+                        "file": r["file"], "builtin": 1,
+                        "created_at": "", "updated_at": ""})
+    return out
 
 
 def _template_row(tid: str) -> dict | None:
@@ -45,39 +58,29 @@ def _template_row(tid: str) -> dict | None:
         return None
 
 
-def _builtin_row(tid: str) -> dict | None:
-    if tid not in _BUILTIN_IDS:
-        return None
-    name, fn = _BUILTIN_IDS[tid]
-    return {"id": tid, "name": name, "file": fn, "builtin": 1,
-            "created_at": "", "updated_at": ""}
-
-
 def template_row(tid: str | None) -> dict | None:
-    """Row template (bawaan maupun DB) atau None."""
+    """Row template (koleksi bawaan maupun DB) atau None."""
     if not tid:
         return None
-    b = _builtin_row(tid)
-    if b:
-        return b
+    for r in _collection():
+        if r["id"] == tid:
+            return r
     return _template_row(tid)
 
 
 def template_path(tid: str | None) -> Path | None:
-    """Path PNG template; bawaan dilayani langsung dari folder paket."""
+    """Path file template; koleksi dilayani langsung dari folder paket."""
     row = template_row(tid)
     if not row:
         return None
-    if row.get("builtin"):
-        p = PKG_TEMPLATES / row["file"]
-        return p if p.is_file() else None
-    p = TPL_DIR / row["file"]
+    base = PKG_TEMPLATES if row.get("builtin") else TPL_DIR
+    p = base / row["file"]
     return p if p.is_file() else None
 
 
 def list_templates() -> list[dict]:
-    """Template bawaan (6) + buatan user, urut bawaan dulu."""
-    out = [{**_builtin_row(t), "builtin": 1} for t in _BUILTIN_ORDER]
+    """Koleksi bawaan dulu, lalu template buatan user."""
+    out = _collection()
     try:
         import db
         rows = db.all_("SELECT * FROM frame_templates WHERE COALESCE(builtin,0)=0 ORDER BY created_at DESC")
@@ -125,36 +128,10 @@ def add_template(path: str, name: str | None = None) -> dict:
     return row
 
 
-def generate_template(seed: int | None = None) -> dict:
-    """Buat variasi template baru (tema acak + aksen acak) lalu simpan permanen."""
-    import random
-    import template_art
-    TPL_DIR.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(seed)
-    key = rng.choice(template_art.BUILTIN_ORDER) if seed is None else template_art.BUILTIN_ORDER[seed % len(template_art.BUILTIN_ORDER)]
-    theme_name = template_art.THEMES[key][0]
-    tid = _rid()
-    tmp = TPL_DIR / f".{tid}.tmp.png"
-    p = template_art.render(key, seed=seed, path=tmp)
-    final = TPL_DIR / f"{tid}.png"
-    Path(p).replace(final)
-    label = f"{theme_name} #{tid[:4].upper()}"
-    row = {"id": tid, "name": label, "file": final.name,
-           "builtin": 0, "created_at": _now(), "updated_at": _now()}
-    try:
-        import db
-        db.exec_("INSERT INTO frame_templates(id,name,file,builtin,created_at) VALUES(?,?,?,?,?)",
-                 (tid, label, final.name, 0, row["created_at"]))
-    except sqlite3.Error as e:
-        final.unlink(missing_ok=True)
-        raise RuntimeError(f"Gagal menyimpan template: {e}")
-    return row
-
-
 def delete_template(tid: str) -> bool:
-    row = _template_row(tid)
+    row = _template_row(tid)  # koleksi bawaan tidak punya row DB → tidak bisa dihapus
     if not row:
-        return False  # bawaan tidak bisa dihapus
+        return False
     try:
         import db
         db.exec_("DELETE FROM frame_templates WHERE id=?", (tid,))
@@ -227,8 +204,3 @@ def delete_preset(pid: str) -> bool:
     except sqlite3.Error:
         return False
     return True
-
-
-def prewarm():
-    """Pastikan folder aset & tabel siap; tidak membuat gambar (bawaan = file paket)."""
-    TPL_DIR.mkdir(parents=True, exist_ok=True)

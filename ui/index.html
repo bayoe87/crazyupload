@@ -399,28 +399,10 @@
               <label class="lbl" for="ed-tpl">Background template 9:16</label>
               <div class="row wrap">
                 <select id="ed-tpl" class="grow"></select>
-                <button type="button" class="ghost sm" id="ed-tpl-gen" title="Acak tema & aksen baru">✨ Buat Template Baru</button>
                 <button type="button" class="ghost sm" id="ed-tpl-upload">Unggah…</button>
                 <button type="button" class="ghost sm" id="ed-tpl-del">Hapus</button>
               </div>
-              <span class="hint">6 template bawaan + variasi acak, link pin Pinterest, atau upload PNG/JPG 9:16 sendiri. Disimpan permanen.</span>
-              <label class="lbl" for="ed-tpl-pin">Tempel Link Pin Pinterest</label>
-              <div class="row wrap">
-                <input id="ed-tpl-pin" class="grow" placeholder="https://id.pinterest.com/pin/..." maxlength="1000">
-                <button type="button" class="ghost sm" id="ed-tpl-pin-go">Ambil dari Link</button>
-              </div>
-              <div class="row wrap">
-                <button type="button" class="ghost sm" id="ed-tpl-pins">🔍 Cari di Pinterest</button>
-                <span class="hint" id="ed-tpl-pin-st"></span>
-              </div>
-              <div id="ed-tpl-search" class="hidden">
-                <div class="row wrap">
-                  <input id="ed-tpl-pq" class="grow" placeholder="aesthetic minimalist wallpaper 9:16" maxlength="200">
-                  <button type="button" class="ghost sm" id="ed-tpl-pq-go">Cari</button>
-                </div>
-                <div id="ed-tpl-grid" class="pin-grid"></div>
-                <span class="hint">Klik gambar untuk menyimpannya sebagai template. Gambar diambil resolusi asli lalu di-crop 1080×1920.</span>
-              </div>
+              <span class="hint">Koleksi 62 template bawaan + upload PNG/JPG 9:16 sendiri. Area bawah &amp; kanan sengaja dikosongkan agar aman dari UI aplikasi sosmed.</span>
             </div>
             <div class="inline-opt col">
               <div class="row between wrap">
@@ -443,8 +425,14 @@
             <div class="inline-opt col">
               <label class="lbl" for="ed-tpl-title">Judul di atas template <span class="hint">(kosongkan = judul hook AI)</span></label>
               <input id="ed-tpl-title" maxlength="100" placeholder="Otomatis dari judul hook">
-              <label class="lbl" for="ed-tpl-source">Teks sumber di bawah template <span class="hint">(kosongkan = otomatis "Sumber: channel video")</span></label>
+              <label class="lbl" for="ed-tpl-source">Teks sumber di puncak frame <span class="hint">(kosongkan = otomatis "Source : channel video")</span></label>
               <input id="ed-tpl-source" maxlength="100" placeholder="Otomatis dari metadata video">
+              <label class="lbl" for="ed-tpl-font">Font Judul Template</label>
+              <select id="ed-tpl-font" class="grow"></select>
+              <div class="row wrap">
+                <label class="lbl" for="ed-tpl-tcolor">Warna Teks Judul <input type="color" id="ed-tpl-tcolor" value="#111111"></label>
+                <label class="lbl" for="ed-tpl-bcolor">Warna Kotak Judul <input type="color" id="ed-tpl-bcolor" value="#ffffff"></label>
+              </div>
             </div>
             <label class="lbl" for="ed-tpl-y">Posisi vertikal video <input id="ed-tpl-y" type="range" min="0" max="1" step="0.01" value="0.5"></label>
           </div>
