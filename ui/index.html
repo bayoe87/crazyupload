@@ -403,7 +403,24 @@
                 <button type="button" class="ghost sm" id="ed-tpl-upload">Unggah…</button>
                 <button type="button" class="ghost sm" id="ed-tpl-del">Hapus</button>
               </div>
-              <span class="hint">6 template bawaan + variasi acak atau upload PNG/JPG 9:16 sendiri. Disimpan permanen.</span>
+              <span class="hint">6 template bawaan + variasi acak, link pin Pinterest, atau upload PNG/JPG 9:16 sendiri. Disimpan permanen.</span>
+              <label class="lbl" for="ed-tpl-pin">Tempel Link Pin Pinterest</label>
+              <div class="row wrap">
+                <input id="ed-tpl-pin" class="grow" placeholder="https://id.pinterest.com/pin/..." maxlength="1000">
+                <button type="button" class="ghost sm" id="ed-tpl-pin-go">Ambil dari Link</button>
+              </div>
+              <div class="row wrap">
+                <button type="button" class="ghost sm" id="ed-tpl-pins">🔍 Cari di Pinterest</button>
+                <span class="hint" id="ed-tpl-pin-st"></span>
+              </div>
+              <div id="ed-tpl-search" class="hidden">
+                <div class="row wrap">
+                  <input id="ed-tpl-pq" class="grow" placeholder="aesthetic minimalist wallpaper 9:16" maxlength="200">
+                  <button type="button" class="ghost sm" id="ed-tpl-pq-go">Cari</button>
+                </div>
+                <div id="ed-tpl-grid" class="pin-grid"></div>
+                <span class="hint">Klik gambar untuk menyimpannya sebagai template. Gambar diambil resolusi asli lalu di-crop 1080×1920.</span>
+              </div>
             </div>
             <div class="inline-opt col">
               <div class="row between wrap">

@@ -1095,16 +1095,21 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
   const t = tplTexts();
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  const line = (txt, size, alpha, yPos, weight = 600) => {
+  const line = (txt, size, alpha, yPos, weight = 600, shadow = 0) => {
     if (!txt) return;
     // wrap proporsional seperti ASS (WrapStyle 0), blok tetap di tengah
     ctx.save();
     ctx.globalAlpha = alpha;
     ctx.font = `${weight} ${Math.round(size * k)}px "Poppins", sans-serif`;
     ctx.textAlign = 'center';
-    ctx.lineWidth = Math.max(1, size * k * 0.09);
-    ctx.strokeStyle = 'rgba(0,0,0,0.9)';
+    ctx.lineWidth = Math.max(1, size * k * (shadow >= 2 ? 0.14 : 0.09));
+    ctx.strokeStyle = 'rgba(0,0,0,0.92)';
     ctx.fillStyle = '#fff';
+    if (shadow) {
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = size * k * (0.22 * shadow);
+      ctx.shadowOffsetY = size * k * (0.1 * shadow);
+    }
     const maxW = w * 0.88, lh = size * k * 1.25;
     const lines = [''];
     for (const wd of txt.split(' ')) {
@@ -1122,11 +1127,11 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
     ctx.restore();
   };
   // nama channel: kecil & samar (~40%) di atas judul
-  if (t.name) line(t.name, 42, 0.4, Math.max(70 * k, vy - 215 * k), 600);
-  // judul klip: tebal tepat di atas video
-  if (t.title) line(t.title, 68, 1, Math.max(70 * k, vy - 95 * k), 800);
-  // teks sumber: di bawah video
-  if (t.source) line(t.source, 36, 0.8, Math.min(h - 70 * k, vy + vh + 100 * k), 600);
+  if (t.name) line(t.name, 42, 0.4, Math.max(70 * k, vy - 215 * k), 600, 0);
+  // judul klip: tebal + outline gelap + drop shadow tepat di atas video
+  if (t.title) line(t.title, 68, 1, Math.max(70 * k, vy - 95 * k), 800, 2);
+  // teks sumber: di bawah video dengan shadow sedang
+  if (t.source) line(t.source, 36, 0.85, Math.min(h - 70 * k, vy + vh + 100 * k), 600, 1);
 }
 
 function drawVideoFit(ctx, video, w, h, y) {
@@ -2228,6 +2233,56 @@ $('ed-tpl-source').addEventListener('input', (e) => {
   saveTplOpts({ source: e.target.value });
   refreshLayout();
 });
+$('ed-tpl-pin-go').onclick = async () => {
+  const url = $('ed-tpl-pin').value.trim();
+  if (!url) return toast('Tempel link pin Pinterest dulu.', true);
+  const st = $('ed-tpl-pin-st');
+  st.textContent = 'Mengambil gambar resolusi asli…';
+  try {
+    const r = await api('/brand/templates/pin', { method: 'POST', body: { url } });
+    saveTplOpts({ template_id: r.template.id });
+    ED.brand.loaded = false;
+    await loadBrand();
+    refreshLayout();
+    st.textContent = '';
+    toast(`Template dari Pinterest tersimpan: ${r.template.name}`);
+  } catch (e) { st.textContent = ''; toast(e.message, true); }
+};
+$('ed-tpl-pins').onclick = () => {
+  $('ed-tpl-search').classList.toggle('hidden');
+};
+$('ed-tpl-pq-go').onclick = async () => {
+  const q = $('ed-tpl-pq').value.trim();
+  const grid = $('ed-tpl-grid');
+  if (!q) return toast('Isi kata kunci pencarian.', true);
+  grid.innerHTML = '<p class="hint">Mencari…</p>';
+  try {
+    const r = await api('/brand/templates/search', { method: 'POST', body: { q } });
+    grid.innerHTML = '';
+    for (const item of r.results || []) {
+      const cell = el('button', { type: 'button', class: 'pin-item', title: 'Simpan sebagai template' });
+      const img = el('img', { src: item.image, loading: 'lazy', alt: 'hasil pinterest' });
+      img.onerror = () => cell.remove();
+      cell.appendChild(img);
+      cell.onclick = async () => {
+        cell.disabled = true;
+        try {
+          const res = await api('/brand/templates/pin-image', { method: 'POST', body: { url: item.image } });
+          saveTplOpts({ template_id: res.template.id });
+          ED.brand.loaded = false;
+          await loadBrand();
+          refreshLayout();
+          toast(`Template tersimpan: ${res.template.name}`);
+        } catch (e) { cell.disabled = false; toast(e.message, true); }
+      };
+      grid.appendChild(cell);
+    }
+    if (!grid.children.length) grid.innerHTML = '<p class="hint">Tidak ada gambar yang bisa dimuat.</p>';
+  } catch (e) {
+    grid.innerHTML = '';
+    toast(e.message, true);
+  }
+};
 for (const [id, key] of [['ed-gameplay-fit', 'gameplay_fit'], ['ed-gaming-swap', 'swap'], ['ed-no-facecam', 'no_facecam']]) {
   $(id).addEventListener('change', () => {
     ED.gamingCrop[key] = $(id).checked ? (key === 'no_facecam' ? 'fit' : true) : false;

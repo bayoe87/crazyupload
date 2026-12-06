@@ -89,7 +89,7 @@ def list_templates() -> list[dict]:
 
 def _to_png(src: Path, dst_no_ext: Path) -> Path:
     """Konversi gambar apa pun ke PNG via FFmpeg (maks 1600px lebar)."""
-    from proc import FFMPEG, NO_WINDOW
+    from config import FFMPEG, NO_WINDOW
     dst = Path(str(dst_no_ext) + ".png")
     proc = __import__("subprocess").run(
         [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),

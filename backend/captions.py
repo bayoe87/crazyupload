@@ -102,14 +102,17 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     a = f"{round((1 - max(0.05, min(1.0, watermark_opacity))) * 255):02X}"
     wm_style = (f"Style: WM,Poppins SemiBold,{max(14, round(44 * scale))},&H{a}FFFFFF,&H{a}FFFFFF,&H{a}000000,"
                 f"&H{a}000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,7,0,0,0,1\n")
-    # Teks identitas Template Frame: nama channel samar (40%), judul tebal, sumber kecil.
+    # Teks identitas Template Frame: nama channel samar (40%), judul tebal dengan
+    # outline gelap tebal + drop shadow agar terbaca di template terang, sumber kecil.
     brand_style = (
         f"Style: BrandGhost,Poppins SemiBold,{max(14, round(42 * scale))},&H99FFFFFF,&H99FFFFFF,"
-        f"&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,5,60,60,0,1\n"
+        f"&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,{max(1, round(2 * scale))},0,5,60,60,0,1\n"
         f"Style: BrandTitle,Poppins ExtraBold,{max(20, round(68 * scale))},&H00FFFFFF,&H00FFFFFF,"
-        f"&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,{max(2, round(5 * scale))},0,5,60,60,0,1\n"
+        f"&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,{max(3, round(10 * scale))},"
+        f"{max(2, round(5 * scale))},5,60,60,0,1\n"
         f"Style: BrandSm,Poppins SemiBold,{max(14, round(36 * scale))},&HCCFFFFFF,&HCCFFFFFF,"
-        f"&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,{max(1, round(3 * scale))},0,5,60,60,0,1\n")
+        f"&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,{max(2, round(6 * scale))},"
+        f"{max(1, round(3 * scale))},5,60,60,0,1\n")
 
     head = (
         "[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"

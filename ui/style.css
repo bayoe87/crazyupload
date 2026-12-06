@@ -1840,13 +1840,12 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 }
 
 /* Template Frame 9:16 — panel branding */
-.tpl-logo-box {
-  width: 56px; height: 56px; flex: none; border-radius: 10px;
-  border: 1px solid var(--line-2); background: #0b0f17;
-  display: flex; align-items: center; justify-content: center; overflow: hidden;
-}
-.tpl-logo-box img { width: 100%; height: 100%; object-fit: contain; }
-.tpl-logo-box .hint { font-size: 10px; text-align: center; padding: 0 4px; }
+/* Pinterest — grid hasil pencarian template */
+.pin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; margin-top: 10px; max-height: 340px; overflow-y: auto; }
+.pin-item { padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0b0f17; cursor: pointer; aspect-ratio: 9 / 16; }
+.pin-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pin-item:hover { border-color: var(--accent); }
+.pin-item:disabled { opacity: .5; cursor: wait; }
 
 /* Font kustom — daftar di Pengaturan */
 .font-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
