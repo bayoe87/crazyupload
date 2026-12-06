@@ -1027,6 +1027,20 @@ function saveTplOpts(patch) {
   ED.formatOptions.template916 = { ...tplOpts(), ...patch };
 }
 
+// Samakan backend render.py::_src_text — selalu 'Source : X', anti dobel prefix.
+function srcText(raw) {
+  const t = (raw || '').replace(/^\s*(source|sumber)\s*:\s*/i, '').trim();
+  return t ? `Source : ${t}` : '';
+}
+
+// Samakan backend render.py::_contrast_color — luminance kotak → warna font.
+function contrastColor(hex) {
+  const h = (hex || '#ffffff').replace('#', '');
+  const r = parseInt(h.slice(0, 2), 16), g = parseInt(h.slice(2, 4), 16), b = parseInt(h.slice(4, 6), 16);
+  if ([r, g, b].some(Number.isNaN)) return '#111111';
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.6 ? '#111111' : '#ffffff';
+}
+
 async function loadBrand() {
   fillBrandUi();
   if (ED.brand.loaded) return;
@@ -1049,7 +1063,7 @@ function fillBrandUi() {
   psel.replaceChildren(el('option', { value: '' }, '— Tanpa preset —'),
     ...ED.brand.presets.map((p) => el('option', { value: p.id }, p.name)));
   psel.value = ED.brand.presets.some((p) => p.id === opts.preset_id) ? opts.preset_id : '';
-  $('ed-tpl-y').value = opts.y ?? 0.28;
+  $('ed-tpl-y').value = opts.y ?? 0.235;
   $('ed-tpl-title').value = opts.title || '';
   $('ed-tpl-source').value = opts.source || '';
   const fsel = $('ed-tpl-font');
@@ -1058,8 +1072,9 @@ function fillBrandUi() {
     FONTS.forEach((n) => fsel.append(el('option', { value: n }, n)));
   }
   if (fsel) fsel.value = opts.title_font || '';
-  $('ed-tpl-tcolor').value = opts.title_color || '#111111';
-  $('ed-tpl-bcolor').value = opts.box_color || '#ffffff';
+  const boxColor = opts.box_color || '#ffffff';
+  $('ed-tpl-tcolor').value = opts.title_color || contrastColor(boxColor);
+  $('ed-tpl-bcolor').value = boxColor;
   syncPresetForm();
 }
 
@@ -1092,8 +1107,7 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
   const clip = ED.clip || {};
   const preset = ED.brand.presets.find((p) => p.id === (shot.preset_id ?? opts.preset_id));
   const chan = (clip.source_channel || '').trim();
-  const source = (opts.source || '').trim() || (preset?.source_text || '').trim()
-    || (chan ? `Source : ${chan}` : '');
+  const source = srcText(opts.source || preset?.source_text || chan);
   const name = (preset?.channel_name || '').trim();
   const title = (opts.title || '').trim() || (clip.hook_title || '').trim();
 
@@ -1104,20 +1118,22 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
   const nlines = title ? Math.max(1, Math.ceil(title.length / cpl)) : 0;
   const boxH_f = nlines ? nlines * lineH + 2 * padY : 0;
   const gap_f = 58;                                // H*0.03
-  // posisi video: didorong ke bawah bila kotak judul tinggi (area aman)
-  let y = Number(shot.y ?? opts.y ?? 0.28);
+  // posisi video: didorong ke bawah bila kotak judul tinggi (area aman);
+  // default digeser ±3–4% ke atas, subtitle ikut naik (lihat drawOverlay)
+  let y = Number(shot.y ?? opts.y ?? 0.235);
   y = Math.max(0, Math.min(1, y));
   const vy_y = (1920 - vh_f) * y;
-  const vy_min = 0.11 * 1920 + boxH_f + gap_f;
+  const top_zone = boxH_f ? 0.19 * 1920 : 0.12 * 1920;
+  const vy_min = top_zone + boxH_f + gap_f;
   const vy_f = Math.max(vy_min, Math.min(vy_y, 1920 - vh_f));
   const box_top_f = vy_f - gap_f - boxH_f;
+  const src_y_f = Math.max(0.10 * 1920, box_top_f - 52);
   const vy = vy_f * k, box_top = box_top_f * k, boxH = boxH_f * k;
 
   ctx.drawImage(video, 0, vy, w, vh);
 
-  // --- Posisi 3: teks Source di puncak frame (sebelum kotak judul) ---
+  // --- Posisi 3: teks Source rata tengah tepat di atas kotak judul ---
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   if (source) {
     ctx.save();
@@ -1129,15 +1145,16 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
     ctx.shadowColor = 'rgba(0,0,0,0.55)';
     ctx.shadowBlur = 36 * k * 0.22;
     ctx.shadowOffsetY = 36 * k * 0.1;
-    ctx.strokeText(source, w / 2, 1920 * 0.065 * k);
-    ctx.fillText(source, w / 2, 1920 * 0.065 * k);
+    ctx.textBaseline = 'top';
+    ctx.strokeText(source, w / 2, src_y_f * k);
+    ctx.fillText(source, w / 2, src_y_f * k);
     ctx.restore();
   }
 
-  // --- Posisi 2: kotak putih rounded + judul di atas tepi video ---
+  // --- Posisi 2: kotak solid + judul di atas tepi video ---
   if (title && boxH > 0) {
     const bcolor = opts.box_color || '#ffffff';
-    const tcolor = opts.title_color || '#111111';
+    const tcolor = opts.title_color || contrastColor(bcolor);
     const tfont = opts.title_font || 'Poppins ExtraBold';
     ctx.save();
     ctx.globalAlpha = 0.97;
@@ -2281,7 +2298,10 @@ $('ed-tpl-tcolor').addEventListener('input', (e) => {
   refreshLayout();
 });
 $('ed-tpl-bcolor').addEventListener('input', (e) => {
-  saveTplOpts({ box_color: e.target.value });
+  const box = e.target.value;
+  const tc = contrastColor(box);               // auto-kontras luminance
+  $('ed-tpl-tcolor').value = tc;
+  saveTplOpts({ box_color: box, title_color: tc });
   refreshLayout();
 });
 for (const [id, key] of [['ed-gameplay-fit', 'gameplay_fit'], ['ed-gaming-swap', 'swap'], ['ed-no-facecam', 'no_facecam']]) {
@@ -2312,6 +2332,7 @@ function drawOverlay() {
   const cap = $('ed-ov-cap');
   cap.innerHTML = '';
   let y = st.position_y;
+  if (ED.format === 'template916') y = Math.max(0.45, y - 0.04);  // samakan backend: subtitle naik ±4%
   if (currentShot()?.kind === 'dual') y = 0.5;
   if (ED.format === 'gaming916') {
     const shot = currentShot();

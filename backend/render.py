@@ -377,14 +377,15 @@ def _tpl_video_h(src_w, src_h, W, H):
 def _tpl_layout(opts, clip, W, H, src_w, src_h):
     """Posisi video & kotak judul Template Frame (area aman) dalam ruang W×H.
 
-    Susunan otomatis: teks Source di puncak frame, kotak putih judul tepat di
-    atas tepi video, video 16:9 di area atas (±18–68%), nama channel samar di
-    dalam video. Kotak judul yang tinggi mendorong video ke bawahsecukupnya.
+    Susunan otomatis: teks Source tepat di atas kotak judul (±17–19%), kotak
+    putih judul di zona atas, video 16:9 di bawahnya (area bawah & kanan kosong
+    untuk UI sosmed). Blok default digeser ±3–4% ke atas; kotak judul yang
+    tinggi tetap mendorong video ke bawahsecukupnya.
     """
     try:
-        y = float(opts.get("y", 0.28))
+        y = float(opts.get("y", 0.235))
     except (TypeError, ValueError):
-        y = 0.28
+        y = 0.235
     y = max(0.0, min(1.0, y))
     vh = _tpl_video_h(src_w, src_h, W, H)
     title = (opts.get("title") or clip.get("hook_title") or "").strip()
@@ -392,28 +393,51 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h):
     bm = pngbox.box_metrics(title, W, tsize) if title else None
     box_h = bm["box_h"] if bm else 0
     gap = round(H * 0.03)
+    # zona header: kotak judul mulai ±19% (ada judul) / ±12% (tanpa judul)
+    top_zone = round(H * (0.19 if box_h else 0.12))
     vy = int(round((H - vh) * y))
-    vy = max(round(H * 0.11) + box_h + gap, min(vy, H - vh))
+    vy = max(top_zone + box_h + gap, min(vy, H - vh))
+    box_top = vy - gap - box_h
+    # teks Source rata tengah tepat di atas kotak judul
+    src_y = max(round(H * 0.10), box_top - 52)
     return {"vh": vh, "vy": vy, "tsize": tsize, "box_h": box_h,
-            "box_top": vy - gap - box_h, "title": title}
+            "box_top": box_top, "src_y": src_y, "title": title}
+
+
+def _src_text(raw: str) -> str:
+    """Normalisasi teks sumber selalu 'Source : X' (anti dobel prefix)."""
+    t = re.sub(r"(?i)^\s*(source|sumber)\s*:\s*", "", (raw or "").strip()).strip()
+    return f"Source : {t}" if t else ""
+
+
+def _contrast_color(box_color: str) -> str:
+    """Warna font otomatis kontras terhadap warna kotak judul (luminance)."""
+    h = (box_color or "#FFFFFF").lstrip("#")
+    try:
+        r, g, b = int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
+    except (ValueError, IndexError):
+        return "#111111"
+    luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
+    return "#111111" if luma > 0.6 else "#FFFFFF"
 
 
 def _brand_items(opts, preset, clip, lay, W, H):
-    """Item teks ASS untuk Template Frame: Source (puncak), judul (dalam kotak),
-    nama channel samar (pojok kiri atas DI DALAM video)."""
+    """Item teks ASS untuk Template Frame: Source (tepat di atas kotak judul),
+    judul (dalam kotak), nama channel samar (pojok kiri atas DI DALAM video)."""
     items = []
     chan = (clip.get("source_channel") or "").strip()
-    src_txt = (opts.get("source") or "").strip() or ((preset or {}).get("source_text") or "").strip()
-    if not src_txt and chan:
-        src_txt = f"Source : {chan}"
+    raw_src = ((opts.get("source") or "").strip()
+               or ((preset or {}).get("source_text") or "").strip()
+               or (f"Source : {chan}" if chan else ""))
+    src_txt = _src_text(raw_src)
     if src_txt:
-        items.append({"text": src_txt, "x": W // 2, "y": int(H * 0.05), "an": 8, "style": "BrandSm"})
+        items.append({"text": src_txt, "x": W // 2, "y": lay["src_y"], "an": 8, "style": "BrandSm"})
     name = ((preset or {}).get("channel_name") or "").strip()
     if name:
         items.append({"text": name, "x": int(W * 0.045), "y": int(lay["vy"] + H * 0.024),
                       "an": 7, "style": "BrandGhost"})
     if lay["title"]:
-        tcolor = str(opts.get("title_color") or "#111111")
+        tcolor = str(opts.get("title_color") or "") or _contrast_color(str(opts.get("box_color") or "#FFFFFF"))
         tfont = str(opts.get("title_font") or "Poppins ExtraBold").strip()[:60]
         tags = f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{lay['tsize']}"
         items.append({"text": lay["title"], "x": W // 2,
@@ -485,9 +509,15 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     if subs or title or wm_text:
         # judul: Gaming di atas panel facecam, format lain 10% dari atas
         title_y = 0.06 if fmt == "gaming916" else 0.10
+        # Template Frame: angkat batas bawah subtitle ±4% agar tidak
+        # bersentuhan dengan UI akun/caption pada area aman bawah.
+        cap_style = style
+        if fmt == "template916" and isinstance(style, dict):
+            cap_style = {**style,
+                         "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
         ass = work / ("captions.ass" if preview else f"clip_{clip['id']}.ass")
         ass.write_text(
-            build_ass(words, start, end, W, H, style=style,
+            build_ass(words, start, end, W, H, style=cap_style,
                       overrides=json.loads(clip.get("caption_overrides") or "{}"), positions=cap_pos,
                       subtitles=subs, title=title, title_y=title_y,
                       watermark_text=wm_text, watermark_pos=wm.get("position", "tr"),
