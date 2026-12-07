@@ -14,7 +14,7 @@ import httpx
 from config import FFMPEG, GROQ_STT_MODEL, PROVIDERS
 
 CHUNK_S = 20 * 60
-GEMINI_STT_MODEL = "gemini-2.5-flash"
+GEMINI_STT_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models"
 
 # Prompt konteks STT: bahasa gaul Indonesia yang sering dicampur istilah Inggris.

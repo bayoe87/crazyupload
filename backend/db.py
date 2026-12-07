@@ -168,10 +168,17 @@ def _migrate_sessions_duration_check(c):
     """Bangun ulang tabel sessions bila CHECK constraint-nya versi lama
     (clip_duration tanpa '90'/'60-90', atau transcribe_mode tanpa 'gemini')."""
     row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='sessions'").fetchone()
-    if not row_ or not row_[0] or "clip_duration" not in row_[0]:
+    if not row_ or not row_[0]:
         return
-    sql = row_[0]
-    if "'90'" in sql and "'gemini'" in sql:
+    # Cek per-baris kolom — jangan cari token di seluruh SQL karena komentar
+    # (mis. "-- 'groq' | 'gemini'") bisa memicu false-positive dan migrasi
+    # di-skip sehingga CHECK constraint lama tetap menolak 'gemini'.
+    lines = [l for l in row_[0].splitlines() if l.strip()]
+
+    def col_has(col: str, token: str) -> bool:
+        return any(col in l and token in l for l in lines)
+
+    if col_has("clip_duration", "'90'") and col_has("transcribe_mode", "'gemini'"):
         return
     c.commit()
     c.execute("PRAGMA foreign_keys = OFF")
