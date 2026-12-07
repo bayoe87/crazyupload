@@ -1042,8 +1042,58 @@ async function loadBanners() {
     sel.append(el('option', { value: '' }, '— Tanpa banner —'));
     (r.banners || []).forEach((b) => sel.append(el('option', { value: b.id }, b.name)));
     sel.value = cur;
+    tplPreviewDraw();
   } catch { /* abaikan */ }
 }
+
+// ---------- Live preview Template Judul ----------
+
+function tplPreviewDraw() {
+  const frame = $('tpl-preview-frame');
+  const img = $('tpl-pv-img');
+  const empty = $('tpl-pv-empty');
+  const txt = $('tpl-pv-text');
+  if (!frame || !img || !txt) return;
+  const banner = $('tpl-banner') && $('tpl-banner').value;
+  if (banner) {
+    const src = media(`/banners/${encodeURIComponent(banner)}/file`);
+    if (img.getAttribute('src') !== src) { img.src = src; img.hidden = false; if (empty) empty.classList.add('hidden'); }
+  } else {
+    img.hidden = true; img.removeAttribute('src');
+    if (empty) empty.classList.remove('hidden');
+  }
+  const sample = ($('tpl-pv-sample') && $('tpl-pv-sample').value || '').trim() || 'BUTUH UANG MILYARAN';
+  txt.textContent = sample;
+  const font = ($('tpl-font') && $('tpl-font').value) || '';
+  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
+  const color = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
+  if (font) {
+    ensureFont(font);
+    if (tplPvFontReq !== font) {
+      tplPvFontReq = font;
+      document.fonts.load(`800 32px "${font}"`).then(() => tplPreviewDraw()).catch(() => {});
+    }
+    txt.style.fontFamily = `"${font}", sans-serif`;
+  } else {
+    txt.style.fontFamily = '';
+  }
+  // skala proporsional: ukuran judul (px @ tinggi 1920) -> tinggi frame preview
+  const fh = frame.clientHeight || 160;
+  const fs = Math.max(11, Math.min(64, Math.round(size * (fh / 240) * 1.35)));
+  txt.style.fontSize = `${fs}px`;
+  txt.style.color = color;
+}
+let tplPvTimer = null;
+let tplPvFontReq = '';
+function tplPreviewSoon() {
+  clearTimeout(tplPvTimer);
+  tplPvTimer = setTimeout(tplPreviewDraw, 80);
+}
+['tpl-banner', 'tpl-font', 'tpl-size', 'tpl-color', 'tpl-pv-sample'].forEach((id) => {
+  const n = $(id);
+  if (n) n.addEventListener('input', tplPreviewSoon);
+});
+window.addEventListener('resize', tplPreviewSoon);
 
 // ---------- Caption Editor ----------
 
