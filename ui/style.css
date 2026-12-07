@@ -227,6 +227,7 @@ b { font-weight: 600; }
 .brand {
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 2px 6px 20px;
   color: var(--text-strong);
 }
@@ -1891,7 +1892,7 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .side {
   background-image: url("assets/sidebar-bg.webp");
   background-size: cover;
-  background-position: center;
+  background-position: center 15%;
 }
 .side::before {
   content: "";
@@ -1899,7 +1900,9 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: linear-gradient(rgba(10, 14, 24, 0.72), rgba(10, 14, 24, 0.62));
+  background:
+    linear-gradient(transparent 45%, rgba(10, 14, 24, 0.88) 100%),
+    linear-gradient(rgba(10, 14, 24, 0.72), rgba(10, 14, 24, 0.62));
   backdrop-filter: blur(2px);
   -webkit-backdrop-filter: blur(2px);
 }

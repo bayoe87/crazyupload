@@ -290,21 +290,47 @@ async function fetchPreview() {
     return;
   }
   hint.textContent = 'Mengambil info video…';
+  let m = null;
   try {
-    const m = await api(`/preview?url=${encodeURIComponent(u)}`);
-    if (seq !== pvSeq) return;
-    $('pv-title').textContent = m.title || '(tanpa judul)';
-    $('pv-channel').textContent = m.channel || '';
-    $('pv-dur').textContent = m.duration ? `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, '0')}` : '';
-    if (m.thumbnail) { $('pv-img').src = m.thumbnail; $('pv-img').classList.remove('hidden'); }
-    else $('pv-img').classList.add('hidden');
-    body.classList.remove('hidden');
-    hint.textContent = 'Pratinjau metadata — belum ada render.';
-  } catch (e) {
-    if (seq !== pvSeq) return;
-    body.classList.add('hidden');
-    hint.textContent = `Pratinjau gagal: ${e.message}`;
+    m = await api(`/preview?url=${encodeURIComponent(u)}`);
+  } catch {
+    m = await oembedFallback(u);
   }
+  if (seq !== pvSeq) return;
+  if (!m) {
+    body.classList.add('hidden');
+    hint.textContent = 'Pratinjau belum tersedia untuk link ini — judul & detail tetap bisa diproses.';
+    return;
+  }
+  $('pv-title').textContent = m.title || '(tanpa judul)';
+  $('pv-channel').textContent = m.channel || '';
+  $('pv-dur').textContent = m.duration ? `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, '0')}` : '';
+  if (m.thumbnail) { $('pv-img').src = m.thumbnail; $('pv-img').classList.remove('hidden'); }
+  else $('pv-img').classList.add('hidden');
+  body.classList.remove('hidden');
+  hint.textContent = 'Pratinjau metadata — belum ada render.';
+}
+
+// Fallback pratinjau tanpa backend: YouTube oEmbed -> noembed.com
+async function oembedFallback(u) {
+  const isYt = /youtube\.com|youtu\.be/i.test(u);
+  try {
+    if (isYt) {
+      const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(u)}&format=json`);
+      if (r.ok) {
+        const d = await r.json();
+        return { title: d.title, channel: d.author_name, thumbnail: d.thumbnail_url, duration: null };
+      }
+    }
+    const r2 = await fetch(`https://noembed.com/embed?url=${encodeURIComponent(u)}`);
+    if (r2.ok) {
+      const d = await r2.json();
+      if (d && d.title) {
+        return { title: d.title, channel: d.author_name || '', thumbnail: d.thumbnail_url || '', duration: null };
+      }
+    }
+  } catch { /* abaikan */ }
+  return null;
 }
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
