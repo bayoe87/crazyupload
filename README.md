@@ -7,10 +7,10 @@
   </p>
 
   <p>
-    <a href="https://github.com/creative273/klipku/releases/latest">
+    <a href="https://github.com/bayoe87/crazyupload/releases/latest">
       <img src="https://img.shields.io/badge/Download-Windows%20x64%20(v2.1.4)-F5B301?style=for-the-badge&logo=windows&logoColor=140E00" alt="Download Windows x64" />
     </a>
-    <a href="https://github.com/creative273/klipku/releases/latest">
+    <a href="https://github.com/bayoe87/crazyupload/releases/latest">
       <img src="https://img.shields.io/badge/Download-macOS%20arm64%20%2F%20x64%20(v2.1.4)-111827?style=for-the-badge&logo=apple&logoColor=white" alt="Download macOS" />
     </a>
     <a href="https://www.youtube.com/channel/UC_OhI-HCZ65iOma2utL3B7A?sub_confirmation=1">
@@ -93,7 +93,7 @@ Resolusi output tersedia mulai dari **720p**, **1080p**, **2K**, hingga **4K**.
 ## Cara Mulai dalam 3 Menit
 
 ### 1. Download & Install
-Buka halaman **[Releases](https://github.com/creative273/klipku/releases/latest)** (atau tab **[Actions](https://github.com/creative273/klipku/actions)** untuk build terbaru). Semua mesin Python, FFmpeg, Deno, dan model deteksi wajah sudah ikut di dalam paket — tidak perlu install apa pun lagi.
+Buka halaman **[Releases](https://github.com/bayoe87/crazyupload/releases/latest)** (atau tab **[Actions](https://github.com/bayoe87/crazyupload/actions)** untuk build terbaru). Semua mesin Python, FFmpeg, Deno, dan model deteksi wajah sudah ikut di dalam paket — tidak perlu install apa pun lagi.
 
 > **Sudah pakai Klipku v1.5.0+?** Kamu bisa langsung update ke **v2.1.4** lewat **Pengaturan → Mesin & Update → Cek versi terbaru → Update cepat** (~222 KB tanpa installer).
 

@@ -1886,3 +1886,70 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .lv-warn { background: rgba(255,190,60,.15); color: #ffd166; }
 .lv-error { background: rgba(251,113,133,.15); color: #fb8a9d; }
 .ghost.xs.danger:hover { color: #fb8a9d; }
+
+/* ================= CRAZY UPLOAD ================= */
+.side {
+  background-image: url("assets/sidebar-bg.webp");
+  background-size: cover;
+  background-position: center;
+}
+.side::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: linear-gradient(rgba(10, 14, 24, 0.72), rgba(10, 14, 24, 0.62));
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.side > * { position: relative; z-index: 1; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.side .nav { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.side-foot .nav { width: 100%; }
+.brand-logo { width: 46px; height: 46px; border-radius: 12px; object-fit: cover; flex: none; }
+.brand-name { font-weight: 800; font-size: 15px; letter-spacing: .4px; color: var(--text); line-height: 1.15; }
+
+.create-flow { display: grid; grid-template-columns: minmax(0, 880px); gap: 14px; justify-content: center; }
+.create-flow .panel h2 .num { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 7px; background: var(--accent); color: #08111f; font-size: 12px; font-weight: 800; margin-right: 2px; }
+
+.focus-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }
+.focus-chips button {
+  padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--card); color: var(--muted); font-size: 12.5px; font-weight: 600;
+  cursor: pointer; transition: all .15s;
+}
+.focus-chips button:hover { border-color: var(--accent); color: var(--text); }
+.focus-chips button.on { background: var(--accent); border-color: var(--accent); color: #08111f; }
+
+.pv { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
+.pv img { width: 220px; max-width: 40%; border-radius: 10px; flex: none; background: #000; }
+.pv-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.pv-info b { font-size: 14px; line-height: 1.35; }
+
+.style-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-top: 12px; }
+.style-grid .lbl { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.style-grid select, .style-grid input[type="number"], .style-grid input[type="color"] {
+  background: var(--card); border: 1px solid var(--line-2); color: var(--text);
+  border-radius: 9px; padding: 8px 10px; font-size: 13px; width: 100%;
+}
+.style-grid input[type="color"] { padding: 4px; height: 38px; }
+
+#trprov button { min-width: 130px; }
+
+.proc-list { display: grid; gap: 10px; }
+.proc-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); }
+.proc-card .pc-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
+.proc-card .pc-title { font-weight: 700; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-card .pc-clip { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
+.proc-card .pc-clip .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.st-chip { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .4px; }
+.st-done { background: rgba(52, 211, 153, .16); color: #6ee7b7; }
+.st-running, .st-rendering, .st-pending { background: rgba(251, 191, 36, .14); color: #fcd34d; }
+.st-failed { background: rgba(251, 113, 133, .15); color: #fda4af; }
+.st-queued { background: rgba(148, 163, 184, .14); color: #cbd5e1; }
+@media (max-width: 760px) {
+  .create-flow { grid-template-columns: 1fr; }
+  .pv img { width: 140px; }
+}
+.st-fetch, .st-transcribe, .st-detect, .st-render, .st-error, .st-cancelled, .st-queued { background: rgba(251, 191, 36, .14); color: #fcd34d; }
+.st-error, .st-cancelled { background: rgba(251, 113, 133, .15); color: #fda4af; }

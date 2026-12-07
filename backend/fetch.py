@@ -214,3 +214,62 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
             continue
     return {"path": path, "title": info.get("title") or "video", "heatmap": heatmap,
             "channel": (info.get("channel") or info.get("uploader") or "").strip()}
+
+
+def probe_url(url: str, language: str | None = None, cookies_mode: str = "off",
+              cookies_browser: str = "firefox", cookies_file=None) -> dict:
+    """Metadata ringan untuk Pratinjau Instan (yt-dlp --dump-json tanpa download).
+
+    Dipakai halaman Buat Klip: tampilkan thumbnail/judul/channel/durasi dalam
+    1-2 detik setelah link ditempel. Gagal -> fallback oEmbed YouTube.
+    """
+    u = (url or "").strip()
+    if not u.lower().startswith(("http://", "https://")):
+        raise FetchError("Link harus diawali http:// atau https://")
+    try:
+        import yt_dlp
+    except ImportError as e:
+        raise FetchError("yt-dlp tidak terpasang") from e
+    opts = {
+        "quiet": True, "no_warnings": True, "noplaylist": True,
+        "skip_download": True, "socket_timeout": 15, "retries": 1,
+        "cachedir": False, "extract_flat": "in_playlist",
+    }
+    if cookies_mode == "file" and cookies_file and Path(cookies_file).is_file():
+        opts["cookiefile"] = str(cookies_file)
+    elif cookies_mode == "browser" and cookies_browser in COOKIES_BROWSERS:
+        opts["cookiesfrombrowser"] = (cookies_browser,)
+    try:
+        with yt_dlp.YoutubeDL(opts) as y:
+            info = y.extract_info(u, download=False) or {}
+        entries = info.get("entries")
+        if isinstance(entries, list) and entries:
+            info = entries[0] or info
+        elif isinstance(entries, dict):
+            info = entries
+        return {
+            "ok": True,
+            "title": str(info.get("title") or "")[:300],
+            "channel": str(info.get("channel") or info.get("uploader") or "")[:120],
+            "duration": info.get("duration"),
+            "thumbnail": str(info.get("thumbnail") or "")[:1000],
+            "webpage_url": str(info.get("webpage_url") or u)[:1000],
+            "extractor": str(info.get("extractor_key") or "")[:40],
+        }
+    except Exception as e:  # noqa: BLE001
+        # fallback oEmbed YouTube (cepat, tanpa yt-dlp)
+        if "youtube.com" in u or "youtu.be" in u:
+            try:
+                import httpx
+                r = httpx.get("https://www.youtube.com/oembed",
+                              params={"url": u, "format": "json"}, timeout=8,
+                              follow_redirects=True)
+                if r.status_code == 200:
+                    d = r.json()
+                    return {"ok": True, "title": str(d.get("title") or "")[:300],
+                            "channel": str(d.get("author_name") or "")[:120],
+                            "duration": None, "thumbnail": str(d.get("thumbnail") or "")[:1000],
+                            "webpage_url": u, "extractor": "youtube-oembed"}
+            except Exception:  # noqa: BLE001
+                pass
+        raise FetchError(f"Pratinjau gagal: {str(e)[:160]}") from None

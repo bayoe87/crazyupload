@@ -43,7 +43,7 @@ from variants import Format, Resolution, router as export_router  # noqa: E402
 from config import COOKIES_FILE, DENO, FFMPEG, NO_WINDOW, PROVIDERS, TOKEN, YUNET  # noqa: E402
 from server_util import first_line, run  # noqa: E402
 
-VERSION = "2.1.4"
+VERSION = "2.2.0"
 app = FastAPI(title="Klipku backend", version=VERSION)
 app.include_router(export_router)
 
@@ -180,7 +180,7 @@ def put_settings(body: SettingsIn):
         raise HTTPException(400, "Pilih resolusi video")
     if "provider" in data and data["provider"] not in PROVIDERS:
         raise HTTPException(400, "provider tidak dikenal")
-    if "transcribe_mode" in data and data["transcribe_mode"] not in ("online", "offline", "gemini"):
+    if "transcribe_mode" in data and data["transcribe_mode"] not in ("online", "offline", "gemini", "groq"):
         raise HTTPException(400, "mode transkrip tidak dikenal")
     if "cookies_mode" in data and data["cookies_mode"] not in fetch.COOKIES_MODES:
         raise HTTPException(400, "mode cookies tidak dikenal")
@@ -461,6 +461,7 @@ class SessionIn(BaseModel):
     file_path: str | None = None
     provider: str | None = None
     model: str | None = None
+    transcribe_mode: str | None = None
     clip_count: int | None = None
     clip_duration: str | None = None
     format: Format | None = None
@@ -474,6 +475,13 @@ class SessionIn(BaseModel):
     hook_clip_on: bool = False
     prompt: str | None = None
     compile_mode: bool = False
+    title_banner: str | None = None
+    title_font: str | None = None
+    title_size: int | None = None
+    title_color: str | None = None
+    sub_font: str | None = None
+    sub_size: int | None = None
+    sub_color: str | None = None
 
 
 FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916"}
@@ -529,6 +537,8 @@ def create_session(body: SessionIn):
         raise HTTPException(400, "bahasa terjemahan subtitle tidak dikenal")
     if body.clip_count is not None and not 1 <= body.clip_count <= 10:
         raise HTTPException(400, "Jumlah klip 1 sampai 10")
+    if body.transcribe_mode and body.transcribe_mode not in ("online", "offline", "gemini", "groq"):
+        raise HTTPException(400, "mode transkrip tidak dikenal")
     payload = body.model_dump()
     if clean_urls:
         payload["url"] = clean_urls[0]
@@ -539,6 +549,27 @@ def create_session(body: SessionIn):
         return pipeline.create_session(payload)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
+
+
+@app.get("/preview")
+def preview_meta(url: str):
+    """Metadata ringan untuk Pratinjau Instan (tanpa download video)."""
+    import fetch
+    u = (url or "").strip()
+    if not u.lower().startswith(("http://", "https://")):
+        raise HTTPException(400, "Link harus diawali http:// atau https://")
+    if len(u) > 2000:
+        raise HTTPException(400, "Link terlalu panjang")
+    st = db.get_settings()
+    try:
+        return fetch.probe_url(
+            u,
+            cookies_mode=st.get("cookies_mode") or "off",
+            cookies_browser=st.get("cookies_browser") or "firefox",
+            cookies_file=COOKIES_FILE,
+        )
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(422, f"Pratinjau gagal: {e}") from None
 
 
 @app.get("/sessions")
@@ -730,6 +761,8 @@ class FramingIn(BaseModel):
     source: Annotated[str, Field(max_length=100)] | None = None
     title_font: Annotated[str, Field(max_length=60)] | None = None
     title_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
+    title_banner: Annotated[str, Field(max_length=120)] | None = None
+    title_size: Annotated[int, Field(ge=20, le=220)] | None = None
     box_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
 
 
@@ -1137,6 +1170,25 @@ def translate_clip(cid: str, body: TranslateIn):
     return res
 
 
+# ---------- Banner judul (Template Judul) ----------
+
+_TPL_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+              ".webp": "image/webp", ".gif": "image/gif"}
+
+
+@app.get("/banners")
+def banners_list():
+    return {"banners": brand.banner_list()}
+
+
+@app.get("/banners/{name}/file")
+def banners_file(name: str):
+    p = brand.banner_path(name)
+    if not p:
+        raise HTTPException(404, "banner tidak ada")
+    return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
+
+
 # ---------- Template Frame 9:16: background template & preset branding ----------
 
 def _brand_tpl_out(row):
@@ -1387,7 +1439,8 @@ def clip_thumb(cid: str):
 
 
 @app.get("/clips/{cid}/thumb-frame")
-def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: float = 1.0):
+def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: float = 1.0,
+                     crop: str | None = None, enhance: int = 0):
     """Satu frame JPEG 1280px dari video sumber pada posisi klip (untuk editor thumbnail).
 
     at = detik relatif ke timeline klip (sudah termasuk urutan segmen kompilasi).
@@ -1414,9 +1467,25 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
         acc += d
     contrast = max(0.5, min(2.0, float(contrast)))
     sharp = max(0.0, min(3.0, float(sharp)))
-    vf = (f"scale=1280:-2:flags=lanczos,eq=contrast={contrast:.2f}:saturation=1.08:brightness=0.01")
-    if sharp > 0.01:
-        vf += f",unsharp=5:5:{sharp:.2f}:5:5:0.0"
+    vf = ""
+    if crop:
+        try:
+            parts = [float(x) for x in crop.split(",")]
+            if len(parts) == 4:
+                cx0, cy0, cw, ch = parts
+                if 0 <= cx0 <= 1 and 0 <= cy0 <= 1 and 0.02 <= cw <= 1 and 0.02 <= ch <= 1:
+                    vf += (f"crop=iw*{cw:.4f}:ih*{ch:.4f}:iw*{max(0.0, min(cx0, 1 - cw)):.4f}:"
+                           f"ih*{max(0.0, min(cy0, 1 - ch)):.4f},")
+        except (ValueError, TypeError):
+            pass
+    vf += "scale=1280:-2:flags=lanczos"
+    if enhance:
+        vf += (",eq=contrast=1.24:brightness=0.02:saturation=1.2:gamma=1.05,"
+               "unsharp=5:5:1.1:5:5:0.4,colorbalance=rs=0.03:gs=0.01:bs=-0.03")
+    else:
+        vf += f",eq=contrast={contrast:.2f}:saturation=1.08:brightness=0.01"
+        if sharp > 0.01:
+            vf += f",unsharp=5:5:{sharp:.2f}:5:5:0.0"
     p = subprocess.run(
         [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{src_t:.3f}", "-i", str(src),
          "-frames:v", "1", "-vf", vf, "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "3", "-"],
@@ -1426,6 +1495,77 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
         err = p.stderr.decode("utf-8", "replace")[-200:] if p.stderr else "frame kosong"
         raise HTTPException(422, f"Gagal mengambil frame: {err}")
     return Response(p.stdout, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/clips/{cid}/faces")
+def clip_faces(cid: str):
+    """Kandidat crop wajah untuk thumbnail 9:16 dari analisis crop_tracks."""
+    row = db.one("SELECT t.path FROM clips c LEFT JOIN crop_tracks t ON t.clip_id=c.id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    faces = []
+    if row["path"]:
+        try:
+            ana = json.loads(Path(row["path"]).read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            ana = {}
+        for sh in ana.get("shots") or []:
+            try:
+                mid = (float(sh["s"]) + float(sh["e"])) / 2
+            except Exception:  # noqa: BLE001
+                continue
+            if not (0 <= mid <= 3600):
+                continue
+            for tr in (sh.get("tracks") or [])[:2]:
+                try:
+                    cx, cy, w, h = float(tr["cx"]), float(tr["cy"]), float(tr["w"]), float(tr["h"])
+                except Exception:  # noqa: BLE001
+                    continue
+                if w <= 0 or h <= 0:
+                    continue
+                bw = min(0.92, w * 3.0)
+                bh = min(0.96, h * 4.2)
+                bx = min(max(0.0, cx - bw / 2), max(0.0, 1.0 - bw))
+                by = min(max(0.0, cy - bh * 0.60), max(0.0, 1.0 - bh))
+                faces.append({"t": round(mid, 2),
+                              "crop": [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)]})
+    faces.sort(key=lambda f: f["t"])
+    out, last = [], -99.0
+    for f in faces:
+        if f["t"] - last >= 2.5 or not out:
+            out.append(f)
+            last = f["t"]
+        if len(out) >= 8:
+            break
+    return {"faces": out}
+
+
+@app.put("/clips/{cid}/thumbnail")
+async def clip_thumbnail(cid: str, request: Request):
+    """Simpan thumbnail kustom (PNG/JPEG) hasil kanvas editor sebagai thumb klip."""
+    row = db.one("SELECT id, output_path FROM clips WHERE id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    data = await request.body()
+    if not data or len(data) > 20 * 1024 * 1024:
+        raise HTTPException(400, "body thumbnail tidak valid")
+    tmp = Path(tempfile.gettempdir()) / f"ku_thumbup_{cid}.img"
+    dst = (Path(row["output_path"]).parent / f"thumb_custom_{cid}.jpg") if row["output_path"] else None
+    if not dst:
+        raise HTTPException(400, "klip belum punya hasil render")
+    try:
+        tmp.write_bytes(data)
+        subprocess.run(
+            [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp),
+             "-vf", "scale=1280:-2", "-q:v", "3", str(dst)],
+            check=True, capture_output=True, timeout=30, creationflags=NO_WINDOW,
+        )
+        db.update("clips", cid, {"thumb_path": str(dst)})
+        return {"ok": True, "thumb_path": str(dst)}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"gagal simpan thumbnail: {e}") from None
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 # ---------- Jadwal & Auto Upload ----------
@@ -1443,8 +1583,9 @@ def list_accounts():
     rows = db.all_("SELECT * FROM upload_accounts ORDER BY created_at")
     for a in rows:
         a["used_today"] = scheduler.quota_used_today(a["id"])
-        a["credentials"] = {k: ("•••" if v else "") for k, v in
-                            json.loads(a.get("credentials") or "{}").items()}
+        creds = json.loads(a.get("credentials") or "{}")
+        a["connected"] = bool(a.get("enabled") and any(str(v).strip() for v in creds.values()))
+        a["credentials"] = {k: ("•••" if v else "") for k, v in creds.items()}
     return {"accounts": rows}
 
 

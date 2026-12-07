@@ -131,7 +131,7 @@ def create_session(params: dict) -> dict:
     provider = params.get("provider") or st.get("provider") or "groq"
     model = params.get("model") or st.get("model") or "openai/gpt-oss-120b"
     tmode = params.get("transcribe_mode") or st.get("transcribe_mode") or "online"
-    if tmode not in ("offline", "online", "gemini"):
+    if tmode not in ("offline", "online", "gemini", "groq"):
         tmode = "online"
     clip_count = max(1, min(10, int(params.get("clip_count") or st.get("clip_count") or 5)))
     clip_dur = params.get("clip_duration") or st.get("clip_duration") or "30-60"
@@ -152,18 +152,53 @@ def create_session(params: dict) -> dict:
     if sub_lang not in ("", "id", "en", "ms", "ja", "ko"):
         sub_lang = ""
     raw_urls = [str(u).strip() for u in (params.get("urls") or []) if str(u).strip()]
+    # kustomisasi judul (banner/font/ukuran/warna) & subtitle per sesi
+    title_style = {}
+    if params.get("title_banner"):
+        title_style["banner"] = str(params["title_banner"])[:120]
+    if params.get("title_font") and styles.font_family_known(str(params["title_font"])):
+        title_style["font"] = str(params["title_font"])[:60]
+    if params.get("title_size"):
+        try:
+            title_style["size"] = max(24, min(220, int(params["title_size"])))
+        except (TypeError, ValueError):
+            pass
+    if params.get("title_color") and str(params["title_color"]).startswith("#"):
+        title_style["color"] = str(params["title_color"])[:9]
+    sub_font = str(params.get("sub_font") or "").strip()[:80]
+    sub_size = params.get("sub_size")
+    sub_color = str(params.get("sub_color") or "").strip()
+    if sub_font or sub_size or sub_color:
+        base = styles.get(params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID) or {}
+        vals = {
+            "name": f"Kustom {sid[:6]}",
+            "font_family": sub_font if sub_font and styles.font_family_known(sub_font) else base.get("font_family"),
+            "font_size": int(sub_size) if sub_size else base.get("font_size"),
+            "color": sub_color if sub_color.startswith("#") else base.get("color"),
+        }
+        vals["font_size"] = max(20, min(220, int(vals["font_size"] or 88)))
+        csid = db.new_id()
+        db.exec_(
+            "INSERT INTO caption_styles(id, name, font_family, font_size, color, builtin, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,0,?,?)",
+            (csid, vals["name"], vals["font_family"] or "Arial", vals["font_size"],
+             vals["color"] or "#FFFFFF", db.now(), db.now()))
+        caption_csid = csid
+    else:
+        caption_csid = params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID
     opts = {
         "format": params.get("format") or "face916",
         "resolution": params.get("resolution") or st.get("resolution") or "1080p",
         "subtitle_on": 1 if params.get("subtitle_on", True) else 0,
         "subtitle_lang": sub_lang,
         "gaming_split": float(params.get("gaming_split") or 0.40),
-        "caption_style_id": params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID,
+        "caption_style_id": caption_csid,
         "title_overlay": 1 if params.get("title_overlay") else 0,
         "hook_clip_on": 1 if params.get("hook_clip_on") else 0,
         "prompt": (params.get("prompt") or "").strip()[:300],
         "compile_mode": 1 if (params.get("compile_mode") or len(raw_urls) > 1) else 0,
         "urls": raw_urls if len(raw_urls) > 1 else [],
+        "title_style": title_style,
     }
     db.update("sessions", sid, {"opts": json.dumps(opts)})
     _jobs[sid] = Job()
@@ -469,17 +504,18 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     hook_title = (picks[0][1].get("hook_title") or session_title)[:80]
     reason = f"Gabungan momen terbaik dari {len(picks)} link video ({round(total_dur)} dtk)" + (f" · {prompt}" if prompt else "")
 
+    fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     db.exec_(
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-        "title_overlay, hook_clip_on, peak_s, segments, created_at, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (db.new_id(), sid, 1, 0.0, round(total_dur, 3), avg_sc, avg_hook, avg_flow, avg_val,
          0, reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
          opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
          opts.get("hook_clip_on", 0), clip_segs[0]["s"],
-         json.dumps(clip_segs, ensure_ascii=False), db.now(), db.now()),
+         json.dumps(clip_segs, ensure_ascii=False), fo_json, db.now(), db.now()),
     )
     log_line(sid, f"Multi-Link siap: {len(picks)} segmen digabung ({total_dur:.1f} dtk, {len(merged_words)} kata)")
     _maybe_translate_clips(sid, s, opts, merged_words, total_dur, job)
@@ -562,17 +598,18 @@ def _run_pipeline(sid, opts, job: Job):
                    s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                    heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
+    fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     for rank, c in enumerate(found, 1):
         db.exec_(
             "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
             "heat_score, reason, hook_title, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-            "title_overlay, hook_clip_on, peak_s, segments, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
              c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"], opts["format"],
              opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", opts["caption_style_id"],
              opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
-             json.dumps(c.get("segments") or [], ensure_ascii=False), db.now(), db.now()),
+             json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json, db.now(), db.now()),
         )
     log_line(sid, f"Momen ditemukan: {len(found)}")
     _maybe_translate_clips(sid, s, opts, tr["words"], info["duration"], job)

@@ -141,6 +141,39 @@ def delete_template(tid: str) -> bool:
     return True
 
 
+# ---------------- banner judul (assets/banners) ----------------
+
+BANNERS = ASSET / "assets" / "banners"
+_BANNER_EXT = {".png", ".jpg", ".jpeg", ".webp"}
+_BANNER_NAME = re.compile(r"^[\w.\-()\[\] ]+$", re.UNICODE)
+
+
+def banner_list() -> list[dict]:
+    """Gambar banner judul bawaan di backend/assets/banners (sorted by name)."""
+    out = []
+    if BANNERS.is_dir():
+        for p in sorted(BANNERS.iterdir(), key=lambda x: x.name.lower()):
+            if p.suffix.lower() in _BANNER_EXT and p.is_file():
+                out.append({"id": p.name, "name": p.stem[:60]})
+    return out
+
+
+def banner_path(name: str | None) -> Path | None:
+    """Resolve nama file banner dengan guard traversal; None bila tidak ada."""
+    if not name or not isinstance(name, str):
+        return None
+    n = name.strip()
+    if not n or "/" in n or "\\" in n or ".." in n or not _BANNER_NAME.match(n):
+        return None
+    p = (BANNERS / n).resolve()
+    try:
+        if BANNERS.resolve() not in p.parents or not p.is_file():
+            return None
+    except OSError:
+        return None
+    return p
+
+
 # ---------------- preset channel ----------------
 
 def preset_row(pid: str | None) -> dict | None:

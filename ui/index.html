@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:*; media-src http://127.0.0.1:*; font-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self'">
-<title>Klipku</title>
+<title>Crazy Upload</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,20 +15,15 @@
 </div>
 
 <nav class="side" aria-label="Menu utama">
-  <div class="brand" aria-label="Klipku">
-    <!-- Wordmark tipografi baru klipku (liquid-fuse p-k) -->
-    <svg class="brand-wordmark" viewBox="0 0 218 54" role="img" aria-label="klipku">
-      <path fill="currentColor" d="M8 6h9v20.5L30.5 14h11.2L27.4 27.6 42.2 44H30.8L20 31.3 17 34v10H8V6z"/>
-      <rect x="46" y="6" width="9" height="38" rx="1.2" fill="currentColor"/>
-      <circle cx="67.5" cy="9.5" r="5" fill="#F5B301"/>
-      <rect x="63" y="18" width="9" height="26" rx="1.2" fill="currentColor"/>
-      <path fill="currentColor" fill-rule="evenodd" d="M81 18h8.5v3.2c2.2-2.4 5.4-3.9 9.5-3.9 7.6 0 13.2 5.4 13.7 12.6 1.9 0.2 3.8 -0.6 5.2 -2.2 0.9 -1 1.6 -2.6 1.6 -4.5V6h9v17.2 c0 2.5 1.1 3.7 2.8 3.2 1.2 -0.4 2.8 -1.8 4.8 -3.7L145 14h11.4 l-14.2 13.6L157 44h-11.5l-10.3-11.8c-1.8-2.1-3.5-2.9-5.1-2.5 -1.2 0.3-1.6 1.4-1.6 3.1V44h-9v-9.4c0-2.6-1.4-4-3.7-4 -1.8 0-3.1 0.8-4.1 2.4-2.1 6.7-7.1 11.4-14.2 11.4-3.7 0-6.8-1.4-9-3.7V52H81V18z M97.4 36.7c4.2 0 7.1-3 7.1-6.9s-2.9-6.9-7.1-6.9-7.2 3-7.2 6.9 3 6.9 7.2 6.9z"/>
-      <path fill="currentColor" d="M161 18h9v14.8c0 4 2.3 6.4 6.1 6.4 3.9 0 6.4-2.4 6.4-6.4V18h9v15.4c0 8.5-5.7 13.8-15.4 13.8S161 41.9 161 33.4V18z"/>
-    </svg>
-    <img class="brand-mark-sm" src="assets/logo-mark.svg" alt="Klipku" width="32" height="32">
+  <div class="brand" aria-label="Crazy Upload">
+    <img class="brand-logo" src="assets/brand-crazy.webp" alt="Crazy Upload">
+    <span class="brand-name">CRAZY UPLOAD</span>
   </div>
-  <button class="nav on" data-view="create">
+  <button class="nav" data-view="create">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Buat klip</span>
+  </button>
+  <button class="nav" data-view="process">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Proses</span>
   </button>
   <button class="nav" data-view="history">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>History</span>
@@ -36,8 +31,8 @@
   <button class="nav" data-view="schedule">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
   </button>
-  <button class="nav" data-view="settings">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Pengaturan</span>
+  <button class="nav" data-view="theme">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg><span>Tema</span>
   </button>
   <button class="active-job hidden" id="active-job" type="button">
     <span class="aj-top"><span class="aj-label">Sedang diproses</span><b id="aj-pct">0%</b></span>
@@ -50,9 +45,8 @@
       <button type="button" data-theme="glass" title="Liquid Glass">Glass</button>
       <button type="button" data-theme="light" title="Studio Light">Light</button>
     </div>
-    <button class="support-btn" id="open-support" type="button" title="Dukung kreator via YouTube atau Saweria">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7-4.4-9-8.6C1.4 8.5 3.6 5 7.2 5c2 0 3.6 1 4.8 2.6C13.2 6 14.8 5 16.8 5c3.6 0 5.8 3.5 4.2 6.9-2 4.2-9 8.6-9 8.6Z"/></svg>
-      <span>Dukung Kreator</span>
+    <button class="nav" data-view="settings" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Pengaturan</span>
     </button>
     <div class="ver" id="ver"></div>
   </div>
@@ -68,139 +62,242 @@
       </div>
     </div>
 
-    <div class="create-grid">
-      <div class="create-left">
-        <div class="panel">
-          <div class="row between wrap">
-            <h2><span class="num">1</span>Video sumber</h2>
-            <span class="hint">YouTube · TikTok · IG · MP4/MOV/MKV</span>
-          </div>
-          <div id="drop" class="source">
-            <textarea id="url" rows="2" placeholder="Tempel link YouTube, TikTok, atau Instagram&#10;Bisa tempel banyak link (1 per baris, maks 10) untuk digabung otomatis" autocomplete="off" aria-label="Link video"></textarea>
-            <div class="multilink-pill hidden" id="multilink-badge"></div>
-            <div class="source-alt" id="source-alt">
-              <span>atau tarik file video ke sini</span>
-              <button id="pick" class="ghost sm" type="button">Pilih file</button>
-            </div>
-            <div class="file-chip hidden" id="file-chip">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></svg>
-              <span id="file-name"></span>
-              <button id="clear-file" class="ghost sm" type="button">Ganti</button>
-            </div>
-          </div>
-        </div>
+    <div class="create-flow">
 
-        <div class="panel">
-          <h2><span class="num">2</span>Format output</h2>
-          <div class="formats" id="format" role="radiogroup" aria-label="Format klip">
-            <button role="radio" data-v="face916" class="on" aria-checked="true">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="20" y="4" width="24" height="56" rx="4"/><circle class="hl" cx="32" cy="24" r="7"/><path class="hl" d="M22 44c3-7 17-7 20 0"/></svg>
-              <b>Face 9:16</b><small>Ikut wajah · 2 orang split.</small>
-            </button>
-            <button role="radio" data-v="gaming916" aria-checked="false">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="20" y="4" width="24" height="56" rx="4"/><line class="ln" x1="20" y1="26" x2="44" y2="26"/><circle class="hl" cx="32" cy="15" r="5"/><path class="hl" d="M25 46h14M32 39v14"/></svg>
-              <b>Gaming</b><small>Facecam atas + gameplay.</small>
-            </button>
-            <button role="radio" data-v="blurbg916" aria-checked="false">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="24" width="36" height="16" rx="2"/></svg>
-              <b>Blur BG</b><small>Video utuh, latar blur.</small>
-            </button>
-            <button role="radio" data-v="template916" aria-checked="false">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="26" width="36" height="14" rx="2"/><circle class="hl" cx="26" cy="12" r="4"/></svg>
-              <b>Template Frame</b><small>Video 16:9 + bingkai &amp; branding.</small>
-            </button>
-            <button role="radio" data-v="square" aria-checked="false">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="12" y="12" width="40" height="40" rx="4"/><circle class="hl" cx="32" cy="28" r="6"/></svg>
-              <b>Square</b><small>Kotak 1:1.</small>
-            </button>
-            <button role="radio" data-v="landscape" aria-checked="false">
-              <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="4" y="18" width="56" height="28" rx="4"/><path class="hl" d="M28 27v10l8-5z"/></svg>
-              <b>Landscape</b><small>Tetap 16:9.</small>
-            </button>
-          </div>
-          <div id="split-box" class="inline-opt hidden">
-            <label for="split">Tinggi bagian facecam</label>
-            <input id="split" type="range" min="25" max="60" step="5" value="40">
-            <b id="split-val">40%</b>
-          </div>
+      <div class="panel">
+        <div class="row between wrap">
+          <h2><span class="num">1</span>Video sumber</h2>
+          <span class="hint">YouTube · TikTok · IG · MP4/MOV/MKV</span>
         </div>
-
-        <div class="panel">
-          <div class="row between wrap">
-            <h2><span class="num">3</span>Fokus momen AI <span class="hint" style="font-weight:400">(opsional)</span></h2>
-            <label class="switch" title="AI kumpulkan semua potongan singkat yang cocok sepanjang video lalu gabungkan jadi 1 klip kompilasi utuh"><input id="compile-mode" type="checkbox"><span class="sw"></span>Gabung jadi 1 klip (Kompilasi)</label>
+        <div id="drop" class="source">
+          <textarea id="url" rows="2" placeholder="Tempel link YouTube, TikTok, atau Instagram&#10;Bisa tempel banyak link (1 per baris, maks 10) untuk digabung otomatis" autocomplete="off" aria-label="Link video"></textarea>
+          <div class="multilink-pill hidden" id="multilink-badge"></div>
+          <div class="source-alt" id="source-alt">
+            <span>atau tarik file video ke sini</span>
+            <button id="pick" class="ghost sm" type="button">Pilih file</button>
           </div>
-          <div class="prompt-box">
-            <input id="prompt" type="text" maxlength="300" placeholder="Contoh: kumpulan dia ngomong bahasa Indonesia, momen marah, atau tips penting" autocomplete="off" aria-label="Fokus momen AI">
-            <span class="hint" id="compile-hint">Kosongkan untuk cari momen viral otomatis seperti biasa.</span>
+          <div class="file-chip hidden" id="file-chip">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4-2.5z"/></svg>
+            <span id="file-name"></span>
+            <button id="clear-file" class="ghost sm" type="button">Ganti</button>
           </div>
         </div>
       </div>
 
-      <div class="create-right">
-        <div class="panel rail-panel">
-          <div class="row between">
-            <h2>Caption &amp; Opsi Cepat</h2>
-            <label class="switch"><input id="subs" type="checkbox" checked><span class="sw"></span>Subtitle</label>
-          </div>
-          <div class="presets compact" id="create-presets" role="radiogroup" aria-label="Gaya caption"></div>
-
-          <div class="rail-switches">
-            <label class="switch" title="Taruh 5 detik momen viral/Most Replayed di awal klip, lalu lanjut ke cerita sebelum momen itu terjadi"><input id="hook-clip" type="checkbox"><span class="sw"></span>Hook 5 detik di depan</label>
-            <label class="switch"><input id="title-ov" type="checkbox"><span class="sw"></span>Judul hook di 3 detik awal</label>
-          </div>
-
-          <div class="rail-grid">
-            <div class="rail-span2">
-              <span class="lbl" id="dur-lbl">Durasi klip</span>
-              <div class="seg wrap" id="duration" role="radiogroup" aria-labelledby="dur-lbl">
-                <button data-v="30">30 dtk</button>
-                <button data-v="60">60 dtk</button>
-                <button data-v="90">90 dtk</button>
-                <button data-v="30-60" class="on">30–60 dtk</button>
-                <button data-v="60-90">60–90 dtk</button>
-              </div>
-            </div>
-            <div>
-              <label class="lbl" for="count">Jumlah klip</label>
-              <input id="count" type="number" min="1" max="10" value="5">
-            </div>
-            <div>
-              <label class="lbl" for="res">Resolusi</label>
-              <select id="res">
-                <option value="720p">720p</option>
-                <option value="1080p" selected>1080p</option>
-                <option value="2k">2K</option>
-                <option value="4k">4K</option>
-              </select>
-            </div>
-            <div>
-              <label class="lbl" for="lang">Bahasa audio</label>
-              <select id="lang">
-                <option value="" selected>Otomatis (asli)</option>
-                <option value="id">Indonesia</option>
-                <option value="en">Inggris</option>
-              </select>
-            </div>
-            <div id="sub-lang-box">
-              <label class="lbl" for="sub-lang">Terjemah subtitle</label>
-              <select id="sub-lang">
-                <option value="" selected>Bahasa asli</option>
-                <option value="id">→ Indonesia</option>
-                <option value="en">→ Inggris</option>
-                <option value="ms">→ Melayu</option>
-                <option value="ja">→ Jepang</option>
-                <option value="ko">→ Korea</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="rail-foot">
-            <div class="hint rail-sum" id="more-sum">Durasi 30–60 dtk · 5 klip · 1080p</div>
-            <button id="run" class="primary run-cta">Buat klip →</button>
-            <div class="ready" id="ready"></div>
+      <div class="panel" id="pv-panel">
+        <div class="row between wrap">
+          <h2><span class="num">2</span>Pratinjau instan</h2>
+          <span class="hint" id="pv-hint">Tempel link untuk melihat detail video.</span>
+        </div>
+        <div class="pv hidden" id="pv-body">
+          <img id="pv-img" alt="Thumbnail video" referrerpolicy="no-referrer">
+          <div class="pv-info">
+            <b id="pv-title" class="clamp2"></b>
+            <span class="hint" id="pv-channel"></span>
+            <span class="hint tnum" id="pv-dur"></span>
           </div>
         </div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">3</span>Format output</h2>
+        <div class="formats" id="format" role="radiogroup" aria-label="Format klip">
+          <button role="radio" data-v="face916" class="on" aria-checked="true">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="20" y="4" width="24" height="56" rx="4"/><circle class="hl" cx="32" cy="24" r="7"/><path class="hl" d="M22 44c3-7 17-7 20 0"/></svg>
+            <b>Face 9:16</b><small>Ikut wajah · 2 orang split.</small>
+          </button>
+          <button role="radio" data-v="gaming916" aria-checked="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="20" y="4" width="24" height="56" rx="4"/><line class="ln" x1="20" y1="26" x2="44" y2="26"/><circle class="hl" cx="32" cy="15" r="5"/><path class="hl" d="M25 46h14M32 39v14"/></svg>
+            <b>Gaming</b><small>Facecam atas + gameplay.</small>
+          </button>
+          <button role="radio" data-v="blurbg916" aria-checked="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="24" width="36" height="16" rx="2"/></svg>
+            <b>Blur BG</b><small>Video utuh, latar blur.</small>
+          </button>
+          <button role="radio" data-v="template916" aria-checked="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="26" width="36" height="14" rx="2"/><circle class="hl" cx="26" cy="12" r="4"/></svg>
+            <b>Template Frame</b><small>Video 16:9 + bingkai &amp; branding.</small>
+          </button>
+          <button role="radio" data-v="square" aria-checked="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="12" y="12" width="40" height="40" rx="4"/><circle class="hl" cx="32" cy="28" r="6"/></svg>
+            <b>Square</b><small>Kotak 1:1.</small>
+          </button>
+          <button role="radio" data-v="landscape" aria-checked="false">
+            <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr" x="4" y="18" width="56" height="28" rx="4"/><path class="hl" d="M28 27v10l8-5z"/></svg>
+            <b>Landscape</b><small>Tetap 16:9.</small>
+          </button>
+        </div>
+        <div id="split-box" class="inline-opt hidden">
+          <label for="split">Tinggi bagian facecam</label>
+          <input id="split" type="range" min="25" max="60" step="5" value="40">
+          <b id="split-val">40%</b>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row between wrap">
+          <h2><span class="num">4</span>Pilih fokus momen <span class="hint" style="font-weight:400">(opsional)</span></h2>
+          <label class="switch" title="AI kumpulkan semua potongan singkat yang cocok sepanjang video lalu gabungkan jadi 1 klip kompilasi utuh"><input id="compile-mode" type="checkbox"><span class="sw"></span>Gabung jadi 1 klip (Kompilasi)</label>
+        </div>
+        <div class="focus-chips" id="focus-chips" role="group" aria-label="Fokus momen"></div>
+        <div class="prompt-box">
+          <input id="prompt" type="text" maxlength="300" placeholder="Catatan khusus opsional, mis. konteks video atau momen yang dihindari" autocomplete="off" aria-label="Catatan khusus">
+          <span class="hint" id="compile-hint">Kosongkan untuk cari momen viral otomatis seperti biasa.</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row between wrap">
+          <h2><span class="num">5</span>Template judul</h2>
+          <div class="row gap-s wrap">
+            <label class="switch" title="Taruh judul hook di 3 detik pertama klip"><input id="title-ov" type="checkbox"><span class="sw"></span>Judul hook di 3 detik awal</label>
+            <label class="switch" title="Taruh 5 detik momen viral/Most Replayed di awal klip, lalu lanjut ke cerita sebelum momen itu terjadi"><input id="hook-clip" type="checkbox"><span class="sw"></span>Hook video 5 detik di depan</label>
+          </div>
+        </div>
+        <div class="style-grid">
+          <label class="lbl" for="tpl-banner">Banner judul
+            <select id="tpl-banner"><option value="">— Tanpa banner —</option></select>
+          </label>
+          <label class="lbl" for="tpl-font">Jenis font
+            <select id="tpl-font"><option value="">— Default —</option></select>
+          </label>
+          <label class="lbl" for="tpl-size">Ukuran font
+            <input id="tpl-size" type="number" min="24" max="220" step="2" placeholder="76">
+          </label>
+          <label class="lbl" for="tpl-color">Warna font
+            <input id="tpl-color" type="color" value="#FFFFFF">
+          </label>
+        </div>
+        <p class="hint">Teks judul otomatis terpusat di tengah. Banner &amp; font tersimpan per klip dan bisa diubah lagi di Editor.</p>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">6</span>Subtitle</h2>
+        <div class="row between wrap">
+          <span class="lbl">Preset gaya caption</span>
+          <label class="switch"><input id="subs" type="checkbox" checked><span class="sw"></span>Subtitle</label>
+        </div>
+        <div class="presets compact" id="create-presets" role="radiogroup" aria-label="Gaya caption"></div>
+        <div class="style-grid">
+          <label class="lbl" for="sub-font">Font subtitle
+            <select id="sub-font"><option value="">— Ikuti preset —</option></select>
+          </label>
+          <label class="lbl" for="sub-size">Ukuran
+            <input id="sub-size" type="number" min="20" max="220" step="2" placeholder="preset">
+          </label>
+          <label class="lbl" for="sub-color">Warna
+            <input id="sub-color" type="color" value="#FFFFFF">
+          </label>
+          <label class="lbl" id="sub-lang-box" for="sub-lang">Terjemah subtitle
+            <select id="sub-lang">
+              <option value="" selected>Bahasa asli</option>
+              <option value="id">→ Indonesia</option>
+              <option value="en">→ Inggris</option>
+              <option value="ms">→ Melayu</option>
+              <option value="ja">→ Jepang</option>
+              <option value="ko">→ Korea</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">7</span>Durasi klip</h2>
+        <div class="rail-grid">
+          <div class="rail-span2">
+            <span class="lbl" id="dur-lbl">Durasi klip</span>
+            <div class="seg wrap" id="duration" role="radiogroup" aria-labelledby="dur-lbl">
+              <button data-v="30">30 dtk</button>
+              <button data-v="60">60 dtk</button>
+              <button data-v="90">90 dtk</button>
+              <button data-v="30-60" class="on">30–60 dtk</button>
+              <button data-v="60-90">60–90 dtk</button>
+            </div>
+          </div>
+          <div>
+            <label class="lbl" for="count">Jumlah klip</label>
+            <input id="count" type="number" min="1" max="10" value="5">
+          </div>
+          <div>
+            <label class="lbl" for="res">Resolusi</label>
+            <select id="res">
+              <option value="720p">720p</option>
+              <option value="1080p" selected>1080p</option>
+              <option value="2k">2K</option>
+              <option value="4k">4K</option>
+            </select>
+          </div>
+          <div>
+            <label class="lbl" for="lang">Bahasa audio</label>
+            <select id="lang">
+              <option value="" selected>Otomatis (asli)</option>
+              <option value="id">Indonesia</option>
+              <option value="en">Inggris</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">8</span>Transkrip AI</h2>
+        <div class="seg wrap" id="trprov" role="radiogroup" aria-label="Provider transkrip">
+          <button type="button" data-v="gemini" class="on">Gemini Flash</button>
+          <button type="button" data-v="groq">Groq Whisper</button>
+          <button type="button" data-v="offline">Offline</button>
+        </div>
+        <p class="hint" id="tr-hint">Gemini memisahkan pembicara &amp; menerjemahkan. Groq = Whisper large-v3 (API key di Pengaturan).</p>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">9</span>Buat klip</h2>
+        <div class="hint rail-sum" id="more-sum">Durasi 30–60 dtk · 5 klip · 1080p</div>
+        <button id="run" class="primary run-cta">Buat klip →</button>
+        <div class="ready" id="ready"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Proses: monitor antrean render aktif -->
+  <section id="view-process" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Proses</h1>
+        <p class="hint">Pantau antrean render, progress real-time, dan hasil klip.</p>
+      </div>
+    </div>
+    <div id="proc-active"></div>
+    <div class="panel mt">
+      <h2>Riwayat proses</h2>
+      <div id="proc-list" class="proc-list"><p class="hint">Memuat…</p></div>
+    </div>
+  </section>
+
+  <!-- Tema -->
+  <section id="view-theme" class="view">
+    <div class="view-head">
+      <div>
+        <h1>Tema</h1>
+        <p class="hint">Pilih tampilan yang paling nyaman untuk mata.</p>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Pilih tema tampilan</h2>
+      <div class="theme-cards" id="theme-cards">
+        <button type="button" class="theme-card on" data-theme="dark">
+          <span class="tc-swatch" style="background:linear-gradient(135deg,#0b0f19,#131c2e)"></span>
+          <b>Obsidian Dark</b>
+          <small>Tampilan gelap premium dengan aksen cyan & violet.</small>
+        </button>
+        <button type="button" class="theme-card" data-theme="glass">
+          <span class="tc-swatch" style="background:linear-gradient(135deg,rgba(15,118,110,.55),rgba(56,189,248,.45))"></span>
+          <b>Liquid Glass</b>
+          <small>Transparan, gradasi teal & biru es, nuansa modern.</small>
+        </button>
+        <button type="button" class="theme-card" data-theme="light">
+          <span class="tc-swatch" style="background:linear-gradient(135deg,#f8fafc,#e2e8f0)"></span>
+          <b>Studio Light</b>
+          <small>Terang bersih dengan aksen biru & amber.</small>
+        </button>
       </div>
     </div>
   </section>
@@ -558,6 +655,24 @@
         <!-- TAB 4: THUMBNAIL -->
         <div class="tab-pane" data-edpane="thumb">
           <div class="panel">
+            <h2>Rasio &amp; Layout</h2>
+            <div class="seg wrap" id="th-ratio" role="radiogroup" aria-label="Rasio thumbnail">
+              <button type="button" data-v="916" class="on">9:16 Vertical</button>
+              <button type="button" data-v="169">16:9 YouTube</button>
+              <button type="button" data-v="11">1:1 Square</button>
+              <button type="button" data-v="45">4:5 Portrait</button>
+            </div>
+            <div class="grid2 tight mt">
+              <div><label class="lbl" for="th-bg">Warna latar blok judul</label><input id="th-bg" type="color" value="#0B0F19"></div>
+            </div>
+            <div class="row wrap mt">
+              <button class="ghost sm" id="th-shuffle" type="button">Acak Frame Wajah</button>
+              <button class="primary sm" id="th-ai" type="button">✨ Generate / Percantik dengan AI</button>
+              <button class="ghost sm" id="th-save" type="button">Simpan ke klip</button>
+            </div>
+            <p class="hint">Mode 9:16: kolom atas &amp; bawah = frame wajah terdekat, tengah = blok judul hook. "Percantik" menaikkan ketajaman/kontras/lighting frame wajah.</p>
+          </div>
+          <div class="panel">
             <h2>Generator Thumbnail</h2>
             <div class="thumb-wrap"><canvas id="th-canvas" width="1280" height="720"></canvas></div>
             <div class="inline-opt col">
@@ -848,24 +963,7 @@
     <div class="tab-pane" data-stpane="appearance">
       <div class="panel">
         <h2>Tema tampilan</h2>
-        <p class="hint">Pilih gaya antarmuka Klipku yang paling nyaman di matamu. Perubahan langsung berlaku.</p>
-        <div class="theme-cards" id="theme-cards" role="radiogroup" aria-label="Pilih tema tampilan">
-          <button type="button" class="theme-card on" data-theme="dark" role="radio" aria-checked="true">
-            <span class="tc-swatch sw-dark"></span>
-            <b>Obsidian Dark</b>
-            <small>Matte studio, tajam &amp; hemat baterai.</small>
-          </button>
-          <button type="button" class="theme-card" data-theme="glass" role="radio" aria-checked="false">
-            <span class="tc-swatch sw-glass"></span>
-            <b>Liquid Glass</b>
-            <small>Kaca transparan blur &amp; kilau lembut.</small>
-          </button>
-          <button type="button" class="theme-card" data-theme="light" role="radio" aria-checked="false">
-            <span class="tc-swatch sw-light"></span>
-            <b>Studio Light</b>
-            <small>Terang minimalis untuk ruangan cerah.</small>
-          </button>
-        </div>
+        <p class="hint">Atur tema dari menu <b>Tema</b> di sidebar kiri.</p>
       </div>
       <div class="panel">
         <h2>Watermark</h2>
@@ -971,7 +1069,7 @@
         <h2>Mesin aplikasi</h2>
         <div class="row between desktop-only">
           <div class="min0">
-            <b>Versi Klipku</b> <span id="app-ver-status" class="hint">Klipku Custom Edition</span>
+            <b>Versi Crazy Upload</b> <span id="app-ver-status" class="hint">Crazy Upload Custom Edition</span>
           </div>
         </div>
         <div class="row between sep desktop-only">
@@ -988,44 +1086,18 @@
   </section>
 </main>
 
-<!-- Layar awal & dukungan kreator (YouTube + Saweria) -->
+<!-- Layar sambutan -->
 <div id="welcome-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wl-title">
   <div class="modal-card">
     <div class="wl-head">
-      <img src="assets/logo-mark.svg" alt="Klipku" width="56" height="56" class="wl-logo">
-      <h2 id="wl-title">Selamat datang di Klipku</h2>
+      <img src="assets/brand-crazy.webp" alt="Crazy Upload" width="72" height="72" class="wl-logo">
+      <h2 id="wl-title">Selamat datang di Crazy Upload</h2>
       <p class="wl-desc" id="wl-desc">
-        Aplikasi ini <b>100% gratis</b> untuk publik. Sebelum mulai bikin klip, yuk dukung pengembangannya dengan subscribe YouTube atau traktir seikhlasnya lewat Saweria.
+        Studio klip AI lokal: tempel link atau file video, atur gaya, dan render klip siap upload.
       </p>
     </div>
-
-    <div class="sup-grid">
-      <button type="button" class="sup-card sup-yt" id="wl-yt">
-        <span class="sup-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M21.6 7.2a2.8 2.8 0 0 0-2-2C17.8 4.7 12 4.7 12 4.7s-5.8 0-7.6.5a2.8 2.8 0 0 0-2 2C2 9 2 12 2 12s0 3 .4 4.8a2.8 2.8 0 0 0 2 2c1.8.5 7.6.5 7.6.5s5.8 0 7.6-.5a2.8 2.8 0 0 0 2-2c.4-1.8.4-4.8.4-4.8s0-3-.4-4.8ZM10 15.2V8.8l5.4 3.2-5.4 3.2Z"/></svg>
-        </span>
-        <span class="sup-body">
-          <b>Subscribe YouTube</b>
-          <small id="wl-yt-handle">@klipku.studio</small>
-        </span>
-        <span class="sup-pill" id="wl-yt-pill">Buka ↗</span>
-      </button>
-
-      <button type="button" class="sup-card sup-saweria" id="wl-saweria">
-        <span class="sup-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M12 21s-7.2-4.6-9.2-8.9C1.2 8.6 3.5 5 7.2 5c2 0 3.6 1.1 4.8 2.7C13.2 6.1 14.8 5 16.8 5c3.7 0 6 3.6 4.4 7.1C19.2 16.4 12 21 12 21Z"/></svg>
-        </span>
-        <span class="sup-body">
-          <b>Gift via Saweria</b>
-          <small>Seikhlasnya, bantu update fitur</small>
-        </span>
-        <span class="sup-pill" id="wl-saweria-pill">Buka ↗</span>
-      </button>
-    </div>
-
     <div class="wl-foot">
-      <button type="button" class="primary wl-enter" id="wl-enter" disabled>Klik YouTube atau Saweria dulu</button>
-      <button type="button" class="wl-skip" id="wl-skip" disabled>Sudah subscribe? Lanjut dalam 5d…</button>
+      <button type="button" class="primary wl-enter" id="wl-enter">Mulai</button>
     </div>
   </div>
 </div>

@@ -5,7 +5,9 @@ from pathlib import Path
 EXE = ".exe" if os.name == "nt" else ""
 ENGINE = Path(os.environ.get("KLIPKU_ENGINE", Path(__file__).resolve().parent.parent))
 DATA = Path(os.environ.get("KLIPKU_DATA", Path.home() / ".klipku"))
-DEFAULT_OUTPUT = Path(os.environ.get("KLIPKU_OUTPUT", Path.home() / "Videos" / "Klipku"))
+DEFAULT_OUTPUT = Path(os.environ.get(
+    "KLIPKU_OUTPUT",
+    r"E:\!!!Clipper\CRAZY UPLOAD" if os.name == "nt" else Path.home() / "Videos" / "Crazy Upload"))
 TOKEN = os.environ.get("KLIPKU_TOKEN", "")
 WEB = os.environ.get("KLIPKU_WEB") == "1"
 
@@ -46,8 +48,8 @@ PROVIDERS = {
         "key_url": "https://openrouter.ai/keys",
     },
 }
-GROQ_STT_MODEL = "whisper-large-v3-turbo"
-API_USER_AGENT = "Klipku/2.1 (Custom Edition)"
+GROQ_STT_MODEL = "whisper-large-v3"
+API_USER_AGENT = "CrazyUpload/2.2 (Custom Edition)"
 
 
 def api_headers(provider: str, key: str) -> dict[str, str]:
@@ -58,7 +60,7 @@ def api_headers(provider: str, key: str) -> dict[str, str]:
         "Accept": "application/json",
     }
     if provider == "openrouter":
-        h["X-Title"] = "Klipku"
+        h["X-Title"] = "Crazy Upload"
     return h
 
 

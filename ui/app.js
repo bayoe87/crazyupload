@@ -1,4 +1,4 @@
-// Klipku UI (tanpa framework).
+// Crazy Upload UI (tanpa framework).
 const $ = (id) => document.getElementById(id);
 const isWeb = !window.klipku;
 const K = window.klipku || {
@@ -146,9 +146,80 @@ function show(view) {
   if (view === 'schedule') loadSchedule();
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
+  if (view === 'process') { loadProcess(); clearInterval(PROC_TIMER); PROC_TIMER = setInterval(loadProcess, 3000); }
+  else clearInterval(PROC_TIMER);
   document.querySelector('main').scrollTop = 0;
 }
 document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => show(n.dataset.view)));
+
+// ---------- Proses: monitor antrean render ----------
+
+let PROC_TIMER = null;
+const PROC_STAGE_LABEL = {
+  queued: 'Antre', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen',
+  render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
+};
+
+async function loadProcess() {
+  const box = $('proc-active');
+  const list = $('proc-list');
+  if (!box || !list) return;
+  try {
+    const sessions = await api('/sessions?limit=8');
+    const rows = (sessions.sessions || sessions || []).slice(0, 8);
+    let html = '';
+    const details = [];
+    for (const s of rows) {
+      const st = s.status || '';
+      if (['done', 'error', 'cancelled'].includes(st) && !s.updated_at) continue;
+      try { details.push(await api(`/sessions/${s.id}`)); } catch { details.push(s); }
+    }
+    box.innerHTML = '';
+    list.innerHTML = '';
+    for (const d of details) {
+      const clips = d.clips || [];
+      const running = clips.some((c) => ['pending', 'rendering'].includes(c.status)) ||
+        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(d.status);
+      const card = el('div', { class: 'proc-card' });
+      const head = el('div', { class: 'pc-head' });
+      head.append(
+        el('span', { class: 'pc-title' }, d.title || d.url || 'Sesi'),
+        el('span', { class: `st-chip st-${d.status || 'queued'}` }, PROC_STAGE_LABEL[d.status] || d.status || '?'),
+      );
+      card.append(head);
+      if (running) {
+        const bar = el('div', { class: 'meter big mt-s' }, el('span', { id: `pb-${d.id}` }));
+        card.append(bar);
+      }
+      for (const c of clips) {
+        const row = el('div', { class: 'pc-clip' });
+        const stLabel = { pending: 'Antre', tracking: 'Analisis', rendering: 'Render', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati', cancelled: 'Batal' }[c.status] || c.status;
+        row.append(
+          el('span', { class: `st-chip st-${c.status === 'done' ? 'done' : c.status === 'failed' ? 'failed' : 'running'}` }, `#${c.rank} ${stLabel}`),
+          el('span', { class: 'grow' }, c.hook_title || c.reason || ''),
+        );
+        if (c.status === 'done' && c.output_path) {
+          const open = el('button', { class: 'ghost xs', onclick: () => openSession(d.id) }, 'Buka');
+          const prev = el('button', { class: 'ghost xs', onclick: () => { currentClip = c.id; openEditor(c.id); } }, 'Preview');
+          row.append(open, prev);
+        } else if (c.status === 'failed') {
+          const retry = el('button', { class: 'ghost xs', onclick: async () => {
+            try { await api(`/clips/${c.id}/render`, { method: 'POST' }); toast('Render diulang.'); loadProcess(); }
+            catch (e) { toast(e.message, true); }
+          } }, 'Coba Lagi');
+          row.append(retry);
+          if (c.error) row.append(el('span', { class: 'hint' }, String(c.error).slice(0, 80)));
+        }
+        card.append(row);
+      }
+      list.append(card);
+    }
+    if (!list.children.length) list.append(el('p', { class: 'hint' }, 'Belum ada proses.'));
+  } catch (e) {
+    list.innerHTML = '';
+    list.append(el('p', { class: 'hint' }, `Gagal memuat: ${e.message}`));
+  }
+}
 
 // ---------- 1. sumber ----------
 
@@ -198,7 +269,43 @@ $('url').addEventListener('input', () => {
   if ($('url').value.trim()) setFile(null);
   else updateMultilinkUi();
   updateRunButton();
+  schedulePreview();
 });
+
+// ---------- 2. Pratinjau instan (metadata ringan via /preview) ----------
+
+let pvTimer = null;
+let pvSeq = 0;
+function schedulePreview() {
+  clearTimeout(pvTimer);
+  pvTimer = setTimeout(fetchPreview, 900);
+}
+async function fetchPreview() {
+  const u = ($('url').value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
+  const body = $('pv-body'), hint = $('pv-hint');
+  const seq = ++pvSeq;
+  if (!u.toLowerCase().startsWith('http')) {
+    body.classList.add('hidden');
+    hint.textContent = 'Tempel link untuk melihat detail video.';
+    return;
+  }
+  hint.textContent = 'Mengambil info video…';
+  try {
+    const m = await api(`/preview?url=${encodeURIComponent(u)}`);
+    if (seq !== pvSeq) return;
+    $('pv-title').textContent = m.title || '(tanpa judul)';
+    $('pv-channel').textContent = m.channel || '';
+    $('pv-dur').textContent = m.duration ? `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, '0')}` : '';
+    if (m.thumbnail) { $('pv-img').src = m.thumbnail; $('pv-img').classList.remove('hidden'); }
+    else $('pv-img').classList.add('hidden');
+    body.classList.remove('hidden');
+    hint.textContent = 'Pratinjau metadata — belum ada render.';
+  } catch (e) {
+    if (seq !== pvSeq) return;
+    body.classList.add('hidden');
+    hint.textContent = `Pratinjau gagal: ${e.message}`;
+  }
+}
 const drop = $('drop');
 ['dragenter', 'dragover'].forEach((e) => drop.addEventListener(e, (ev) => { ev.preventDefault(); drop.classList.add('over'); }));
 ['dragleave', 'drop'].forEach((e) => drop.addEventListener(e, () => drop.classList.remove('over')));
@@ -242,6 +349,66 @@ $('subs').addEventListener('change', () => {
   $('sub-lang-box').classList.toggle('dim', !$('subs').checked);
 });
 
+// ---------- 4. Fokus momen: chip multi-pilih ----------
+
+const FOCUS_ITEMS = [
+  'Lucu', 'Plot Twist / Kejutan Tak Terduga', 'Emosional / Mengharukan',
+  'Debat Panas / Konflik', 'Motivasi', 'Edukasi / Fakta Menarik',
+  'Heboh', 'Curhat Colongan', 'Pertanyaan Pancingan',
+];
+const focusSel = new Set();
+(function buildFocusChips() {
+  const box = $('focus-chips');
+  if (!box) return;
+  FOCUS_ITEMS.forEach((label) => {
+    const b = el('button', { type: 'button', 'aria-pressed': 'false' }, label);
+    b.onclick = () => {
+      const on = !focusSel.has(label);
+      if (on) focusSel.add(label); else focusSel.delete(label);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    };
+    box.append(b);
+  });
+})();
+function focusPrompt() {
+  const chips = FOCUS_ITEMS.filter((l) => focusSel.has(l));
+  const note = ($('prompt').value || '').trim();
+  const parts = [];
+  if (chips.length) parts.push(`Fokus momen: ${chips.join(', ')}`);
+  if (note) parts.push(note);
+  return parts.join('. ') || null;
+}
+
+// ---------- 5/6. Gaya judul & subtitle kustom ----------
+
+function titleStyleOpts() {
+  const o = {};
+  const b = $('tpl-banner') && $('tpl-banner').value;
+  const f = $('tpl-font') && $('tpl-font').value;
+  const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
+  const c = $('tpl-color') && $('tpl-color').value;
+  if (b) o.title_banner = b;
+  if (f) o.title_font = f;
+  if (s) o.title_size = s;
+  if (c && c !== '#FFFFFF') o.title_color = c;
+  return o;
+}
+function subStyleOpts() {
+  const o = {};
+  const f = $('sub-font') && $('sub-font').value;
+  const s = parseInt($('sub-size') && $('sub-size').value, 10);
+  const c = $('sub-color') && $('sub-color').value;
+  if (f) o.sub_font = f;
+  if (s) o.sub_size = s;
+  if (c && c !== '#FFFFFF') o.sub_color = c;
+  return o;
+}
+
+// ---------- 8. Provider transkrip ----------
+
+const trChoice = choice('trprov', () => {});
+
 // ---------- opsi lainnya ----------
 
 const durChoice = choice('duration', updateMoreSummary);
@@ -277,8 +444,11 @@ async function refreshRunNote() {
   try {
     const st = await api('/settings');
     settingsCache = st;
+    const tm = st.settings.transcribe_mode || 'online';
+    const want = ['gemini', 'groq', 'offline'].includes(tm) ? tm : 'gemini';
+    if (trChoice.get() !== want) trChoice.set(want);
     const p = st.settings.provider;
-    const tmode = st.settings.transcribe_mode || 'online';
+    const tmode = tm;
     const offline = tmode === 'offline';
     const trProvider = tmode === 'gemini' ? 'gemini' : 'groq';
     const missing = [];
@@ -326,8 +496,11 @@ $('run').onclick = async () => {
       caption_style_id: createStyleId,
       title_overlay: $('title-ov').checked,
       hook_clip_on: $('hook-clip').checked,
-      prompt: $('prompt').value.trim() || null,
+      prompt: focusPrompt(),
       compile_mode: compile,
+      transcribe_mode: trChoice.get() || 'gemini',
+      ...titleStyleOpts(),
+      ...subStyleOpts(),
     };
     if (isWeb && !url) toast('Mengunggah video…');
     const s = isWeb && !url
@@ -631,7 +804,7 @@ async function loadSettings() {
   fillCookies(st.settings);
   renderCustomFonts();
   if (st.settings.theme) applyTheme(st.settings.theme, false);
-  $('app-ver-status').textContent = 'Klipku Custom Edition';
+  $('app-ver-status').textContent = 'Crazy Upload Custom Edition';
   if (!isWeb) loadYtdlp();
   const prov = $('provider');
   prov.innerHTML = '';
@@ -812,9 +985,38 @@ async function loadStyles() {
     STYLES.forEach((x) => ensureFont(x.font_family));
     ensureFont('Poppins ExtraBold');
     if ($('th-font')) thFillFonts();
+    fillFontSelects();
+    loadBanners();
     if (!createStyleId || !STYLES.some((x) => x.id === createStyleId)) createStyleId = r.default;
     renderCreatePresets();
   } catch { /* belum siap */ }
+}
+
+// ---------- font & banner untuk Template Judul ----------
+
+function fillFontSelects() {
+  ['tpl-font', 'sub-font'].forEach((id) => {
+    const sel = $(id);
+    if (!sel) return;
+    const cur = sel.value;
+    sel.innerHTML = '';
+    sel.append(el('option', { value: '' }, id === 'tpl-font' ? '— Default —' : '— Ikuti preset —'));
+    FONTS.forEach((n) => sel.append(el('option', { value: n }, n)));
+    sel.value = cur;
+  });
+}
+
+async function loadBanners() {
+  const sel = $('tpl-banner');
+  if (!sel) return;
+  try {
+    const r = await api('/banners');
+    const cur = sel.value;
+    sel.innerHTML = '';
+    sel.append(el('option', { value: '' }, '— Tanpa banner —'));
+    (r.banners || []).forEach((b) => sel.append(el('option', { value: b.id }, b.name)));
+    sel.value = cur;
+  } catch { /* abaikan */ }
 }
 
 // ---------- Caption Editor ----------
@@ -3002,8 +3204,8 @@ $('yt-update').onclick = async () => {
   try {
     const r = await api('/engine/update-ytdlp', { method: 'POST' });
     if (!r.updated) toast(`yt-dlp sudah versi terbaru (${r.latest}).`);
-    else if (confirm(`yt-dlp ${r.latest} terpasang. Buka ulang Klipku sekarang supaya dipakai?`)) K.relaunch();
-    else toast('Update berlaku setelah Klipku dibuka ulang.');
+    else if (confirm(`yt-dlp ${r.latest} terpasang. Buka ulang Crazy Upload sekarang supaya dipakai?`)) K.relaunch();
+    else toast('Update berlaku setelah Crazy Upload dibuka ulang.');
   } catch (e) { toast(e.message, true); }
   b.disabled = false; b.textContent = 'Update yt-dlp';
   loadYtdlp();
@@ -3183,12 +3385,149 @@ function thLayout(p, ctx) {
   return { lines, size, weight };
 }
 
+// ---------- Thumbnail: rasio & layout 9:16 3-baris ----------
+
+const TH_RATIOS = { '916': [1080, 1920], '169': [1280, 720], '11': [1080, 1080], '45': [1080, 1350] };
+TH.ratio = '916';
+TH.faces = { top: null, bottom: null };
+TH.faceCands = [];
+TH.enhance = 0;
+
+function thSetRatio(v) {
+  const dim = TH_RATIOS[v] || TH_RATIOS['916'];
+  TH.ratio = TH_RATIOS[v] ? v : '916';
+  const cv = $('th-canvas');
+  if (cv) { cv.width = dim[0]; cv.height = dim[1]; }
+  thDraw();
+}
+
+function coverDraw(ctx, img, x, y, w, h) {
+  const s = Math.max(w / img.width, h / img.height);
+  const dw = img.width * s, dh = img.height * s;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+async function thLoadFaces() {
+  if (!ED.clip) return;
+  try {
+    const r = await api(`/clips/${ED.clip.id}/faces`);
+    TH.faceCands = r.faces || [];
+    TH.faces = { top: null, bottom: null };
+    if (TH.faceCands.length) {
+      await thPickFaces();
+    } else {
+      // fallback: pakai frame tengah untuk kedua kolom
+      TH.faces.top = { t: thClipDur() * 0.3, crop: null };
+      TH.faces.bottom = { t: thClipDur() * 0.7, crop: null };
+      await thLoadFace('top'); await thLoadFace('bottom');
+    }
+    thDraw();
+  } catch { /* abaikan */ }
+}
+
+async function thPickFaces() {
+  const c = TH.faceCands;
+  if (!c.length) return;
+  // pilih 2 kandidat berbeda waktu
+  const i1 = Math.floor(Math.random() * c.length);
+  let i2 = (i1 + 1 + Math.floor(Math.random() * Math.max(1, c.length - 1))) % c.length;
+  TH.faces.top = { ...c[i1] };
+  TH.faces.bottom = { ...c[i2] };
+  await Promise.all([thLoadFace('top'), thLoadFace('bottom')]);
+}
+
+async function thLoadFace(which) {
+  const f = TH.faces[which];
+  if (!f || !ED.clip) return;
+  const at = Math.max(0, Math.min(thClipDur() - 0.05, f.t));
+  let url = `/clips/${ED.clip.id}/thumb-frame?at=${at.toFixed(2)}`;
+  if (f.crop) url += `&crop=${f.crop.join(',')}`;
+  if (TH.enhance) url += `&enhance=1`;
+  try {
+    const blob = await (await fetch(media(url))).blob();
+    f.img = await createImageBitmap(blob);
+    thDraw();
+  } catch { /* abaikan */ }
+}
+
+function thDraw916(ctx, W, H) {
+  const p = thParams();
+  // kolom atas 38% — wajah 1
+  ctx.fillStyle = '#0B0F17'; ctx.fillRect(0, 0, W, H);
+  const topH = Math.round(H * 0.38), midY = topH, midH = Math.round(H * 0.24), botY = midY + midH;
+  const f1 = TH.faces.top && TH.faces.top.img;
+  const f2 = TH.faces.bottom && TH.faces.bottom.img;
+  if (TH.img && !f1) coverDraw(ctx, TH.img, 0, 0, W, topH);
+  else if (f1) coverDraw(ctx, f1, 0, 0, W, topH);
+  else ctx.fillStyle = '#111827', ctx.fillRect(0, 0, W, topH);
+  // kolom tengah 24% — blok judul
+  const bg = ($('th-bg') && $('th-bg').value) || '#0B0F19';
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, midY, W, midH);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, midY, W, midH); ctx.clip();
+  if (p.title) {
+    ensureFont(p.font);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    // ukuran font proporsional terhadap lebar blok
+    let size = Math.min(p.size * (W / 1280), midH * 0.62);
+    const maxW = W * 0.9;
+    const weight = /black|bold|extrabold/i.test(p.font) ? 700 : 600;
+    const title = p.upper ? p.title.toUpperCase() : p.title;
+    const keys = thKeywords(title, p.keys);
+    let lines = null;
+    for (; size >= 18; size -= 2) {
+      ctx.font = `${weight} ${size}px "${p.font}"`;
+      const tokens = title.split(/\s+/).filter(Boolean).map((t) => ({
+        text: t, key: keys.has(t.replace(TH_KEY_RE, '').toLowerCase()),
+      }));
+      lines = thWrapLines(tokens, ctx, maxW, Math.max(2, Math.min(6, p.wpl)));
+      const widest = Math.max(...lines.map((ln) => {
+        let w = 0;
+        ln.forEach((tk, i) => { w += ctx.measureText(tk.text).width + (i ? ctx.measureText(' ').width : 0); });
+        return w;
+      }));
+      if (widest <= maxW || size <= 20) break;
+    }
+    const lineH = size * 1.15;
+    const blockH = lines.length * lineH;
+    let y = midY + (midH - blockH) / 2 + lineH / 2;
+    ctx.shadowColor = p.shadow; ctx.shadowBlur = p.blur; ctx.shadowOffsetY = p.blur * 0.2;
+    for (const ln of lines) {
+      let total = 0;
+      ln.forEach((tk, i) => { total += ctx.measureText(tk.text).width + (i ? ctx.measureText(' ').width : 0); });
+      let x = W / 2 - total / 2;
+      ln.forEach((tk, i) => {
+        const tw = ctx.measureText(tk.text).width;
+        if (p.opx > 0) {
+          ctx.lineWidth = p.opx * 2; ctx.strokeStyle = p.outline;
+          ctx.strokeText(tk.text, x, y);
+        }
+        ctx.fillStyle = tk.key ? p.hi : p.color;
+        ctx.fillText(tk.text, x, y);
+        x += tw + (i < ln.length - 1 ? ctx.measureText(' ').width : 0);
+      });
+      y += lineH;
+    }
+    ctx.shadowBlur = 0;
+  }
+  ctx.restore();
+  // kolom bawah 38% — wajah 2
+  const botH = H - botY;
+  if (f2) coverDraw(ctx, f2, 0, botY, W, botH);
+  else if (TH.img) coverDraw(ctx, TH.img, 0, botY, W, botH);
+  else ctx.fillStyle = '#111827', ctx.fillRect(0, botY, W, botH);
+}
+
 function thDraw() {
   const cv = $('th-canvas');
   if (!cv || !ED.clip) return;
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
+  if (TH.ratio === '916') { thDraw916(ctx, W, H); return; }
   ctx.fillStyle = '#0B0F17';
   ctx.fillRect(0, 0, W, H);
   if (TH.img) {
@@ -3263,6 +3602,8 @@ function thDownload(ext) {
 function thInit() {
   if (!ED.clip || !$('th-canvas')) return;
   TH.img = null; TH.imgKey = ''; TH.seq++;
+  TH.faces = { top: null, bottom: null }; TH.faceCands = []; TH.enhance = 0;
+  thSetRatio('916');
   thFillFonts();
   $('th-title').value = ED.clip.hook_title || '';
   $('th-keys').value = '';
@@ -3271,6 +3612,7 @@ function thInit() {
   thPresetFill('custom');
   $('th-st').textContent = '';
   thFrameInput();
+  thLoadFaces();
 }
 
 $('th-preset').addEventListener('change', () => thPresetFill($('th-preset').value));
@@ -3286,6 +3628,42 @@ $('th-font-add').onclick = async () => {
 ['th-title', 'th-keys'].forEach((id) => $(id).addEventListener('input', thDraw));
 $('th-dl-jpg').onclick = () => thDownload('jpg');
 $('th-dl-png').onclick = () => thDownload('png');
+
+// rasio thumbnail
+const thRatioChoice = choice('th-ratio', (v) => thSetRatio(v));
+// acak frame wajah / percantik AI / simpan ke klip
+$('th-shuffle') && ($('th-shuffle').onclick = async () => {
+  if (TH.faceCands.length > 1) { await thPickFaces(); }
+  else { TH.faces.top = { t: Math.random() * thClipDur(), crop: null }; TH.faces.bottom = { t: Math.random() * thClipDur(), crop: null }; await Promise.all([thLoadFace('top'), thLoadFace('bottom')]); }
+  $('th-st').textContent = 'Frame wajah diacak.';
+});
+$('th-ai') && ($('th-ai').onclick = async () => {
+  TH.enhance = TH.enhance ? 0 : 1;
+  $('th-st').textContent = TH.enhance ? 'Mode percantik AI aktif — memuat ulang frame…' : 'Mode percantik nonaktif.';
+  TH.imgKey = '';
+  thLoadFrame();
+  for (const k of ['top', 'bottom']) if (TH.faces[k]) { TH.faces[k].img = null; thLoadFace(k); }
+});
+$('th-save') && ($('th-save').onclick = async () => {
+  if (!ED.clip) return;
+  thDraw();
+  const cv = $('th-canvas');
+  cv.toBlob(async (b) => {
+    if (!b) return toast('Gagal membuat gambar thumbnail.', true);
+    try {
+      const res = await fetch(`${B.url}/clips/${ED.clip.id}/thumbnail`, {
+        method: 'PUT',
+        headers: { 'X-Klipku-Token': B.token, 'Content-Type': 'application/octet-stream' },
+        body: b,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+      toast('Thumbnail disimpan ke klip.');
+      $('th-st').textContent = 'Tersimpan sebagai thumbnail klip.';
+    } catch (e) { toast(e.message, true); }
+  }, 'image/jpeg', 0.92);
+});
+$('th-bg') && $('th-bg').addEventListener('input', thDraw);
 
 function setEditorTab(tab) {
   document.querySelectorAll('#ed-tabs .tab-btn').forEach((b) => {
@@ -3319,86 +3697,24 @@ document.querySelectorAll('#st-tabs .tab-btn').forEach((b) => {
   b.addEventListener('click', () => setSettingsTab(b.dataset.sttab));
 });
 
-// ---------- Layar awal & Dukung Kreator (YouTube + Saweria) ----------
+// ---------- Layar sambutan ----------
 
-const WL = { gate: false, unlocked: false, timer: null };
-
-function openSupportModal(gateMode = false) {
-  WL.gate = gateMode;
-  WL.unlocked = !gateMode;
-  clearInterval(WL.timer);
-  $('wl-yt-handle').textContent = CREATOR.youtubeHandle;
-  $('wl-title').textContent = gateMode ? 'Selamat datang di Klipku' : 'Dukung Kreator Klipku';
-  $('wl-desc').innerHTML = gateMode
-    ? 'Aplikasi ini <b>100% gratis</b> untuk publik. Sebelum mulai bikin klip, yuk dukung pengembangannya dengan subscribe YouTube atau traktir seikhlasnya lewat Saweria.'
-    : 'Terima kasih sudah memakai <b>Klipku</b>! Dukunganmu lewat subscribe YouTube atau gift Saweria seikhlasnya bikin app ini terus mendapat update fitur baru.';
-
-  const enter = $('wl-enter');
-  const skip = $('wl-skip');
-  if (gateMode) {
-    enter.disabled = true;
-    enter.textContent = 'Klik YouTube atau Saweria dulu';
-    skip.classList.remove('hidden');
-    skip.disabled = true;
-    let sec = 5;
-    skip.textContent = `Sudah subscribe? Lanjut dalam ${sec}d…`;
-    WL.timer = setInterval(() => {
-      sec -= 1;
-      if (sec <= 0) {
-        clearInterval(WL.timer);
-        skip.disabled = false;
-        skip.textContent = 'Saya sudah subscribe, lanjut ke aplikasi';
-      } else {
-        skip.textContent = `Sudah subscribe? Lanjut dalam ${sec}d…`;
-      }
-    }, 1000);
-  } else {
-    enter.disabled = false;
-    enter.textContent = 'Tutup';
-    skip.classList.add('hidden');
-  }
+function openWelcome() {
   $('welcome-modal').classList.remove('hidden');
 }
 
-function markSupported(cardId, pillId) {
-  $(cardId).classList.add('done');
-  $(pillId).textContent = '✓ Terima kasih!';
-  if (WL.gate && !WL.unlocked) {
-    WL.unlocked = true;
-    clearInterval(WL.timer);
-    const enter = $('wl-enter');
-    enter.disabled = false;
-    enter.textContent = 'Terima kasih! Mulai Pakai Klipku →';
-    $('wl-skip').classList.add('hidden');
-  }
-}
-
 async function finishWelcome() {
-  clearInterval(WL.timer);
   $('welcome-modal').classList.add('hidden');
-  if (WL.gate) {
-    try { localStorage.setItem('klipku_welcome_seen', '1'); } catch { /* abaikan */ }
-    try { await api('/settings', { method: 'PUT', body: { welcome_seen: true } }); } catch { /* abaikan */ }
-  }
+  try { localStorage.setItem('klipku_welcome_seen', '1'); } catch { /* abaikan */ }
+  try { await api('/settings', { method: 'PUT', body: { welcome_seen: true } }); } catch { /* abaikan */ }
 }
 
-$('wl-yt').onclick = () => {
-  if (K) K.openExternal(CREATOR.youtubeUrl);
-  markSupported('wl-yt', 'wl-yt-pill');
-};
-$('wl-saweria').onclick = () => {
-  if (K) K.openExternal(CREATOR.saweriaUrl);
-  markSupported('wl-saweria', 'wl-saweria-pill');
-};
 $('wl-enter').onclick = finishWelcome;
-$('wl-skip').onclick = finishWelcome;
-$('open-support').onclick = () => openSupportModal(false);
 $('welcome-modal').addEventListener('click', (ev) => {
-  if (ev.target === $('welcome-modal') && !WL.gate) finishWelcome();
+  if (ev.target === $('welcome-modal')) finishWelcome();
 });
 window.addEventListener('keydown', (ev) => {
-  if (ev.key !== 'Escape') return;
-  if (!$('welcome-modal').classList.contains('hidden') && !WL.gate) finishWelcome();
+  if (ev.key === 'Escape' && !$('welcome-modal').classList.contains('hidden')) finishWelcome();
 });
 
 async function checkWelcome() {
@@ -3409,7 +3725,7 @@ async function checkWelcome() {
     settingsCache = st;
     if (st.settings && st.settings.welcome_seen) seen = true;
   } catch { /* abaikan */ }
-  if (!seen) openSupportModal(true);
+  if (!seen) openWelcome();
 }
 
 // ---------- start ----------
@@ -3420,7 +3736,7 @@ async function init() {
     $('web-keys-note').classList.remove('hidden');
   }
   try { B = await K.backendInfo(); } catch (e) { toast(e.message, true); return; }
-  if (!B) { toast('Mesin app gagal start. Tutup lalu buka lagi Klipku.', true); return; }
+  if (!B) { toast('Mesin app gagal start. Tutup lalu buka lagi Crazy Upload.', true); return; }
   for (let i = 0; i < 60; i++) {
     try {
       const h = await api('/health');
@@ -3429,7 +3745,7 @@ async function init() {
       try {
         const prev = localStorage.getItem('klipku_last_seen_ver');
         if (prev && prev !== h.app) {
-          toast(`Klipku Custom Edition v${h.app} aktif.`);
+          toast(`Crazy Upload v${h.app} aktif.`);
         }
         localStorage.setItem('klipku_last_seen_ver', h.app);
       } catch { /* abaikan */ }
@@ -3517,7 +3833,7 @@ function renderUpAccounts() {
     upTd(tr, upEsc((UP_PLATFORMS[a.platform] || {}).label || a.platform));
     upTd(tr, upEsc(a.name));
     upTd(tr, `${a.used_today || 0} / ${a.daily_quota}`);
-    upTd(tr, a.enabled ? 'Aktif' : 'Nonaktif');
+    upTd(tr, a.enabled ? (a.connected ? 'Terhubung' : 'Belum diautentikasi') : 'Nonaktif');
     const act = upTd(tr, '');
     act.append(
       el('button', { class: 'ghost xs', onclick: () => upEditAccount(a) }, 'Edit'),

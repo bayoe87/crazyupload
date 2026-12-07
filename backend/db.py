@@ -178,7 +178,7 @@ def _migrate_sessions_duration_check(c):
     def col_has(col: str, token: str) -> bool:
         return any(col in l and token in l for l in lines)
 
-    if col_has("clip_duration", "'90'") and col_has("transcribe_mode", "'gemini'"):
+    if col_has("clip_duration", "'90'") and col_has("transcribe_mode", "'gemini'") and col_has("transcribe_mode", "'groq'"):
         return
     c.commit()
     c.execute("PRAGMA foreign_keys = OFF")
@@ -199,7 +199,7 @@ def _migrate_sessions_duration_check(c):
               language      TEXT,
               provider      TEXT NOT NULL,
               model         TEXT NOT NULL,
-              transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini')),
+              transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini','groq')),
               clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 10),
               clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
               stage         TEXT NOT NULL DEFAULT 'queued'

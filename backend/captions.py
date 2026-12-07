@@ -54,7 +54,8 @@ def group_words(words, max_words):
 
 def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=None, positions=None,
               subtitles=True, title=None, title_y=0.10, watermark_text="", watermark_pos="tr",
-              watermark_opacity=0.85, segments=None, brand=None):
+              watermark_opacity=0.85, segments=None, brand=None,
+              title_font=None, title_size=None, title_color=None):
     """words: transkrip penuh [{t,s,e}]. Kembalikan teks file ASS untuk satu klip.
 
     positions: [(s, e, y)] posisi vertikal caption (0..1) per rentang waktu klip.
@@ -95,8 +96,9 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{ass_color(st['outline_color'])},"
                      f"&H80000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},"
                      "5,40,40,0,1\n")
-    tsize = max(16, round(76 * scale))
-    title_style = (f"Style: Title,Poppins ExtraBold,{tsize},&H00111111,&H00111111,&H00FFFFFF,&H00000000,"
+    tsize = max(16, round((title_size or 76) * scale))
+    tcol = ass_color(title_color) if title_color else "&H00FFFFFF"
+    title_style = (f"Style: Title,{title_font or 'Poppins ExtraBold'},{tsize},{tcol},{tcol},&H00FFFFFF,&H00000000,"
                    f"0,0,0,0,100,100,0,0,3,{max(2, round(16 * scale))},0,5,60,60,0,1\n")
 
     a = f"{round((1 - max(0.05, min(1.0, watermark_opacity))) * 255):02X}"

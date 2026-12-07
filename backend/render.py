@@ -516,6 +516,10 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
 
     subs = bool(clip.get("subtitle_on", 1))
     title = clip.get("hook_title") if clip.get("title_overlay") else None
+    try:
+        topt = (json.loads(clip.get("format_options") or "{}").get(fmt) or {})
+    except Exception:  # noqa: BLE001
+        topt = {}
     if subs or title or wm_text:
         # judul: Gaming di atas panel facecam, format lain 10% dari atas
         title_y = 0.06 if fmt == "gaming916" else 0.10
@@ -532,9 +536,22 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                       subtitles=subs, title=title, title_y=title_y,
                       watermark_text=wm_text, watermark_pos=wm.get("position", "tr"),
                       watermark_opacity=float(wm.get("opacity", 0.85)),
-                      segments=segs, brand=brand_ass),
+                      segments=segs, brand=brand_ass,
+                      title_font=topt.get("font"), title_size=topt.get("size"),
+                      title_color=topt.get("color")),
             encoding="utf-8",
         )
+        # Banner judul: gambar pita di belakang teks hook 3 detik pertama.
+        if title and topt.get("banner"):
+            bp = brand.banner_path(str(topt["banner"]))
+            if bp:
+                bw_px = even(W * 0.92)
+                bidx = wm_idx + (1 if (wm.get("mode") == "image" and wm.get("image")
+                                       and Path(wm["image"]).exists()) else 0)
+                extra_inputs += ["-loop", "1", "-i", str(bp)]
+                graph += (f";[{bidx}:v]scale={bw_px}:-2:flags=lanczos,format=rgba[bnr];"
+                          f"[{base_label}][bnr]overlay=(W-w)/2:H*0.055:format=auto[basebn]")
+                base_label = "basebn"
         # ffmpeg dijalankan dengan cwd=work, jadi ASS & fontsdir dirujuk relatif:
         # tidak ada titik dua / apostrof / spasi dari path user di dalam filtergraph.
         staged = _stage_fonts(work)
@@ -570,10 +587,11 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
     if multi:
         input_args = []
         pre = []
-        concat_in = []
         n = len(segs)
+        durs = []
         for k, (ss, se) in enumerate(segs):
             d = max(0.2, se - ss)
+            durs.append(d)
             input_args.extend(["-ss", f"{ss:.3f}", "-t", f"{d:.3f}", "-i", src])
             pre.append(f"[{k}:v]setpts=PTS-STARTPTS[sv{k}]")
             af = ["asetpts=PTS-STARTPTS"]
@@ -583,8 +601,26 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
                 if k < n - 1:
                     af.append(f"afade=t=out:st={max(0.0, d - 0.02):.3f}:d=0.02")
             pre.append(f"[{k}:a:0]{','.join(af)}[sa{k}]")
-            concat_in.append(f"[sv{k}][sa{k}]")
-        prefix = ";".join(pre) + ";" + "".join(concat_in) + f"concat=n={n}:v=1:a=1[rawv][aout];"
+        # Transisi halus antar segmen (hook 5 dtk -> video utama, kompilasi):
+        # xfade fade 0.4 dtk untuk video + acrossfade untuk audio.
+        xd = min(0.4, min(durs) * 0.45) if durs else 0.0
+        if xd > 0.08:
+            chain = []
+            off = durs[0] - xd
+            for k in range(1, n):
+                prev = "sv0" if k == 1 else f"xv{k - 1}"
+                chain.append(f"[{prev}][sv{k}]xfade=transition=fade:duration={xd:.2f}:offset={off:.3f}[xv{k}]")
+                off += durs[k] - xd
+            achain = []
+            for k in range(1, n):
+                aprev = "sa0" if k == 1 else f"xa{k - 1}"
+                achain.append(f"[{aprev}][sa{k}]acrossfade=d={xd:.2f}:c1=tri:c2=tri[xa{k}]")
+            tail = (";" + ";".join(chain + achain)
+                    + f";[xv{n - 1}]null[rawv];[xa{n - 1}]anull[aout];")
+        else:
+            tail = ("".join(f"[sv{k}][sa{k}]" for k in range(n))
+                    + f"concat=n={n}:v=1:a=1[rawv][aout];")
+        prefix = ";".join(pre) + ";" + tail
         graph = prefix + graph.replace("[0:v]", "[rawv]", 1)
         audio_map = "[aout]"
         wm_idx = n

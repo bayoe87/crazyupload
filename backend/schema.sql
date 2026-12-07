@@ -22,7 +22,7 @@ CREATE TABLE sessions (
   language      TEXT,                 -- 'id' | 'en' | 'mixed' | NULL (auto)
   provider      TEXT NOT NULL,        -- 'groq' | 'gemini' | 'openrouter'
   model         TEXT NOT NULL,
-  transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini')),
+  transcribe_mode TEXT NOT NULL CHECK (transcribe_mode IN ('offline','online','gemini','groq')),
   clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 10),
   clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
   stage         TEXT NOT NULL DEFAULT 'queued'

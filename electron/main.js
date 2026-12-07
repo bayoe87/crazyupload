@@ -57,7 +57,7 @@ async function startBackend() {
   const port = await freePort();
   const token = crypto.randomBytes(24).toString('hex');
   const dataDir = path.join(app.getPath('appData'), 'Klipku');
-  const outDir = path.join(app.getPath('videos'), 'Klipku');
+  const outDir = 'E:\\!!!Clipper\\CRAZY UPLOAD';
   fs.mkdirSync(dataDir, { recursive: true });
 
   const proc = spawn(py, [server, '--port', String(port)], {
@@ -94,7 +94,7 @@ function createWindow() {
   const win = new BrowserWindow({
     width: 1100,
     height: 760,
-    title: 'Klipku Custom Edition',
+    title: 'Crazy Upload',
     backgroundColor: '#070b12',
     icon: path.join(__dirname, '..', 'ui', 'assets', 'icon-64.png'),
     webPreferences: {
