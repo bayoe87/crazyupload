@@ -384,7 +384,7 @@ def _tpl_video_h(src_w, src_h, W, H):
     return min(H, even(W * src_h / src_w))
 
 
-def _tpl_layout(opts, clip, W, H, src_w, src_h):
+def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None, banner=False):
     """Posisi video & kotak judul Template Frame (area aman) dalam ruang W×H.
 
     Susunan otomatis: teks Source tepat di atas kotak judul (±17–19%), kotak
@@ -399,9 +399,12 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h):
     y = max(0.0, min(1.0, y))
     vh = _tpl_video_h(src_w, src_h, W, H)
     title = (opts.get("title") or clip.get("hook_title") or "").strip()
-    tsize = round(min(76, max(44, vh * 0.115)))
+    tsize = title_size_px or round(min(76, max(44, vh * 0.115)))
     bm = pngbox.box_metrics(title, W, tsize) if title else None
     box_h = bm["box_h"] if bm else 0
+    if banner and box_h:
+        # strip banner lebih tinggi dari kotak teks polos
+        box_h = max(box_h, round(tsize * 2.2))
     gap = round(H * 0.03)
     # zona header: kotak judul mulai ±19% (ada judul) / ±12% (tanpa judul)
     top_zone = round(H * (0.19 if box_h else 0.12))
@@ -411,7 +414,7 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h):
     # teks Source rata tengah tepat di atas kotak judul
     src_y = max(round(H * 0.10), box_top - 52)
     return {"vh": vh, "vy": vy, "tsize": tsize, "box_h": box_h,
-            "box_top": box_top, "src_y": src_y, "title": title}
+            "box_top": box_top, "src_y": src_y, "title": title, "banner": banner}
 
 
 def _src_text(raw: str) -> str:
@@ -447,9 +450,12 @@ def _brand_items(opts, preset, clip, lay, W, H):
         items.append({"text": name, "x": int(W * 0.045), "y": int(lay["vy"] + H * 0.024),
                       "an": 7, "style": "BrandGhost"})
     if lay["title"]:
-        tcolor = str(opts.get("title_color") or "") or _contrast_color(str(opts.get("box_color") or "#FFFFFF"))
-        tfont = str(opts.get("title_font") or "Poppins ExtraBold").strip()[:60]
-        tags = f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{lay['tsize']}"
+        # Prioritas key editor (title_*) lalu key title_style Buat klip (font/size/color/banner)
+        tcolor = (str(opts.get("title_color") or opts.get("color") or "")
+                  or _contrast_color(str(opts.get("box_color") or "#FFFFFF")))
+        tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
+        sh = "\\shad4" if lay.get("banner") else "\\shad0"
+        tags = f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0{sh}&\\fs{lay['tsize']}"
         items.append({"text": lay["title"], "x": W // 2,
                       "y": lay["box_top"] + lay["box_h"] // 2, "an": 5,
                       "style": "BrandTitle", "tags": tags})
@@ -473,7 +479,16 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         opts = json.loads(clip.get("format_options") or "{}").get("template916") or {}
         tpl = brand.template_path(opts.get("template_id"))
         preset = brand.preset_full(opts.get("preset_id"))
-        lay = _tpl_layout(opts, clip, W, H, src_w, src_h)
+        # Banner & gaya judul dari Buat klip (title_style: banner/font/size/color)
+        # maupun editor Template Frame (title_banner/title_font/title_size/title_color).
+        bp = brand.banner_path(str(opts.get("title_banner") or opts.get("banner") or ""))
+        try:
+            _usz = int(opts.get("title_size") or opts.get("size") or 0)
+        except (TypeError, ValueError):
+            _usz = 0
+        _tsize = max(24, min(200, round(_usz * (H / 1920.0)))) if _usz else None
+        lay = _tpl_layout(opts, clip, W, H, src_w, src_h,
+                          title_size_px=_tsize, banner=bool(bp))
         idx = wm_idx
         parts = []
         if tpl:
@@ -488,12 +503,20 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         parts.append(f"[tbg][base]overlay=(W-w)/2:{lay['vy']}:eof_action=repeat[cmp]")
         top = "cmp"
         if lay["title"]:
-            bx = work / f"tplbox_{clip['id']}.png"
-            pngbox.rounded_rect_png(bx, W, lay["box_h"], round(lay["tsize"] * 0.42),
-                                    str(opts.get("box_color") or "#FFFFFF"), 250)
-            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bx)]
-            parts.append(f"[{idx}:v]format=rgba[bxx]")
-            parts.append(f"[cmp][bxx]overlay=0:{lay['box_top']}:format=auto[cmpb]")
+            if bp:
+                # Banner asli dari assets/banners: strip di-area judul, teks di tengahnya.
+                bw_px = even(W * 0.92)
+                extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bp)]
+                parts.append(f"[{idx}:v]scale={bw_px}:{lay['box_h']}:force_original_aspect_ratio=increase,"
+                             f"crop={bw_px}:{lay['box_h']},setsar=1,fps=30[bnr]")
+                parts.append(f"[cmp][bnr]overlay=0:{lay['box_top']}:format=auto[cmpb]")
+            else:
+                bx = work / f"tplbox_{clip['id']}.png"
+                pngbox.rounded_rect_png(bx, W, lay["box_h"], round(lay["tsize"] * 0.42),
+                                        str(opts.get("box_color") or "#FFFFFF"), 250)
+                extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bx)]
+                parts.append(f"[{idx}:v]format=rgba[bxx]")
+                parts.append(f"[cmp][bxx]overlay=0:{lay['box_top']}:format=auto[cmpb]")
             top = "cmpb"
             idx += 1
         brand_ass = _brand_items(opts, preset, clip, lay, W, H)
