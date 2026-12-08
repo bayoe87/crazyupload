@@ -417,6 +417,41 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None, banner=False
             "box_top": box_top, "src_y": src_y, "title": title, "banner": banner}
 
 
+def _uni_brand_items(opts, clip, W, H, sx, sy, box):
+    """Item teks ASS untuk Template Universal: nama channel sumber di kanan ikon
+    YouTube atas, judul di kotak putih, dan nama channel kreator di samping
+    ikon medsos bawah — semua pada koordinat tetap desain 1080×1920."""
+    items = []
+    chan = (clip.get("source_channel") or "").strip()
+    if chan:
+        items.append({"text": chan, "x": int(215 * sx), "y": int(105 * sy), "an": 7,
+                      "style": "BrandSm",
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(44 * sy))}"})
+    if box:
+        tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
+        tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
+        try:
+            usz = int(opts.get("title_size") or opts.get("size") or 0)
+        except (TypeError, ValueError):
+            usz = 0
+        tsize = (max(20, min(200, int(round(usz * sy)))) if usz
+                 else max(28, int(round(box["box_h"] * 0.36))))
+        items.append({"text": box["title"], "x": W // 2,
+                      "y": box["box_top"] + box["box_h"] // 2, "an": 5,
+                      "style": "BrandTitle",
+                      "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"})
+    chans = opts.get("channels") or {}
+    if isinstance(chans, dict):
+        for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
+                              "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
+            t = str(chans.get(key) or "").strip()
+            if t:
+                items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
+                              "style": "BrandSm",
+                              "tags": f"\\fs{max(16, int(38 * sy))}"})
+    return items or None
+
+
 def _src_text(raw: str) -> str:
     """Normalisasi teks sumber selalu 'Source : X' (anti dobel prefix)."""
     t = re.sub(r"(?i)^\s*(source|sumber)\s*:\s*", "", (raw or "").strip()).strip()
@@ -472,7 +507,70 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     extra_inputs = []
     base_label = "base"
     brand_ass = None
-    if fmt == "template916":
+    _fmt_opts = {}
+    try:
+        _fmt_opts = json.loads(clip.get("format_options") or "{}").get(fmt) or {}
+    except Exception:  # noqa: BLE001
+        _fmt_opts = {}
+    uni_tpl = (brand.universal_path(str(_fmt_opts.get("uni_template") or ""))
+               if fmt in ("template916", "square") else None)
+    if uni_tpl:
+        # ===== Template Universal: frame 9:16 (atau stretch ke square) =====
+        # Koordinat desain asli 1080×1920, diskalakan per-sumbu ke output.
+        sx, sy = W / 1080.0, H / 1920.0
+        if fmt == "square":
+            side = max(2, even(round(860 * min(sx, sy))))
+            vw = vh = side
+            vy = int(round(465 * sy))
+        else:
+            vw = even(round(860 * sx))
+            vh = even(round(vw * 9 / 16))
+            vy = int(round(560 * sy))
+        vx = (W - vw) // 2
+        idx = wm_idx
+        parts = []
+        extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(uni_tpl)]
+        parts.append(f"[{idx}:v]scale={W}:{H},setsar=1,fps=30[ubg]")
+        idx += 1
+        parts.append(f"[base]scale={vw}:{vh}:force_original_aspect_ratio=increase,"
+                     f"crop={vw}:{vh},setsar=1[vw]")
+        parts.append(f"[ubg][vw]overlay={vx}:{vy}:format=auto[ucmp]")
+        cur = "ucmp"
+        # logo kreator: diskalakan proporsional di pojok kiri atas area video
+        logo = str(_fmt_opts.get("creator_logo") or "").strip()
+        if logo and Path(logo).is_file():
+            try:
+                lsize = float(_fmt_opts.get("logo_size") or 0.16)
+            except (TypeError, ValueError):
+                lsize = 0.16
+            lh = max(2, even(round(vh * max(0.03, min(0.6, lsize)))))
+            extra_inputs += ["-loop", "1", "-i", str(logo)]
+            parts.append(f"[{idx}:v]scale=-2:{lh}:flags=lanczos,format=rgba[ulo]")
+            pad = max(4, round(10 * sx))
+            parts.append(f"[{cur}][ulo]overlay={vx + pad}:{vy + pad}:format=auto[ucmp2]")
+            cur = "ucmp2"
+            idx += 1
+        # kotak judul putih Y 180–440 (pusat 310) + teks hook di tengahnya
+        utitle = (str(_fmt_opts.get("title") or "").strip() or clip.get("hook_title") or "").strip()
+        ubox = None
+        if utitle:
+            bw2 = even(round(880 * sx))
+            bh2 = max(2, even(round(260 * sy)))
+            bx2 = (W - bw2) // 2
+            by2 = int(round(180 * sy))
+            bxp = work / f"unibox_{clip['id']}.png"
+            pngbox.rounded_rect_png(bxp, bw2, bh2, max(8, round(bh2 * 0.16)), "#FFFFFF", 255)
+            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bxp)]
+            parts.append(f"[{idx}:v]format=rgba[ubx]")
+            parts.append(f"[{cur}][ubx]overlay={bx2}:{by2}:format=auto[ucmp3]")
+            cur = "ucmp3"
+            idx += 1
+            ubox = {"box_top": by2, "box_h": bh2, "title": utitle}
+        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox)
+        graph += ";" + ";".join(parts)
+        base_label = cur
+        wm_idx = idx
+    elif fmt == "template916":
         # Template Frame: latar template (atau gelap), video fit-lebar di area
         # atas yang aman, kotak putih judul + teks Source di header frame, dan
         # nama channel samar di dalam video — identik dengan live preview.
@@ -543,7 +641,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         topt = (json.loads(clip.get("format_options") or "{}").get(fmt) or {})
     except Exception:  # noqa: BLE001
         topt = {}
-    if subs or title or wm_text:
+    if subs or title or wm_text or brand_ass:
         # judul: Gaming di atas panel facecam, format lain 10% dari atas
         title_y = 0.06 if fmt == "gaming916" else 0.10
         # Template Frame: angkat batas bawah subtitle ±4% agar tidak

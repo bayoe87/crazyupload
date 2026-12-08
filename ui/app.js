@@ -367,6 +367,7 @@ async function fetchPreview() {
   showPreviewThumb(u, m.thumbnail);
   body.classList.remove('hidden');
   hint.textContent = 'Pratinjau metadata — belum ada render.';
+  drawUniPreview();
 }
 
 // Rantai fallback thumbnail: maxres -> hq -> mq (YouTube) -> thumbnail metadata -> proxy backend.
@@ -447,9 +448,13 @@ function updateResolutionLabels(format) {
 
 const fmtChoice = choice('format', (v) => {
   $('split-box').classList.toggle('hidden', v !== 'gaming916');
+  const uw = $('uni-wrap');
+  if (uw) uw.classList.toggle('hidden', !['template916', 'square'].includes(v));
   updateResolutionLabels(v);
+  drawUniPreview();
 });
 updateResolutionLabels(fmtChoice.get());
+{ const uw0 = $('uni-wrap'); if (uw0) uw0.classList.toggle('hidden', !['template916', 'square'].includes(fmtChoice.get())); }
 $('split').addEventListener('input', () => { $('split-val').textContent = `${$('split').value}%`; });
 
 // ---------- 3. caption (preset dipilih di sini, dirender oleh renderPresets) ----------
@@ -484,7 +489,7 @@ const focusSel = new Set();
 })();
 function focusPrompt() {
   const chips = FOCUS_ITEMS.filter((l) => focusSel.has(l));
-  const note = ($('prompt').value || '').trim();
+  const note = ($('prompt') && $('prompt').value || '').trim();
   const parts = [];
   if (chips.length) parts.push(`Fokus momen: ${chips.join(', ')}`);
   if (note) parts.push(note);
@@ -600,6 +605,10 @@ $('run').onclick = async () => {
       clip_count: compile ? 1 : Math.max(1, Math.min(10, parseInt($('count').value, 10) || 5)),
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
+      uni_template: UNI.template || null,
+      creator_logo: UNI.logoPath || null,
+      logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 16) / 100) : null,
+      channel_names: uniChannelNames(),
       resolution: $('res').value,
       language: $('lang').value || null,
       subtitle_on: $('subs').checked,
@@ -619,7 +628,7 @@ $('run').onclick = async () => {
       ? await uploadFile('video', filePath, options)
       : await api('/sessions', { method: 'POST', body: options });
     $('url').value = '';
-    $('prompt').value = '';
+    if ($('prompt')) $('prompt').value = '';
     $('compile-mode').checked = false;
     updateMultilinkUi();
     setFile(null);
@@ -1247,9 +1256,152 @@ function tplPreviewSoon() {
 }
 ['tpl-banner', 'tpl-font', 'tpl-size', 'tpl-color', 'tpl-pv-sample'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('input', tplPreviewSoon);
+  if (n) n.addEventListener('input', () => { tplPreviewSoon(); drawUniPreview(); });
 });
 window.addEventListener('resize', tplPreviewSoon);
+
+// ---------- Template Universal: pratinjau 9:16 & pengaturan ----------
+
+const UNI = { template: '', logoPath: '' };
+const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
+const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
+
+function uniChannelNames() {
+  const o = {};
+  UNI_CHAN_KEYS.forEach((k) => {
+    const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
+    if (v) o[k] = v;
+  });
+  return o;
+}
+function uniChanProfiles() {
+  try { return JSON.parse(localStorage.getItem('cu_chan_profiles') || '[]'); } catch { return []; }
+}
+function uniFillChannels() {
+  const profs = uniChanProfiles();
+  const last = profs[profs.length - 1] || {};
+  UNI_CHAN_KEYS.forEach((k) => {
+    const inp = $(`uni-ch-${k}`);
+    if (!inp) return;
+    if (!inp.value) inp.value = last[k] || '';
+    const dl = $(`uni-dl-${k}`);
+    if (dl) {
+      dl.innerHTML = '';
+      [...new Set(profs.map((p) => p[k]).filter(Boolean))].forEach((v) => dl.append(el('option', { value: v })));
+    }
+    inp.oninput = drawUniPreview;
+  });
+}
+
+async function loadUniversal() {
+  try {
+    const r = await api('/universal');
+    const sel = $('uni-template');
+    if (!sel) return;
+    (r.templates || []).forEach((t) => sel.append(el('option', { value: t.id }, t.name)));
+    UNI.template = localStorage.getItem('cu_uni_template') || '';
+    if (!UNI.template || ![...sel.options].some((o) => o.value === UNI.template)) UNI.template = '';
+    sel.value = UNI.template;
+    sel.onchange = () => {
+      UNI.template = sel.value;
+      localStorage.setItem('cu_uni_template', UNI.template);
+      drawUniPreview();
+    };
+  } catch { /* endpoint belum siap */ }
+  UNI.logoPath = localStorage.getItem('cu_creator_logo') || '';
+  const ln = $('uni-logo-name');
+  if (ln) ln.textContent = UNI.logoPath ? UNI.logoPath.split(/[\\/]/).pop() : 'belum ada';
+  uniFillChannels();
+  drawUniPreview();
+}
+
+function drawUniPreview() {
+  const stage = $('uni-stage');
+  if (!stage) return;
+  const bg = $('uni-bg');
+  if (UNI.template) {
+    const src = media(`/universal/${encodeURIComponent(UNI.template)}/file`);
+    if (bg.getAttribute('src') !== src) bg.src = src;
+    bg.hidden = false;
+  } else {
+    bg.hidden = true;
+    bg.removeAttribute('src');
+  }
+  const isSq = fmtChoice.get() === 'square';
+  $('uni-video').classList.toggle('square', isSq);
+  const chan = (($('pv-channel') && $('pv-channel').textContent) || '').trim();
+  $('uni-chan').textContent = chan || '';
+  const pvTitle = (($('pv-title') && $('pv-title').textContent) || '').trim();
+  const tt = $('uni-titletext');
+  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'BUTUH UANG MILYARAN';
+  const font = ($('tpl-font') && $('tpl-font').value) || '';
+  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
+  const color = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
+  if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
+  else tt.style.fontFamily = '';
+  tt.style.color = color;
+  tt.style.fontSize = `${(size / 10.8).toFixed(2)}cqw`;
+  const pvImg = $('pv-img'), vi = $('uni-video-img');
+  if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
+    if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
+    vi.hidden = false;
+    vi.onerror = () => { vi.hidden = true; };
+  } else {
+    vi.hidden = true;
+    vi.removeAttribute('src');
+  }
+  const lg = $('uni-logo');
+  if (UNI.logoPath) {
+    const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
+    if (lg.getAttribute('src') !== src) lg.src = src;
+    lg.hidden = false;
+    lg.style.height = `${$('uni-logo-size').value}%`;
+    lg.onerror = () => { lg.hidden = true; };
+  } else {
+    lg.hidden = true;
+    lg.removeAttribute('src');
+  }
+  const soc = $('uni-soc');
+  soc.innerHTML = '';
+  UNI_CHAN_KEYS.forEach((k) => {
+    const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
+    if (!v) return;
+    const [dx, dy] = UNI_SOC_POS[k];
+    soc.append(el('span', { style: `left:${(dx / 10.8).toFixed(2)}%;top:${(dy / 19.2).toFixed(2)}%;` }, v));
+  });
+}
+
+if ($('uni-logo-pick')) {
+  $('uni-logo-pick').onclick = async () => {
+    try {
+      let p = null;
+      if (isWeb) {
+        const f = await pickBrowserFile('.png,.jpg,.jpeg,.webp');
+        if (f) p = (await uploadFile('asset', f)).path;
+      } else {
+        p = await K.pickImage();
+      }
+      if (!p) return;
+      UNI.logoPath = p;
+      localStorage.setItem('cu_creator_logo', p);
+      $('uni-logo-name').textContent = p.split(/[\\/]/).pop();
+      drawUniPreview();
+    } catch (e) { toast(e.message, true); }
+  };
+  $('uni-logo-size').addEventListener('input', () => {
+    $('uni-logo-size-val').textContent = `${$('uni-logo-size').value}%`;
+    drawUniPreview();
+  });
+  $('uni-chan-save').onclick = () => {
+    const p = uniChannelNames();
+    if (!Object.keys(p).length) return toast('Isi minimal satu nama channel dulu.', true);
+    const profs = uniChanProfiles().filter((x) => JSON.stringify(x) !== JSON.stringify(p));
+    profs.push(p);
+    localStorage.setItem('cu_chan_profiles', JSON.stringify(profs.slice(-10)));
+    uniFillChannels();
+    toast('Profil channel tersimpan.');
+  };
+}
 
 // ---------- Caption Editor ----------
 
@@ -3982,6 +4134,7 @@ async function init() {
       await refreshRunNote();
       loadStyles();
       loadRecentLinks();
+      loadUniversal();
       updateMoreSummary();
       pollActive();
       checkWelcome();

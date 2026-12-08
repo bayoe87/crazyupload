@@ -268,6 +268,24 @@ def create_session(params: dict) -> dict:
             pass
     if params.get("title_color") and str(params["title_color"]).startswith("#"):
         title_style["color"] = str(params["title_color"])[:9]
+    # Template Universal: frame 9:16 + logo kreator + nama channel medsos
+    if params.get("uni_template"):
+        title_style["uni_template"] = str(params["uni_template"])[:120]
+    if params.get("creator_logo"):
+        lp = str(params["creator_logo"]).strip()
+        if Path(lp).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and len(lp) <= 400:
+            title_style["creator_logo"] = lp
+    if params.get("logo_size") is not None:
+        try:
+            title_style["logo_size"] = max(0.03, min(0.6, float(params["logo_size"])))
+        except (TypeError, ValueError):
+            pass
+    cn = params.get("channel_names")
+    if isinstance(cn, dict):
+        clean = {k: str(cn.get(k) or "").strip()[:60] for k in ("youtube", "facebook", "instagram", "tiktok")}
+        clean = {k: v for k, v in clean.items() if v}
+        if clean:
+            title_style["channels"] = clean
     sub_font = str(params.get("sub_font") or "").strip()[:80]
     sub_size = params.get("sub_size")
     sub_color = str(params.get("sub_color") or "").strip()

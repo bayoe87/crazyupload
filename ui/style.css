@@ -2039,3 +2039,49 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   background: rgba(148,163,184,.16); color: var(--muted);
 }
 .recent-chip .rc-tag.ok { background: rgba(34,197,94,.16); color: #4ade80; }
+
+/* Template & Pratinjau Instan (Template Universal 9:16) */
+.uni-wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; margin-top: 6px; }
+.uni-stage {
+  width: 236px; flex: none; aspect-ratio: 9 / 16; position: relative;
+  overflow: hidden; border-radius: 14px; background: #0b0f17;
+  border: 1px solid var(--line-2); container-type: inline-size;
+}
+.uni-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.uni-chan {
+  position: absolute; left: 19.9%; top: 5.47%; max-width: 62%;
+  font-size: 4.07cqw; font-weight: 800; color: #fff; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0,0,0,.65), 0 0 2px rgba(0,0,0,.5);
+}
+.uni-titlebox {
+  position: absolute; left: 50%; top: 9.375%; width: 81.48%; height: 13.54%;
+  transform: translateX(-50%); background: #fff; border-radius: 1.7cqw;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 3.5cqw; box-sizing: border-box;
+}
+.uni-titlebox span {
+  font-size: 7cqw; font-weight: 800; color: #111; text-align: center;
+  line-height: 1.12; overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
+}
+.uni-video {
+  position: absolute; left: 50%; top: 29.17%; width: 79.63%;
+  transform: translateX(-50%); aspect-ratio: 16 / 9;
+  background: rgba(0,0,0,.4); border-radius: 1.4cqw; overflow: hidden;
+}
+.uni-video.square { aspect-ratio: 1 / 1; top: 24.22%; }
+.uni-video img.uv-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#uni-logo {
+  position: absolute; left: 1.4cqw; top: 1.4cqw; height: 16%; width: auto;
+  max-width: 34%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6));
+}
+.uni-soc { position: absolute; inset: 0; pointer-events: none; }
+.uni-soc span {
+  position: absolute; font-size: 3.52cqw; font-weight: 700; color: #fff;
+  white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.7);
+}
+.uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
+.uni-controls input[type="text"], .uni-controls select { width: 100%; }
+.uni-controls .lbl { margin-bottom: 2px; }
+#uni-chan-save { align-self: flex-start; }

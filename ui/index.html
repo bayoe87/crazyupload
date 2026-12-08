@@ -149,32 +149,66 @@
           <label class="switch" title="AI kumpulkan semua potongan singkat yang cocok sepanjang video lalu gabungkan jadi 1 klip kompilasi utuh"><input id="compile-mode" type="checkbox"><span class="sw"></span>Gabung jadi 1 klip (Kompilasi)</label>
         </div>
         <div class="focus-chips" id="focus-chips" role="group" aria-label="Fokus momen"></div>
-        <div class="prompt-box">
-          <input id="prompt" type="text" maxlength="300" placeholder="Catatan khusus opsional, mis. konteks video atau momen yang dihindari" autocomplete="off" aria-label="Catatan khusus">
-          <span class="hint" id="compile-hint">Kosongkan untuk cari momen viral otomatis seperti biasa.</span>
-        </div>
       </div>
 
       <div class="panel">
         <div class="row between wrap">
-          <h2><span class="num">5</span>Template judul</h2>
+          <h2><span class="num">5</span>Template &amp; Pratinjau Instan</h2>
           <div class="row gap-s wrap">
             <label class="switch" title="Taruh judul hook di 3 detik pertama klip"><input id="title-ov" type="checkbox"><span class="sw"></span>Judul hook di 3 detik awal</label>
             <label class="switch" title="Taruh 5 detik momen viral/Most Replayed di awal klip, lalu lanjut ke cerita sebelum momen itu terjadi"><input id="hook-clip" type="checkbox"><span class="sw"></span>Hook video 5 detik di depan</label>
           </div>
         </div>
+        <div class="uni-wrap" id="uni-wrap">
+          <div class="uni-stage" id="uni-stage">
+            <img id="uni-bg" alt="" hidden>
+            <div class="uni-chan" id="uni-chan"></div>
+            <div class="uni-titlebox" id="uni-titlebox"><span id="uni-titletext"></span></div>
+            <div class="uni-video" id="uni-video">
+              <img id="uni-video-img" alt="" hidden>
+              <img id="uni-logo" alt="" hidden>
+            </div>
+            <div class="uni-soc" id="uni-soc"></div>
+          </div>
+          <div class="uni-controls">
+            <label class="lbl" for="uni-template">Template Universal
+              <select id="uni-template"><option value="">— Tanpa template —</option></select>
+            </label>
+            <div>
+              <span class="lbl">Logo pojok kiri video</span>
+              <div class="row"><button class="ghost sm" id="uni-logo-pick" type="button">Pilih logo</button>
+                <span class="hint" id="uni-logo-name">belum ada</span></div>
+              <label class="lbl" for="uni-logo-size">Ukuran logo <b id="uni-logo-size-val">16%</b></label>
+              <input id="uni-logo-size" type="range" min="4" max="40" step="1" value="16">
+            </div>
+            <div>
+              <span class="lbl">Nama channel kreator</span>
+              <input id="uni-ch-youtube" placeholder="YouTube" maxlength="60" autocomplete="off" list="uni-dl-youtube">
+              <datalist id="uni-dl-youtube"></datalist>
+              <input id="uni-ch-facebook" placeholder="Facebook" maxlength="60" autocomplete="off" list="uni-dl-facebook">
+              <datalist id="uni-dl-facebook"></datalist>
+              <input id="uni-ch-instagram" placeholder="Instagram" maxlength="60" autocomplete="off" list="uni-dl-instagram">
+              <datalist id="uni-dl-instagram"></datalist>
+              <input id="uni-ch-tiktok" placeholder="TikTok" maxlength="60" autocomplete="off" list="uni-dl-tiktok">
+              <datalist id="uni-dl-tiktok"></datalist>
+              <button class="ghost sm" id="uni-chan-save" type="button">Simpan profil channel</button>
+            </div>
+            <div class="style-grid">
+              <label class="lbl" for="tpl-font">Font judul
+                <select id="tpl-font"><option value="">— Default —</option></select>
+              </label>
+              <label class="lbl" for="tpl-size">Ukuran font
+                <input id="tpl-size" type="number" min="24" max="220" step="2" placeholder="76">
+              </label>
+              <label class="lbl" for="tpl-color">Warna font
+                <input id="tpl-color" type="color" value="#FFFFFF">
+              </label>
+            </div>
+          </div>
+        </div>
         <div class="style-grid">
           <label class="lbl" for="tpl-banner">Banner judul
             <select id="tpl-banner"><option value="">— Tanpa banner —</option></select>
-          </label>
-          <label class="lbl" for="tpl-font">Jenis font
-            <select id="tpl-font"><option value="">— Default —</option></select>
-          </label>
-          <label class="lbl" for="tpl-size">Ukuran font
-            <input id="tpl-size" type="number" min="24" max="220" step="2" placeholder="76">
-          </label>
-          <label class="lbl" for="tpl-color">Warna font
-            <input id="tpl-color" type="color" value="#FFFFFF">
           </label>
         </div>
         <div class="tpl-preview">
@@ -186,7 +220,7 @@
                    value="BUTUH UANG MILYARAN" spellcheck="false" aria-label="Teks contoh pratinjau">
           </div>
         </div>
-        <p class="hint">Teks judul otomatis terpusat di tengah. Banner &amp; font tersimpan per klip dan bisa diubah lagi di Editor.</p>
+        <p class="hint">Pratinjau 9:16 di atas aktif penuh untuk format <b>Template Frame</b> &amp; <b>Square</b> — langsung berubah saat memilih template. Banner &amp; font tersimpan per klip dan bisa diubah lagi di Editor.</p>
       </div>
 
       <div class="panel">

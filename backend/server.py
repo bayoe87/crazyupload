@@ -459,6 +459,10 @@ class SessionIn(BaseModel):
     title_font: str | None = None
     title_size: int | None = None
     title_color: str | None = None
+    uni_template: str | None = None
+    creator_logo: str | None = None
+    logo_size: float | None = None
+    channel_names: dict | None = None
     sub_font: str | None = None
     sub_size: int | None = None
     sub_color: str | None = None
@@ -1289,6 +1293,19 @@ def banners_list():
     return {"banners": brand.banner_list()}
 
 
+@app.get("/universal")
+def universal_list():
+    return {"templates": brand.universal_list()}
+
+
+@app.get("/universal/{name}/file")
+def universal_file(name: str):
+    p = brand.universal_path(name)
+    if not p:
+        raise HTTPException(404, "template tidak ada")
+    return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
+
+
 @app.get("/banners/{name}/file")
 def banners_file(name: str):
     p = brand.banner_path(name)
@@ -1512,6 +1529,15 @@ def custom_fonts_del(fpath: str):
 def custom_fonts_file(fpath: str):
     target = _custom_font_path(fpath)
     return FileResponse(target, media_type="font/otf" if fpath.lower().endswith(".otf") else "font/ttf")
+
+
+@app.get("/img-file")
+def img_file(path: str):
+    """Sajikan file gambar lokal (logo kreator dsb.) untuk pratinjau — hanya ekstensi gambar."""
+    p = Path(path.strip())
+    if p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp") or not p.is_file():
+        raise HTTPException(404, "gambar tidak ada")
+    return FileResponse(p)
 
 
 @app.get("/fonts/{name}")

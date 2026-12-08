@@ -141,6 +141,38 @@ def delete_template(tid: str) -> bool:
     return True
 
 
+# ---------------- template universal 9:16 (assets/universal) ----------------
+
+UNIVERSAL = ASSET / "assets" / "universal"
+_UNI_EXT = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def universal_list() -> list[dict]:
+    """Template Universal (frame 9:16 dengan ikon medsos) di assets/universal."""
+    out = []
+    if UNIVERSAL.is_dir():
+        for p in sorted(UNIVERSAL.iterdir(), key=lambda x: x.name.lower()):
+            if p.suffix.lower() in _UNI_EXT and p.is_file():
+                out.append({"id": p.name, "name": p.stem[:60]})
+    return out
+
+
+def universal_path(name: str | None) -> Path | None:
+    """Resolve file template universal dengan guard traversal."""
+    if not name or not isinstance(name, str):
+        return None
+    n = name.strip()
+    if not n or "/" in n or "\\" in n or ".." in n:
+        return None
+    p = (UNIVERSAL / n).resolve()
+    try:
+        if UNIVERSAL.resolve() not in p.parents or not p.is_file():
+            return None
+    except OSError:
+        return None
+    return p
+
+
 # ---------------- banner judul (assets/banners) ----------------
 
 BANNERS = ASSET / "assets" / "banners"
