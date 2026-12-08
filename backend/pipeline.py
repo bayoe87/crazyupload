@@ -3,7 +3,9 @@
 Satu worker thread: satu pekerjaan jalan pada satu waktu supaya laptop tetap ringan.
 Progres dikirim sebagai event (dibaca UI lewat SSE).
 """
+import hashlib
 import json
+import os
 import queue
 import shutil
 import threading
@@ -92,6 +94,101 @@ def result_dir(session) -> Path:
     # tanggal lokal laptop (created_at disimpan UTC)
     created = datetime.fromisoformat(session["created_at"].replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d")
     return Path(session["output_dir"]) / f"{created} {safe_name(session['title'] or 'video', 50)} ({session['id'][:4]})"
+
+
+# ---------- Smart Video Cache (anti download ulang) ----------
+
+CACHE_MIN_BYTES = 1_000_000  # > 1 MB dianggap unduhan valid
+
+
+def _cache_dir(output_dir) -> Path:
+    return Path(output_dir) / ".cache_videos"
+
+
+def _cache_key(url: str) -> str:
+    return hashlib.sha1((url or "").strip().lower().encode("utf-8")).hexdigest()[:20]
+
+
+def _cache_find(output_dir, url: str) -> dict | None:
+    """Cari video hasil unduhan sebelumnya untuk URL yang sama."""
+    key = _cache_key(url)
+    vd = _cache_dir(output_dir)
+    mp4 = vd / f"{key}.mp4"
+    meta_p = vd / f"{key}.json"
+    if not (mp4.is_file() and mp4.stat().st_size > CACHE_MIN_BYTES):
+        return None
+    meta = {}
+    try:
+        meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
+    except Exception:  # noqa: BLE001
+        meta = {}
+    return {"path": mp4, "title": meta.get("title") or "", "channel": meta.get("channel") or "",
+            "heatmap": meta.get("heatmap") or [], "url": url}
+
+
+def _cache_store(output_dir, url: str, src: Path, meta: dict) -> None:
+    """Daftarkan file video ke cache (hardlink bila satu volume, fallback copy)."""
+    try:
+        vd = _cache_dir(output_dir)
+        vd.mkdir(parents=True, exist_ok=True)
+        key = _cache_key(url)
+        dst = vd / f"{key}.mp4"
+        if not dst.exists():
+            try:
+                os.link(src, dst)
+            except OSError:
+                shutil.copy2(src, dst)
+        (vd / f"{key}.json").write_text(json.dumps(meta, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass  # cache opsional — jangan gagalkan pipeline
+
+
+def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, check_old=True):
+    """Kembalikan dict {path,title,channel,heatmap} — pakai cache/session lama bila valid."""
+    # 1) file hasil unduhan sesi ini masih ada (mis. retry setelah transkrip gagal)
+    old = s.get("source_path") if check_old else None
+    if old:
+        p = Path(old)
+        if p.is_file() and p.stat().st_size > CACHE_MIN_BYTES:
+            try:
+                probe(p)  # validasi ffprobe — file setengah jadi akan gagal di sini
+                if log_line_fn:
+                    log_line_fn("Menggunakan video tersimpan dari cache lokal (skip download)")
+                return {"path": p, "title": s.get("title") or "", "channel": "",
+                        "heatmap": json.loads(s.get("heatmap") or "[]") if s.get("heatmap") else []}
+            except Exception:  # noqa: BLE001
+                pass
+    # 2) cache global per-URL di output_dir/.cache_videos/
+    cached = _cache_find(s.get("output_dir") or DEFAULT_OUTPUT, url)
+    if cached:
+        # tautkan ke work dir agar konsisten dengan layout pipeline
+        dst = work / "source.mp4"
+        try:
+            if not dst.exists():
+                try:
+                    os.link(cached["path"], dst)
+                except OSError:
+                    shutil.copy2(cached["path"], dst)
+            cached["path"] = dst
+        except Exception:  # noqa: BLE001
+            pass
+        if log_line_fn:
+            log_line_fn("Menggunakan video tersimpan dari cache lokal (skip download)")
+        return cached
+    # 3) unduh normal lalu daftarkan ke cache
+    st_cur = db.get_settings()
+    got = download(
+        url, work, opts["resolution"], job, ev,
+        language=s.get("language"),
+        cookies_mode=st_cur.get("cookies_mode") or "off",
+        cookies_browser=st_cur.get("cookies_browser") or "firefox",
+        cookies_file=COOKIES_FILE,
+    )
+    _cache_store(s.get("output_dir") or DEFAULT_OUTPUT, url, got["path"], {
+        "title": got.get("title") or "", "channel": got.get("channel") or "",
+        "heatmap": got.get("heatmap") or [],
+    })
+    return got
 
 
 # ---------- API dipanggil server ----------
@@ -364,10 +461,10 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
             else:
                 emit(sid, kind, **d)
         progress(sid, "fetch", round(i * 100 / n, 1), f"Mengunduh video {i + 1} dari {n}", force=True)
-        got = download(
-            url, sub_work, opts["resolution"], job, sub_ev,
-            language=s.get("language"),
-            cookies_mode=ck_mode, cookies_browser=ck_browser, cookies_file=COOKIES_FILE,
+        got = _reuse_or_download(
+            url, sub_work, opts, s, job, sub_ev,
+            log_line_fn=lambda m, i=i: log_line(sid, f"Sumber {i + 1}: {m}"),
+            check_old=False,  # source_path sesi = video gabungan, bukan per-URL
         )
         inf = probe(got["path"])
         sources.append({
@@ -561,10 +658,9 @@ def _run_pipeline(sid, opts, job: Job):
             log_line(sid, "Cookies YouTube: file cookies.txt")
         elif ck_mode == "browser":
             log_line(sid, f"Cookies YouTube: browser {ck_browser}")
-        got = download(
-            s["source_url"], work, opts["resolution"], job, ev,
-            language=s.get("language"),
-            cookies_mode=ck_mode, cookies_browser=ck_browser, cookies_file=COOKIES_FILE,
+        got = _reuse_or_download(
+            s["source_url"], work, opts, s, job, ev,
+            log_line_fn=lambda m: log_line(sid, m),
         )
         src, title, heatmap = got["path"], got["title"], got.get("heatmap") or []
         src_channel = got.get("channel") or ""
