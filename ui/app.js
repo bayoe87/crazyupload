@@ -272,6 +272,32 @@ $('url').addEventListener('input', () => {
   schedulePreview();
 });
 
+// ---------- Riwayat Link Tersimpan (quick-pick) ----------
+async function loadRecentLinks() {
+  const box = $('recent-links'), row = $('recent-links-row');
+  if (!box || !row) return;
+  try {
+    const r = await api('/videos/recent-links');
+    const links = r.links || [];
+    if (!links.length) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    row.innerHTML = '';
+    links.forEach((l) => {
+      const b = el('button', { class: 'recent-chip', type: 'button', title: l.url },
+        el('span', { class: 'rc-title' }, l.title || l.url),
+        el('span', { class: `rc-tag${l.cached ? ' ok' : ''}` }, l.cached ? 'cache' : 'link'));
+      b.onclick = () => {
+        $('url').value = l.url;
+        $('url').dispatchEvent(new Event('input', { bubbles: true }));
+        toast(l.cached
+          ? 'Link cache dipakai — video akan diambil dari cache lokal tanpa download ulang.'
+          : 'Link dipakai dari riwayat.');
+      };
+      row.append(b);
+    });
+  } catch { /* endpoint belum siap — biarkan tersembunyi */ }
+}
+
 // ---------- 2. Pratinjau instan (metadata ringan via /preview) ----------
 
 let pvTimer = null;
@@ -3929,6 +3955,7 @@ async function init() {
       } catch { /* abaikan */ }
       await refreshRunNote();
       loadStyles();
+      loadRecentLinks();
       updateMoreSummary();
       pollActive();
       checkWelcome();

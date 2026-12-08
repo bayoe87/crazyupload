@@ -591,6 +591,52 @@ def check_video_history(url: str):
     return {"found": False}
 
 
+@app.get("/videos/recent-links")
+def recent_video_links(limit: int = 15):
+    """Daftar link video unik yang pernah diproses/di-cache — untuk quick-pick di Buat klip."""
+    limit = max(1, min(30, int(limit or 15)))
+    items: dict[str, dict] = {}
+    # 1) riwayat sessions: sumber URL + judul + tanggal
+    rows = db.all_(
+        "SELECT source_url, title, output_dir, created_at FROM sessions "
+        "WHERE source_type='url' AND source_url IS NOT NULL AND source_url != '' "
+        "ORDER BY created_at DESC LIMIT 500")
+    for r in rows:
+        u = (r["source_url"] or "").strip()
+        if not u or u in items:
+            continue
+        try:
+            cached = pipeline._cache_find(r.get("output_dir") or str(pipeline.output_root()), u) is not None
+        except Exception:  # noqa: BLE001
+            cached = False
+        items[u] = {"url": u, "title": (r.get("title") or "").strip(),
+                    "cached": cached, "ts": r.get("created_at") or ""}
+    # 2) meta .cache_videos yang menyimpan url (entri lama tanpa url dilewati)
+    dirs = {str(pipeline.output_root())}
+    dirs.update(d for d in (r.get("output_dir") or "" for r in rows) if d)
+    for d in dirs:
+        vd = Path(d) / ".cache_videos"
+        if not vd.is_dir():
+            continue
+        for mp in vd.glob("*.mp4"):
+            try:
+                if mp.stat().st_size <= pipeline.CACHE_MIN_BYTES:
+                    continue
+                meta_p = mp.with_suffix(".json")
+                meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
+            except Exception:  # noqa: BLE001
+                continue
+            u = (meta.get("url") or "").strip()
+            if not u or u in items:
+                continue
+            items[u] = {"url": u, "title": (meta.get("title") or "").strip(),
+                        "cached": True, "ts": meta.get("ts") or ""}
+    out = sorted(items.values(), key=lambda x: x["ts"], reverse=True)[:limit]
+    for it in out:
+        it.pop("ts", None)
+    return {"links": out}
+
+
 @app.get("/sessions")
 def list_sessions(limit: int = 50, offset: int = 0):
     rows = db.all_(

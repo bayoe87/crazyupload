@@ -186,7 +186,7 @@ def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, chec
     )
     _cache_store(s.get("output_dir") or DEFAULT_OUTPUT, url, got["path"], {
         "title": got.get("title") or "", "channel": got.get("channel") or "",
-        "heatmap": got.get("heatmap") or [],
+        "heatmap": got.get("heatmap") or [], "url": url, "ts": db.now(),
     })
     return got
 
