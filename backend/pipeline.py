@@ -255,10 +255,8 @@ def create_session(params: dict) -> dict:
     if sub_lang not in ("", "id", "en", "ms", "ja", "ko"):
         sub_lang = ""
     raw_urls = [str(u).strip() for u in (params.get("urls") or []) if str(u).strip()]
-    # kustomisasi judul (banner/font/ukuran/warna) & subtitle per sesi
+    # kustomisasi judul (font/ukuran/warna) & subtitle per sesi
     title_style = {}
-    if params.get("title_banner"):
-        title_style["banner"] = str(params["title_banner"])[:120]
     if params.get("title_font") and styles.font_family_known(str(params["title_font"])):
         title_style["font"] = str(params["title_font"])[:60]
     if params.get("title_size"):

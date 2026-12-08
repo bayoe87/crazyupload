@@ -5,6 +5,7 @@ Template latar berasal dari dua sumber:
 - Template user: upload/generate manual di DATA/assets/templates + tabel frame_templates.
 """
 import json
+import os
 import re
 import sqlite3
 import time
@@ -141,17 +142,32 @@ def delete_template(tid: str) -> bool:
     return True
 
 
-# ---------------- template universal 9:16 (assets/universal) ----------------
+# ---------------- template universal 9:16 (E:\Template Universal) ----------------
 
-UNIVERSAL = ASSET / "assets" / "universal"
+_UNI_CANDIDATES = [
+    Path(os.environ.get("KLIPKU_UNIVERSAL_DIR", "")) if os.environ.get("KLIPKU_UNIVERSAL_DIR") else None,
+    Path(r"E:\Template Universal"),
+    ASSET / "assets" / "universal",
+]
 _UNI_EXT = {".png", ".jpg", ".jpeg", ".webp"}
 
 
+def _universal_dir() -> Path:
+    for c in _UNI_CANDIDATES:
+        if c and c.is_dir():
+            return c
+    return _UNI_CANDIDATES[-1]
+
+
+UNIVERSAL = _universal_dir()
+
+
 def universal_list() -> list[dict]:
-    """Template Universal (frame 9:16 dengan ikon medsos) di assets/universal."""
+    """Template Universal (frame 9:16 dengan ikon medsos) dari folder template."""
     out = []
-    if UNIVERSAL.is_dir():
-        for p in sorted(UNIVERSAL.iterdir(), key=lambda x: x.name.lower()):
+    d = _universal_dir()
+    if d.is_dir():
+        for p in sorted(d.iterdir(), key=lambda x: x.name.lower()):
             if p.suffix.lower() in _UNI_EXT and p.is_file():
                 out.append({"id": p.name, "name": p.stem[:60]})
     return out
@@ -164,42 +180,10 @@ def universal_path(name: str | None) -> Path | None:
     n = name.strip()
     if not n or "/" in n or "\\" in n or ".." in n:
         return None
-    p = (UNIVERSAL / n).resolve()
+    d = _universal_dir()
+    p = (d / n).resolve()
     try:
-        if UNIVERSAL.resolve() not in p.parents or not p.is_file():
-            return None
-    except OSError:
-        return None
-    return p
-
-
-# ---------------- banner judul (assets/banners) ----------------
-
-BANNERS = ASSET / "assets" / "banners"
-_BANNER_EXT = {".png", ".jpg", ".jpeg", ".webp"}
-_BANNER_NAME = re.compile(r"^[\w.\-()\[\] ]+$", re.UNICODE)
-
-
-def banner_list() -> list[dict]:
-    """Gambar banner judul bawaan di backend/assets/banners (sorted by name)."""
-    out = []
-    if BANNERS.is_dir():
-        for p in sorted(BANNERS.iterdir(), key=lambda x: x.name.lower()):
-            if p.suffix.lower() in _BANNER_EXT and p.is_file():
-                out.append({"id": p.name, "name": p.stem[:60]})
-    return out
-
-
-def banner_path(name: str | None) -> Path | None:
-    """Resolve nama file banner dengan guard traversal; None bila tidak ada."""
-    if not name or not isinstance(name, str):
-        return None
-    n = name.strip()
-    if not n or "/" in n or "\\" in n or ".." in n or not _BANNER_NAME.match(n):
-        return None
-    p = (BANNERS / n).resolve()
-    try:
-        if BANNERS.resolve() not in p.parents or not p.is_file():
+        if d.resolve() not in p.parents or not p.is_file():
             return None
     except OSError:
         return None

@@ -455,7 +455,6 @@ class SessionIn(BaseModel):
     hook_clip_on: bool = False
     prompt: str | None = None
     compile_mode: bool = False
-    title_banner: str | None = None
     title_font: str | None = None
     title_size: int | None = None
     title_color: str | None = None
@@ -873,7 +872,6 @@ class FramingIn(BaseModel):
     source: Annotated[str, Field(max_length=100)] | None = None
     title_font: Annotated[str, Field(max_length=60)] | None = None
     title_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
-    title_banner: Annotated[str, Field(max_length=120)] | None = None
     title_size: Annotated[int, Field(ge=20, le=220)] | None = None
     box_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
 
@@ -1282,35 +1280,22 @@ def translate_clip(cid: str, body: TranslateIn):
     return res
 
 
-# ---------- Banner judul (Template Judul) ----------
+# ---------- Template Universal 9:16 (E:\Template Universal) ----------
 
 _TPL_MEDIA = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
               ".webp": "image/webp", ".gif": "image/gif"}
 
 
-@app.get("/banners")
-def banners_list():
-    return {"banners": brand.banner_list()}
-
-
-@app.get("/universal")
+@app.get("/templates/universal")
 def universal_list():
     return {"templates": brand.universal_list()}
 
 
-@app.get("/universal/{name}/file")
+@app.get("/templates/universal/{name}/file")
 def universal_file(name: str):
     p = brand.universal_path(name)
     if not p:
         raise HTTPException(404, "template tidak ada")
-    return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
-
-
-@app.get("/banners/{name}/file")
-def banners_file(name: str):
-    p = brand.banner_path(name)
-    if not p:
-        raise HTTPException(404, "banner tidak ada")
     return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
 
 

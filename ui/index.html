@@ -171,9 +171,10 @@
             <div class="uni-soc" id="uni-soc"></div>
           </div>
           <div class="uni-controls">
-            <label class="lbl" for="uni-template">Template Universal
-              <select id="uni-template"><option value="">— Tanpa template —</option></select>
-            </label>
+            <div>
+              <span class="lbl">Template Universal <span class="hint">(E:\Template Universal)</span></span>
+              <div class="uni-tpl-grid" id="uni-template-grid" role="radiogroup" aria-label="Pilihan template"></div>
+            </div>
             <div>
               <span class="lbl">Logo pojok kiri video</span>
               <div class="row"><button class="ghost sm" id="uni-logo-pick" type="button">Pilih logo</button>
@@ -206,21 +207,7 @@
             </div>
           </div>
         </div>
-        <div class="style-grid">
-          <label class="lbl" for="tpl-banner">Banner judul
-            <select id="tpl-banner"><option value="">— Tanpa banner —</option></select>
-          </label>
-        </div>
-        <div class="tpl-preview">
-          <div class="tpl-preview-frame" id="tpl-preview-frame">
-            <img id="tpl-pv-img" alt="Pratinjau banner judul" crossorigin="anonymous" hidden>
-            <div class="tpl-preview-empty hint" id="tpl-pv-empty">Pilih banner untuk melihat pratinjau</div>
-            <div class="tpl-preview-text" id="tpl-pv-text">BUTUH UANG MILYARAN</div>
-            <input id="tpl-pv-sample" class="tpl-preview-sample" type="text" maxlength="80"
-                   value="BUTUH UANG MILYARAN" spellcheck="false" aria-label="Teks contoh pratinjau">
-          </div>
-        </div>
-        <p class="hint">Pratinjau 9:16 di atas aktif penuh untuk format <b>Template Frame</b> &amp; <b>Square</b> — langsung berubah saat memilih template. Banner &amp; font tersimpan per klip dan bisa diubah lagi di Editor.</p>
+        <p class="hint">Pratinjau 9:16 di atas aktif penuh untuk format <b>Template Frame</b> &amp; <b>Square</b> — langsung berubah saat memilih template, logo, channel, font, atau warna. Semua tersimpan dan dirender persis seperti pratinjau.</p>
       </div>
 
       <div class="panel">

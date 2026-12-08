@@ -500,11 +500,9 @@ function focusPrompt() {
 
 function titleStyleOpts() {
   const o = {};
-  const b = $('tpl-banner') && $('tpl-banner').value;
   const f = $('tpl-font') && $('tpl-font').value;
   const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
   const c = $('tpl-color') && $('tpl-color').value;
-  if (b) o.title_banner = b;
   if (f) o.title_font = f;
   if (s) o.title_size = s;
   if (c && c !== '#FFFFFF') o.title_color = c;
@@ -1177,13 +1175,12 @@ async function loadStyles() {
     ensureFont('Poppins ExtraBold');
     if ($('th-font')) thFillFonts();
     fillFontSelects();
-    loadBanners();
     if (!createStyleId || !STYLES.some((x) => x.id === createStyleId)) createStyleId = r.default;
     renderCreatePresets();
   } catch { /* belum siap */ }
 }
 
-// ---------- font & banner untuk Template Judul ----------
+// ---------- font judul untuk Template Universal ----------
 
 function fillFontSelects() {
   ['tpl-font', 'sub-font'].forEach((id) => {
@@ -1197,68 +1194,12 @@ function fillFontSelects() {
   });
 }
 
-async function loadBanners() {
-  const sel = $('tpl-banner');
-  if (!sel) return;
-  try {
-    const r = await api('/banners');
-    const cur = sel.value;
-    sel.innerHTML = '';
-    sel.append(el('option', { value: '' }, '— Tanpa banner —'));
-    (r.banners || []).forEach((b) => sel.append(el('option', { value: b.id }, b.name)));
-    sel.value = cur;
-    tplPreviewDraw();
-  } catch { /* abaikan */ }
-}
-
 // ---------- Live preview Template Judul ----------
 
-function tplPreviewDraw() {
-  const frame = $('tpl-preview-frame');
-  const img = $('tpl-pv-img');
-  const empty = $('tpl-pv-empty');
-  const txt = $('tpl-pv-text');
-  if (!frame || !img || !txt) return;
-  const banner = $('tpl-banner') && $('tpl-banner').value;
-  if (banner) {
-    const src = media(`/banners/${encodeURIComponent(banner)}/file`);
-    if (img.getAttribute('src') !== src) { img.src = src; img.hidden = false; if (empty) empty.classList.add('hidden'); }
-  } else {
-    img.hidden = true; img.removeAttribute('src');
-    if (empty) empty.classList.remove('hidden');
-  }
-  const sample = ($('tpl-pv-sample') && $('tpl-pv-sample').value || '').trim() || 'BUTUH UANG MILYARAN';
-  txt.textContent = sample;
-  const font = ($('tpl-font') && $('tpl-font').value) || '';
-  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
-  const color = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
-  if (font) {
-    ensureFont(font);
-    if (tplPvFontReq !== font) {
-      tplPvFontReq = font;
-      document.fonts.load(`800 32px "${font}"`).then(() => tplPreviewDraw()).catch(() => {});
-    }
-    txt.style.fontFamily = `"${font}", sans-serif`;
-  } else {
-    txt.style.fontFamily = '';
-  }
-  // skala proporsional: ukuran judul (px @ tinggi 1920) -> tinggi frame preview
-  const fh = frame.clientHeight || 160;
-  const fs = Math.max(11, Math.min(64, Math.round(size * (fh / 240) * 1.35)));
-  txt.style.fontSize = `${fs}px`;
-  txt.style.color = color;
-}
-let tplPvTimer = null;
-let tplPvFontReq = '';
-function tplPreviewSoon() {
-  clearTimeout(tplPvTimer);
-  tplPvTimer = setTimeout(tplPreviewDraw, 80);
-}
-['tpl-banner', 'tpl-font', 'tpl-size', 'tpl-color', 'tpl-pv-sample'].forEach((id) => {
+['tpl-font', 'tpl-size', 'tpl-color'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('input', () => { tplPreviewSoon(); drawUniPreview(); });
+  if (n) n.addEventListener('input', drawUniPreview);
 });
-window.addEventListener('resize', tplPreviewSoon);
 
 // ---------- Template Universal: pratinjau 9:16 & pengaturan ----------
 
@@ -1294,20 +1235,42 @@ function uniFillChannels() {
 }
 
 async function loadUniversal() {
+  const grid = $('uni-template-grid');
+  UNI.templates = [];
   try {
-    const r = await api('/universal');
-    const sel = $('uni-template');
-    if (!sel) return;
-    (r.templates || []).forEach((t) => sel.append(el('option', { value: t.id }, t.name)));
-    UNI.template = localStorage.getItem('cu_uni_template') || '';
-    if (!UNI.template || ![...sel.options].some((o) => o.value === UNI.template)) UNI.template = '';
-    sel.value = UNI.template;
-    sel.onchange = () => {
-      UNI.template = sel.value;
-      localStorage.setItem('cu_uni_template', UNI.template);
-      drawUniPreview();
-    };
+    const r = await api('/templates/universal');
+    UNI.templates = r.templates || [];
   } catch { /* endpoint belum siap */ }
+  if (grid) {
+    grid.innerHTML = '';
+    const mk = (id, name, img) => {
+      const b = el('button', { class: 'uni-tpl', type: 'button', title: name || id,
+        role: 'radio', 'aria-checked': 'false' });
+      b.dataset.tpl = id || '';
+      if (img) b.append(el('img', { src: img, alt: name || id, loading: 'lazy' }));
+      b.append(el('span', {}, (name || id || '').slice(0, 18)));
+      b.onclick = () => {
+        UNI.template = id || '';
+        localStorage.setItem('cu_uni_template', UNI.template);
+        [...grid.children].forEach((c) => c.setAttribute('aria-checked', String(c === b)));
+        grid.querySelectorAll('.uni-tpl').forEach((c) => c.classList.toggle('on', c === b));
+        drawUniPreview();
+      };
+      return b;
+    };
+    grid.append(mk('', 'Tanpa template', null));
+    UNI.templates.forEach((t) =>
+      grid.append(mk(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`))));
+  }
+  UNI.template = localStorage.getItem('cu_uni_template') || '';
+  if (!UNI.template || !UNI.templates.some((t) => t.id === UNI.template)) UNI.template = '';
+  if (grid) {
+    [...grid.children].forEach((c) => {
+      const on = (c.dataset.tpl || '') === UNI.template;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-checked', String(on));
+    });
+  }
   UNI.logoPath = localStorage.getItem('cu_creator_logo') || '';
   const ln = $('uni-logo-name');
   if (ln) ln.textContent = UNI.logoPath ? UNI.logoPath.split(/[\\/]/).pop() : 'belum ada';
@@ -1320,7 +1283,7 @@ function drawUniPreview() {
   if (!stage) return;
   const bg = $('uni-bg');
   if (UNI.template) {
-    const src = media(`/universal/${encodeURIComponent(UNI.template)}/file`);
+    const src = media(`/templates/universal/${encodeURIComponent(UNI.template)}/file`);
     if (bg.getAttribute('src') !== src) bg.src = src;
     bg.hidden = false;
   } else {
@@ -1333,7 +1296,7 @@ function drawUniPreview() {
   $('uni-chan').textContent = chan || '';
   const pvTitle = (($('pv-title') && $('pv-title').textContent) || '').trim();
   const tt = $('uni-titletext');
-  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'BUTUH UANG MILYARAN';
+  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'Judul video sumber';
   const font = ($('tpl-font') && $('tpl-font').value) || '';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
   const color = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
