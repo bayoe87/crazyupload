@@ -533,7 +533,8 @@ function updateMoreSummary() {
   const multi = links.length > 1 && !filePath;
   const compile = $('compile-mode').checked || multi;
   $('count').disabled = compile;
-  $('compile-hint').textContent = multi
+  const compileHint = $('compile-hint');
+  if (compileHint) compileHint.textContent = multi
     ? `Multi-Link aktif (${links.length} video): momen terbaik tiap video digabung jadi 1 klip.`
     : compile
       ? 'Semua potongan yang cocok di seluruh video akan dijahit jadi 1 klip.'
