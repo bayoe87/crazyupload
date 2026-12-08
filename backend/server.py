@@ -555,6 +555,49 @@ def preview_meta(url: str):
         raise HTTPException(422, f"Pratinjau gagal: {e}") from None
 
 
+@app.get("/video/thumbnail")
+def video_thumbnail(url: str):
+    """Proxy bytes thumbnail video — cadangan saat <img> langsung gagal (TikTok/IG/jaringan)."""
+    import httpx
+    from urllib.parse import quote
+    u = (url or "").strip()
+    if not u.lower().startswith(("http://", "https://")) or len(u) > 2000:
+        raise HTTPException(400, "url tidak valid")
+    cands: list[str] = []
+    m = re.search(r"(?:youtube\.com/(?:watch\?[^#]*v=|shorts/|embed/|live/)|youtu\.be/)([\w-]{6,})", u)
+    if m:
+        vid = m.group(1)
+        cands += [f"https://i.ytimg.com/vi/{vid}/maxresdefault.jpg",
+                  f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                  f"https://i.ytimg.com/vi/{vid}/mqdefault.jpg"]
+    # oEmbed bisa menyediakan thumbnail_url untuk YouTube & situs lain (noembed)
+    for ep in (f"https://www.youtube.com/oembed?url={quote(u, safe='')}&format=json",
+               f"https://noembed.com/embed?url={quote(u, safe='')}"):
+        try:
+            r = httpx.get(ep, timeout=10, headers={"User-Agent": config.API_USER_AGENT})
+            if r.status_code == 200:
+                t = str(r.json().get("thumbnail_url") or "").strip()
+                if t:
+                    cands.append(t)
+        except Exception:  # noqa: BLE001
+            pass
+    seen = set()
+    for c in cands:
+        if c in seen:
+            continue
+        seen.add(c)
+        try:
+            r = httpx.get(c, timeout=15, headers={"User-Agent": config.API_USER_AGENT},
+                          follow_redirects=True)
+            if r.status_code == 200 and r.headers.get("content-type", "").startswith("image/") \
+                    and len(r.content) > 500:
+                return Response(content=r.content,
+                                media_type=r.headers.get("content-type", "image/jpeg"))
+        except Exception:  # noqa: BLE001
+            continue
+    raise HTTPException(404, "thumbnail tidak ditemukan")
+
+
 def _video_key(url: str) -> str:
     """Normalisasi URL video → kunci ID (YouTube/TikTok/IG) untuk deteksi duplikat."""
     import re

@@ -364,10 +364,36 @@ async function fetchPreview() {
   $('pv-title').textContent = m.title || '(tanpa judul)';
   $('pv-channel').textContent = m.channel || '';
   $('pv-dur').textContent = m.duration ? `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, '0')}` : '';
-  if (m.thumbnail) { $('pv-img').src = m.thumbnail; $('pv-img').classList.remove('hidden'); }
-  else $('pv-img').classList.add('hidden');
+  showPreviewThumb(u, m.thumbnail);
   body.classList.remove('hidden');
   hint.textContent = 'Pratinjau metadata — belum ada render.';
+}
+
+// Rantai fallback thumbnail: maxres -> hq -> mq (YouTube) -> thumbnail metadata -> proxy backend.
+function ytVideoId(u) {
+  const m = (u || '').match(/(?:youtube\.com\/(?:watch\?[^ ]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,})/i);
+  return m ? m[1] : null;
+}
+function showPreviewThumb(u, thumb) {
+  const img = $('pv-img');
+  const id = ytVideoId(u);
+  const cands = [];
+  if (id) {
+    cands.push(`https://i.ytimg.com/vi/${id}/maxresdefault.jpg`,
+               `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+               `https://i.ytimg.com/vi/${id}/mqdefault.jpg`);
+  }
+  if (thumb) cands.push(thumb);
+  cands.push(media(`/video/thumbnail?url=${encodeURIComponent(u)}`));
+  const chain = [...new Set(cands)];
+  let i = 0;
+  img.classList.remove('hidden');
+  img.onerror = () => {
+    i += 1;
+    if (i < chain.length) img.src = chain[i];
+    else { img.classList.add('hidden'); img.onerror = null; }
+  };
+  img.src = chain[0];
 }
 
 // Fallback pratinjau tanpa backend: YouTube oEmbed -> noembed.com
