@@ -15,7 +15,13 @@ from config import FFMPEG, GROQ_STT_MODEL, PROVIDERS
 
 CHUNK_S = 20 * 60
 GEMINI_STT_MODEL = "gemini-3.5-flash-lite"
+GEMINI_STT_MODEL_FALLBACK = "gemini-2.5-flash"
+GEMINI_BACKOFF = (5, 12, 25)  # detik: retry ke-1, ke-2, ke-3 untuk HTTP 503/429
 GEMINI_API = "https://generativelanguage.googleapis.com/v1beta/models"
+
+
+class GeminiBusyError(RuntimeError):
+    """Gemini masih 503/429 setelah semua retry — pemicu auto-fallback."""
 
 # Prompt konteks STT: bahasa gaul Indonesia yang sering dicampur istilah Inggris.
 ID_SLANG_PROMPT = (
@@ -158,7 +164,7 @@ def _parse_gemini(data: dict) -> dict:
     }
 
 
-def gemini_chunk(path: Path, key: str, language, job) -> dict:
+def gemini_chunk(path: Path, key: str, language, job, model: str = GEMINI_STT_MODEL) -> dict:
     from config import explain_auth_error
     b64 = base64.b64encode(path.read_bytes()).decode("ascii")
     body = {
@@ -168,21 +174,31 @@ def gemini_chunk(path: Path, key: str, language, job) -> dict:
         ]}],
         "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
     }
-    url = f"{GEMINI_API}/{GEMINI_STT_MODEL}:generateContent"
+    url = f"{GEMINI_API}/{model}:generateContent"
     headers = {"x-goog-api-key": key, "Content-Type": "application/json"}
-    for attempt in range(4):
+    # 1x percobaan awal + maks 3 retry dengan backoff 5s/12s/25s untuk 503/429
+    for attempt in range(len(GEMINI_BACKOFF) + 1):
         job.check()
         r = httpx.post(url, headers=headers, json=body, timeout=httpx.Timeout(600, connect=20))
-        if r.status_code == 429 and attempt < 3:
-            wait = float(r.headers.get("retry-after", "10") or 10)
-            time.sleep(min(wait, 60))
-            continue
+        if r.status_code in (429, 503):
+            if attempt < len(GEMINI_BACKOFF):
+                wait = GEMINI_BACKOFF[attempt]
+                ra = r.headers.get("retry-after")
+                if ra:
+                    try:
+                        wait = max(wait, min(float(ra), 60))
+                    except (TypeError, ValueError):
+                        pass
+                time.sleep(wait)
+                continue
+            raise GeminiBusyError(
+                f"Transkrip Gemini sibuk terus (HTTP {r.status_code}) setelah {len(GEMINI_BACKOFF)} retry.")
         if r.status_code in (401, 403):
             raise RuntimeError(explain_auth_error("Gemini", r.status_code, r.text))
         if r.status_code >= 400:
             raise RuntimeError(f"Transkrip Gemini gagal (HTTP {r.status_code}): {r.text[:300]}")
         return _parse_gemini(r.json())
-    raise RuntimeError("Transkrip Gemini kena limit terus (HTTP 429). Coba lagi beberapa menit lagi.")
+    raise GeminiBusyError("Transkrip Gemini sibuk (HTTP 503/429) — semua percobaan habis.")
 
 
 def _chunk_loop(src: Path, duration: float, work: Path, language, job, emit,
@@ -227,8 +243,36 @@ def transcribe_online(src: Path, duration: float, work: Path, key: str, language
 def transcribe_gemini(src: Path, duration: float, work: Path, key: str, language, job, emit) -> dict:
     if not key:
         raise RuntimeError("API key Gemini belum diisi. Buka Pengaturan, isi key Gemini, lalu ulangi.")
-    return _chunk_loop(
-        src, duration, work, language, job, emit,
-        lambda p, lang, j: gemini_chunk(p, key, lang, j),
-        f"gemini:{GEMINI_STT_MODEL}", "online (Gemini)",
-    )
+    try:
+        return _chunk_loop(
+            src, duration, work, language, job, emit,
+            lambda p, lang, j: gemini_chunk(p, key, lang, j),
+            f"gemini:{GEMINI_STT_MODEL}", "online (Gemini)",
+        )
+    except GeminiBusyError as busy:
+        # Auto-fallback 1: Groq Whisper large-v3 bila API key Groq tersedia.
+        try:
+            import keys as _keys
+            groq_key = _keys.get("groq")
+        except Exception:  # noqa: BLE001
+            groq_key = None
+        if groq_key:
+            try:
+                return _chunk_loop(
+                    src, duration, work, language, job, emit,
+                    lambda p, lang, j: groq_chunk(p, groq_key, lang, j),
+                    f"groq:{GROQ_STT_MODEL} (fallback)", "online (Groq fallback)",
+                )
+            except Exception as e:  # noqa: BLE001
+                raise RuntimeError(
+                    f"{busy} Fallback Groq juga gagal: {e}") from None
+        # Auto-fallback 2: model Gemini cadangan sebelum menyerah.
+        try:
+            return _chunk_loop(
+                src, duration, work, language, job, emit,
+                lambda p, lang, j: gemini_chunk(p, key, lang, j, model=GEMINI_STT_MODEL_FALLBACK),
+                f"gemini:{GEMINI_STT_MODEL_FALLBACK} (fallback)", "online (Gemini fallback)",
+            )
+        except GeminiBusyError:
+            raise RuntimeError(
+                f"{busy} Model cadangan {GEMINI_STT_MODEL_FALLBACK} juga sibuk. Coba lagi beberapa menit lagi.") from None
