@@ -2012,38 +2012,41 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   border: 1px solid var(--line-2); container-type: inline-size;
 }
 .uni-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+/* posisi & ukuran presisi kanvas desain 1080×1920 (semua dalam % / cqw) */
 .uni-chan {
-  position: absolute; left: 19.9%; top: 5.47%; max-width: 62%;
-  font-size: 4.07cqw; font-weight: 800; color: #fff; white-space: nowrap;
+  position: absolute; left: 20%; top: 4.2%; max-width: 58%;
+  font-size: 2.78cqw; font-weight: 800; color: #fff; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis;
   text-shadow: 0 1px 3px rgba(0,0,0,.65), 0 0 2px rgba(0,0,0,.5);
 }
 .uni-titlebox {
-  position: absolute; left: 50%; top: 9.375%; width: 81.48%; height: 13.54%;
-  transform: translateX(-50%); background: #fff; border-radius: 1.7cqw;
+  position: absolute; left: 6.5%; width: 87%; top: 9.38%; height: 13.54%;
+  background: #fff; border-radius: 1.2cqw;
   display: flex; align-items: center; justify-content: center;
-  padding: 0 3.5cqw; box-sizing: border-box;
+  padding: 0 3cqw; box-sizing: border-box; overflow: hidden;
 }
 .uni-titlebox span {
   font-size: 7cqw; font-weight: 800; color: #111; text-align: center;
   line-height: 1.12; overflow: hidden; display: -webkit-box;
   -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
+  max-width: 100%;
 }
 .uni-video {
-  position: absolute; left: 50%; top: 29.17%; width: 79.63%;
-  transform: translateX(-50%); aspect-ratio: 16 / 9;
-  background: rgba(0,0,0,.4); border-radius: 1.4cqw; overflow: hidden;
+  position: absolute; left: 0; top: 29.17%; width: 100%;
+  aspect-ratio: 16 / 9;
+  background: rgba(0,0,0,.4); border-radius: 0; overflow: hidden;
 }
-.uni-video.square { aspect-ratio: 1 / 1; top: 24.22%; }
+.uni-video.square { left: 10.19%; width: 79.63%; top: 24.48%; aspect-ratio: 1 / 1; }
 .uni-video img.uv-frame, #uni-video-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #uni-logo {
-  position: absolute; left: 1.4cqw; top: 1.4cqw; height: 16%; width: auto;
-  max-width: 34%; object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6));
+  position: absolute; left: 2%; top: 2%; width: 12%; height: auto;
+  object-fit: contain; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6));
 }
 .uni-soc { position: absolute; inset: 0; pointer-events: none; }
 .uni-soc span {
-  position: absolute; font-size: 3.52cqw; font-weight: 700; color: #fff;
-  white-space: nowrap; text-shadow: 0 1px 3px rgba(0,0,0,.7);
+  position: absolute; max-width: 36%; font-size: 2.59cqw; font-weight: 700; color: #fff;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0,0,0,.7);
 }
 .uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }

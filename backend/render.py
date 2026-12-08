@@ -421,9 +421,10 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
     items = []
     chan = (clip.get("source_channel") or "").strip()
     if chan:
-        items.append({"text": chan, "x": int(215 * sx), "y": int(105 * sy), "an": 7,
+        # kanan ikon YouTube atas: X=216 (20%), Y=80 (4.2%), font 30px@1920
+        items.append({"text": chan, "x": int(216 * sx), "y": int(80 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(44 * sy))}"})
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(30 * sy))}"})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -433,19 +434,28 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
             usz = 0
         tsize = (max(20, min(200, int(round(usz * sy)))) if usz
                  else max(28, int(round(box["box_h"] * 0.36))))
+        # auto-fit: perkecil font agar teks tidak keluar kotak putih (±2 baris)
+        bw_box = box.get("box_w") or W
+        while tsize > 20:
+            est = len(box["title"]) * tsize * 0.52
+            lines = max(1, -(-est // max(1, bw_box * 0.9)))
+            if est / max(1, lines) <= bw_box * 0.9 and lines * tsize * 1.15 <= box["box_h"]:
+                break
+            tsize = int(tsize * 0.9)
         items.append({"text": box["title"], "x": W // 2,
                       "y": box["box_top"] + box["box_h"] // 2, "an": 5,
                       "style": "BrandTitle",
                       "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"})
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
-        for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
-                              "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
+        # baris1 Y=1345 (70%), baris2 Y=1485 (77.3%); kolom kiri X=167, kanan X=632
+        for key, (dx, dy) in {"youtube": (167, 1344), "facebook": (632, 1344),
+                              "instagram": (167, 1484), "tiktok": (632, 1484)}.items():
             t = str(chans.get(key) or "").strip()
             if t:
                 items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
                               "style": "BrandSm",
-                              "tags": f"\\fs{max(16, int(38 * sy))}"})
+                              "tags": f"\\fs{max(16, int(28 * sy))}"})
     return items or None
 
 
@@ -511,18 +521,20 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     uni_tpl = (brand.universal_path(str(_fmt_opts.get("uni_template") or ""))
                if fmt in ("template916", "square") else None)
     if uni_tpl:
-        # ===== Template Universal: frame 9:16 (atau stretch ke square) =====
+        # ===== Template Universal: frame 9:16 (atau square) =====
         # Koordinat desain asli 1080×1920, diskalakan per-sumbu ke output.
+        # Template Frame: video 16:9 full-width Y=560 (29.2%), tinggi 608 (31.6%).
+        # Square: video 860×860 di X=110 (10.2%), Y=470/1920 (24.5%).
         sx, sy = W / 1080.0, H / 1920.0
         if fmt == "square":
-            side = max(2, even(round(860 * min(sx, sy))))
-            vw = vh = side
-            vy = int(round(465 * sy))
+            vw = vh = max(2, even(round(860 * min(sx, sy))))
+            vx = int(round(110 * sx))
+            vy = int(round(470 * sy))
         else:
-            vw = even(round(860 * sx))
-            vh = even(round(vw * 9 / 16))
+            vw = W
+            vh = max(2, even(round(vw * 9 / 16)))
+            vx = 0
             vy = int(round(560 * sy))
-        vx = (W - vw) // 2
         idx = wm_idx
         parts = []
         extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(uni_tpl)]
@@ -532,27 +544,28 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                      f"crop={vw}:{vh},setsar=1[vw]")
         parts.append(f"[ubg][vw]overlay={vx}:{vy}:format=auto[ucmp]")
         cur = "ucmp"
-        # logo kreator: diskalakan proporsional di pojok kiri atas area video
+        # logo kreator: lebar = % lebar kanvas (default 12%), pojok kiri atas video (2%,2%)
         logo = str(_fmt_opts.get("creator_logo") or "").strip()
         if logo and Path(logo).is_file():
             try:
-                lsize = float(_fmt_opts.get("logo_size") or 0.16)
+                lsize = float(_fmt_opts.get("logo_size") or 0.12)
             except (TypeError, ValueError):
-                lsize = 0.16
-            lh = max(2, even(round(vh * max(0.03, min(0.6, lsize)))))
+                lsize = 0.12
+            lw = max(2, even(round(W * max(0.03, min(0.6, lsize)))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
-            parts.append(f"[{idx}:v]scale=-2:{lh}:flags=lanczos,format=rgba[ulo]")
-            pad = max(4, round(10 * sx))
-            parts.append(f"[{cur}][ulo]overlay={vx + pad}:{vy + pad}:format=auto[ucmp2]")
+            parts.append(f"[{idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[ulo]")
+            lpad = max(2, round(vw * 0.02))
+            tpad = max(2, round(vh * 0.02))
+            parts.append(f"[{cur}][ulo]overlay={vx + lpad}:{vy + tpad}:format=auto[ucmp2]")
             cur = "ucmp2"
             idx += 1
-        # kotak judul putih Y 180–440 (pusat 310) + teks hook di tengahnya
+        # kotak judul putih X=70–1010, Y=180–440 (pusat 310) + teks hook di tengahnya
         utitle = (str(_fmt_opts.get("title") or "").strip() or clip.get("hook_title") or "").strip()
         ubox = None
         if utitle:
-            bw2 = even(round(880 * sx))
+            bw2 = even(round(940 * sx))
             bh2 = max(2, even(round(260 * sy)))
-            bx2 = (W - bw2) // 2
+            bx2 = int(round(70 * sx))
             by2 = int(round(180 * sy))
             bxp = work / f"unibox_{clip['id']}.png"
             pngbox.rounded_rect_png(bxp, bw2, bh2, max(8, round(bh2 * 0.16)), "#FFFFFF", 255)
@@ -561,7 +574,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             parts.append(f"[{cur}][ubx]overlay={bx2}:{by2}:format=auto[ucmp3]")
             cur = "ucmp3"
             idx += 1
-            ubox = {"box_top": by2, "box_h": bh2, "title": utitle}
+            ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
         brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox)
         graph += ";" + ";".join(parts)
         base_label = cur

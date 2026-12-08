@@ -606,7 +606,7 @@ $('run').onclick = async () => {
       format: fmtChoice.get(),
       uni_template: UNI.template || null,
       creator_logo: UNI.logoPath || null,
-      logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 16) / 100) : null,
+      logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 12) / 100) : null,
       channel_names: uniChannelNames(),
       resolution: $('res').value,
       language: $('lang').value || null,
@@ -1206,7 +1206,8 @@ function fillFontSelects() {
 
 const UNI = { template: '', logoPath: '' };
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
-const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
+// posisi % kanvas 1080×1920: baris1 Y=1345 (70.0%), baris2 Y=1485 (77.3%)
+const UNI_SOC_POS = { youtube: [15.5, 70.0], facebook: [58.5, 70.0], instagram: [15.5, 77.3], tiktok: [58.5, 77.3] };
 
 function uniChannelNames() {
   const o = {};
@@ -1304,7 +1305,14 @@ function drawUniPreview() {
   if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
   else tt.style.fontFamily = '';
   tt.style.color = color;
-  tt.style.fontSize = `${(size / 10.8).toFixed(2)}cqw`;
+  // auto-fit: kecilkan font sampai teks muat di kotak putih (tinggi 13.54% kanvas)
+  const box = $('uni-titlebox');
+  let cqw = size / 10.8;
+  tt.style.fontSize = `${cqw.toFixed(2)}cqw`;
+  for (let i = 0; i < 24 && box && tt.scrollHeight > box.clientHeight - 2 && cqw > 8; i++) {
+    cqw -= 0.35;
+    tt.style.fontSize = `${cqw.toFixed(2)}cqw`;
+  }
   const pvImg = $('pv-img'), vi = $('uni-video-img');
   if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
     if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
@@ -1319,7 +1327,9 @@ function drawUniPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    lg.style.height = `${$('uni-logo-size').value}%`;
+    // slider = % lebar kanvas; logo di dalam video → konversi ke % lebar video
+    const canvasPct = Number($('uni-logo-size').value || 12);
+    lg.style.width = `${(canvasPct * (isSq ? 100 / 79.63 : 100)).toFixed(2)}%`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
@@ -1331,7 +1341,7 @@ function drawUniPreview() {
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     if (!v) return;
     const [dx, dy] = UNI_SOC_POS[k];
-    soc.append(el('span', { style: `left:${(dx / 10.8).toFixed(2)}%;top:${(dy / 19.2).toFixed(2)}%;` }, v));
+    soc.append(el('span', { style: `left:${dx}%;top:${dy}%;` }, v));
   });
 }
 
