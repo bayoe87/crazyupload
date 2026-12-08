@@ -47,6 +47,17 @@ def init():
     c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('tracking','rendering')")
     # upload yang terputus karena app ditutup: jadwalkan ulang
     c.execute("UPDATE upload_queue SET status='scheduled', updated_at=? WHERE status='uploading'", (now(),))
+    # caption_styles: pastikan kolom NOT NULL tidak pernah NULL (DB lama/korup)
+    for col, dflt in (("highlight_color", "#FACC15"), ("color", "#FFFFFF"),
+                      ("font_family", "Arial"), ("outline_color", "#000000")):
+        try:
+            c.execute(f"UPDATE caption_styles SET {col}=? WHERE {col} IS NULL", (dflt,))
+        except sqlite3.Error:
+            pass
+    try:
+        c.execute("UPDATE caption_styles SET font_size=88 WHERE font_size IS NULL")
+    except sqlite3.Error:
+        pass
     c.commit()
 
 

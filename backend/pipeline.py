@@ -176,13 +176,23 @@ def create_session(params: dict) -> dict:
             "font_size": int(sub_size) if sub_size else base.get("font_size"),
             "color": sub_color if sub_color.startswith("#") else base.get("color"),
         }
-        vals["font_size"] = max(20, min(220, int(vals["font_size"] or 88)))
+        vals["font_size"] = max(20, min(200, int(vals["font_size"] or 88)))
         csid = db.new_id()
+        b = base or {}
+        def _bv(k, default):
+            v = vals.get(k, b.get(k, default))
+            return v if v is not None else default
         db.exec_(
-            "INSERT INTO caption_styles(id, name, font_family, font_size, color, builtin, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,0,?,?)",
-            (csid, vals["name"], vals["font_family"] or "Arial", vals["font_size"],
-             vals["color"] or "#FFFFFF", db.now(), db.now()))
+            "INSERT INTO caption_styles(id, name, builtin, font_family, font_size, color, highlight_color, "
+            "outline_color, outline_px, bold, uppercase, box, words_per_line, position_y, template, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (csid, vals["name"], 0,
+             _bv("font_family", "Arial"), _bv("font_size", 88),
+             _bv("color", "#FFFFFF"), _bv("highlight_color", "#FACC15"),
+             _bv("outline_color", "#000000"), int(_bv("outline_px", 4)),
+             int(bool(_bv("bold", 1))), int(bool(_bv("uppercase", 0))), int(bool(_bv("box", 0))),
+             int(_bv("words_per_line", 0) or 0), float(_bv("position_y", 0.70)),
+             str(_bv("template", "") or ""), db.now(), db.now()))
         caption_csid = csid
     else:
         caption_csid = params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID
