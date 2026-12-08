@@ -572,6 +572,42 @@ def preview_meta(url: str):
         raise HTTPException(422, f"Pratinjau gagal: {e}") from None
 
 
+def _video_key(url: str) -> str:
+    """Normalisasi URL video → kunci ID (YouTube/TikTok/IG) untuk deteksi duplikat."""
+    import re
+    u = (url or "").strip()
+    m = re.search(r"(?:youtube\.com/(?:watch\?[^#]*v=|shorts/|embed/|live/)|youtu\.be/)([\w-]{6,})", u)
+    if m:
+        return "yt:" + m.group(1)
+    m = re.search(r"tiktok\.com/@[\w.]+/(?:video|photo)/(\d+)", u)
+    if m:
+        return "tt:" + m.group(1)
+    m = re.search(r"instagram\.com/(?:reel|reels|p|tv)/(\w+)", u)
+    if m:
+        return "ig:" + m.group(1)
+    return "url:" + u.lower()
+
+
+@app.get("/videos/check-history")
+def check_video_history(url: str):
+    """Cek apakah URL video sudah pernah berhasil diproses (punya klip done) di History."""
+    u = (url or "").strip()
+    if not u:
+        raise HTTPException(400, "url kosong")
+    key = _video_key(u)
+    rows = db.all_(
+        "SELECT s.id, s.title, s.source_url, s.created_at, s.stage, "
+        "(SELECT COUNT(*) FROM clips c WHERE c.session_id=s.id AND c.status='done') AS done_clips "
+        "FROM sessions s WHERE s.source_type='url' ORDER BY s.created_at DESC LIMIT 500")
+    for r in rows:
+        if _video_key(r["source_url"] or "") != key:
+            continue
+        if r["stage"] == "done" and (r["done_clips"] or 0) > 0:
+            return {"found": True, "session_id": r["id"], "title": r["title"] or "",
+                    "date": (r["created_at"] or "")[:10], "clips": r["done_clips"]}
+    return {"found": False}
+
+
 @app.get("/sessions")
 def list_sessions(limit: int = 50, offset: int = 0):
     rows = db.all_(

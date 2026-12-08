@@ -259,7 +259,7 @@ function setFile(p) {
   $('source-alt').classList.toggle('hidden', !!p);
   $('file-name').textContent = name;
   $('file-name').title = isWeb ? name : p || '';
-  if (p) $('url').value = '';
+  if (p) { $('url').value = ''; hideDupBanner(); }
   updateMultilinkUi();
   updateRunButton();
 }
@@ -276,9 +276,40 @@ $('url').addEventListener('input', () => {
 
 let pvTimer = null;
 let pvSeq = 0;
+let dupInfo = null; // {url, session_id, title, date, clips} bila link sudah pernah diproses
 function schedulePreview() {
   clearTimeout(pvTimer);
   pvTimer = setTimeout(fetchPreview, 900);
+}
+
+function dupMessage(d) {
+  const tgl = d.date ? new Date(d.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  return `Video ini sudah pernah berhasil diproses menjadi ${d.clips} potongan video momen${tgl ? ` pada ${tgl}` : ''} dan tersimpan di History. Apakah Anda tetap ingin memproses/mengunduhnya lagi?`;
+}
+
+function showDupBanner(d) {
+  const box = $('pv-dup');
+  if (!box) return;
+  $('pv-dup-msg').textContent = dupMessage(d);
+  box.classList.remove('hidden');
+}
+function hideDupBanner() {
+  dupInfo = null;
+  const box = $('pv-dup');
+  if (box) box.classList.add('hidden');
+}
+
+async function checkVideoHistory(u) {
+  dupInfo = null;
+  hideDupBanner();
+  if (!u.toLowerCase().startsWith('http')) return;
+  try {
+    const d = await api(`/videos/check-history?url=${encodeURIComponent(u)}`);
+    if (d && d.found) {
+      dupInfo = { url: u, session_id: d.session_id, title: d.title, date: d.date, clips: d.clips };
+      showDupBanner(dupInfo);
+    }
+  } catch { /* abaikan — cek riwayat opsional */ }
 }
 async function fetchPreview() {
   const u = ($('url').value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
@@ -287,8 +318,10 @@ async function fetchPreview() {
   if (!u.toLowerCase().startsWith('http')) {
     body.classList.add('hidden');
     hint.textContent = 'Tempel link untuk melihat detail video.';
+    checkVideoHistory('');
     return;
   }
+  checkVideoHistory(u);
   hint.textContent = 'Mengambil info video…';
   let m = null;
   try {
@@ -500,6 +533,7 @@ $('run').onclick = async () => {
   if (submitting) return;
   const links = parseUrlLines();
   const url = links[0] || '';
+  if (dupInfo && dupInfo.url === url) { openDupModal(); return; }
   if (!links.length && !filePath) return toast('Tempel link video atau pilih file dulu.', true);
   if (links.length > 10) return toast('Maksimal 10 link video dalam satu sesi multi-link.', true);
   submitting = true;
@@ -546,6 +580,30 @@ $('run').onclick = async () => {
     updateRunButton();
   }
 };
+
+// ---------- History Duplicate Guard: banner & modal ----------
+
+function openDupModal() {
+  if (!dupInfo) return;
+  $('dup-msg').textContent = dupMessage(dupInfo);
+  $('dup-modal').classList.remove('hidden');
+}
+$('pv-dup-view') && ($('pv-dup-view').onclick = () => {
+  if (dupInfo) { openSession(dupInfo.session_id); hideDupBanner(); }
+});
+$('pv-dup-hide') && ($('pv-dup-hide').onclick = hideDupBanner);
+$('dup-view') && ($('dup-view').onclick = () => {
+  $('dup-modal').classList.add('hidden');
+  if (dupInfo) { const sid = dupInfo.session_id; hideDupBanner(); openSession(sid); }
+});
+$('dup-again') && ($('dup-again').onclick = () => {
+  $('dup-modal').classList.add('hidden');
+  hideDupBanner();
+  $('run').click();
+});
+$('dup-modal') && $('dup-modal').addEventListener('click', (ev) => {
+  if (ev.target === $('dup-modal')) $('dup-modal').classList.add('hidden');
+});
 
 // ---------- sesi: progres + galeri ----------
 

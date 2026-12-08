@@ -97,6 +97,11 @@
             <span class="hint tnum" id="pv-dur"></span>
           </div>
         </div>
+        <div id="pv-dup" class="pv-dup hidden">
+          <span id="pv-dup-msg" class="grow"></span>
+          <button class="ghost sm" id="pv-dup-view" type="button">Lihat Hasil di History</button>
+          <button class="ghost sm" id="pv-dup-hide" type="button">Abaikan</button>
+        </div>
       </div>
 
       <div class="panel">
@@ -1107,6 +1112,18 @@
     </div>
     <div class="wl-foot">
       <button type="button" class="primary wl-enter" id="wl-enter">Mulai</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dialog duplikat video -->
+<div id="dup-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dup-title">
+  <div class="modal-card">
+    <h2 id="dup-title">Video sudah pernah diproses</h2>
+    <p class="hint" id="dup-msg"></p>
+    <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
+      <button class="ghost" id="dup-view" type="button">Lihat Hasil di History</button>
+      <button class="primary" id="dup-again" type="button">Tetap Proses Ulang</button>
     </div>
   </div>
 </div>
