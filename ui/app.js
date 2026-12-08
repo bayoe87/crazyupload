@@ -895,6 +895,7 @@ async function loadSettings() {
   for (const [k, p] of Object.entries(st.providers)) prov.append(el('option', { value: k, selected: k === st.settings.provider }, p.label));
   $('model').value = st.settings.model;
   fillModels(st.settings.provider);
+  fillGmodel();
   if (st.keys[st.settings.provider] && !DYNAMIC_MODELS[st.settings.provider]) {
     fetchProviderModels(st.settings.provider, true);
   }
@@ -983,6 +984,7 @@ async function fetchProviderModels(provider, silent = false) {
     if (r.ok && Array.isArray(r.models) && r.models.length) {
       DYNAMIC_MODELS[provider] = { models: r.models, fromApi: true };
       if ($('provider').value === provider) fillModels(provider);
+      if (provider === 'groq') fillGmodel();
       if (!silent) toast(`${r.models.length} model dimuat dari API key ${settingsCache.providers[provider].label}.`);
     } else {
       if (stEl) stEl.textContent = '';
@@ -1016,6 +1018,50 @@ $('model').addEventListener('change', async () => {
   syncModelChips();
   await api('/settings', { method: 'PUT', body: { model: m } });
   toast('Model disimpan.');
+  refreshRunNote();
+});
+
+// ---------- Model AI Groq (Cari Momen) ----------
+function fillGmodel() {
+  const sel = $('gmodel');
+  if (!sel) return;
+  const dyn = (DYNAMIC_MODELS.groq && DYNAMIC_MODELS.groq.models) ||
+    (settingsCache && settingsCache.providers && settingsCache.providers.groq &&
+     settingsCache.providers.groq.models) || [];
+  const cur = (settingsCache && settingsCache.settings && settingsCache.settings.model) || '';
+  sel.innerHTML = '';
+  dyn.forEach((m) => sel.append(el('option', { value: m, selected: m === cur }, m)));
+  if (cur && !dyn.includes(cur)) sel.append(el('option', { value: cur, selected: true }, `${cur} (tersimpan)`));
+  if (!sel.value && dyn.length) sel.value = dyn[0];
+}
+
+$('check-groq-models').onclick = async () => {
+  const btn = $('check-groq-models');
+  btn.disabled = true;
+  btn.textContent = 'Mengecek…';
+  try {
+    const r = await api('/settings/models/groq');
+    if (r.ok && Array.isArray(r.models) && r.models.length) {
+      DYNAMIC_MODELS.groq = { models: r.models, fromApi: true };
+      fillGmodel();
+      toast(`${r.models.length} model Groq tersedia di akunmu.`);
+    } else {
+      toast(r.message || 'Gagal memuat model Groq.', true);
+    }
+  } catch (e) {
+    toast(e.message, true);
+  }
+  btn.disabled = false;
+  btn.textContent = 'Cek Model Tersedia';
+};
+
+$('gmodel').addEventListener('change', async () => {
+  const m = $('gmodel').value;
+  if (!m) return;
+  await api('/settings', { method: 'PUT', body: { provider: 'groq', model: m } });
+  $('model').value = m;
+  syncModelChips();
+  toast('Model AI Groq disimpan.');
   refreshRunNote();
 });
 $('pick-out').onclick = async () => {

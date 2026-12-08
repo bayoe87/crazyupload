@@ -20,6 +20,61 @@ PROVIDER_WINDOW_WORDS = {
     "openrouter": 2400,  # aman untuk beragam model gratis di OpenRouter
 }
 
+# ---------- Auto-resolve model chat Groq yang benar-benar tersedia di akun ----------
+# Model default bisa di-rename/dihapus Groq -> 404. Kita cek GET /models lalu
+# pilih berdasarkan prioritas, dan pakai sebagai fallback otomatis.
+GROQ_CHAT_PRIORITY = (
+    "llama-3.3", "llama-4", "qwen", "gemma2-9b-it", "gemma",
+    "llama-3.1-8b-instant", "llama-3.1", "llama", "mixtral", "compound",
+)
+GROQ_MODEL_SKIP = ("whisper", "guard", "tts", "playai", "orpheus", "safeguard", "prompt-guard")
+_groq_model_cache: dict = {}
+
+
+def groq_chat_models(key: str, job=None) -> list[str]:
+    """Daftar model chat yang tersedia di akun Groq (bukan model audio/guard)."""
+    from config import api_headers
+    r = httpx.get(
+        PROVIDERS["groq"]["base"] + "/models",
+        headers=api_headers("groq", key),
+        timeout=httpx.Timeout(20, connect=10),
+    )
+    if r.status_code != 200:
+        raise RuntimeError(f"Gagal memuat model Groq (HTTP {r.status_code})")
+    ids = []
+    for item in (r.json().get("data") or []):
+        mid = str(item.get("id") or "").strip()
+        if mid and not any(s in mid.lower() for s in GROQ_MODEL_SKIP):
+            ids.append(mid)
+    return ids
+
+
+def pick_groq_model(ids: list[str], preferred: str | None = None) -> str | None:
+    avail = [m for m in ids if not any(s in m.lower() for s in GROQ_MODEL_SKIP)]
+    if preferred and preferred in avail:
+        return preferred
+    for token in GROQ_CHAT_PRIORITY:
+        for m in avail:
+            if token in m.lower():
+                return m
+    return avail[0] if avail else (preferred or None)
+
+
+def resolve_groq_model(key: str, preferred: str | None = None, job=None) -> str | None:
+    """Model chat Groq terbaik yang tersedia; cache per API key. Gagal -> preferred."""
+    cache_key = (key or "")[:24]
+    if cache_key in _groq_model_cache:
+        return _groq_model_cache[cache_key]
+    try:
+        if job:
+            job.check()
+        ids = groq_chat_models(key, job)
+        picked = pick_groq_model(ids, preferred)
+    except Exception:  # noqa: BLE001
+        picked = preferred
+    _groq_model_cache[cache_key] = picked
+    return picked
+
 SYSTEM = """Kamu editor video pendek (TikTok, Reels, Shorts) yang sangat paham apa yang bikin orang berhenti scroll.
 Tugasmu: dari transkrip bernomor, pilih momen yang paling layak jadi klip berdiri sendiri.
 
@@ -149,6 +204,14 @@ def chat(provider, model, key, system, user, job, json_mode=True):
             continue
         if r.status_code in (401, 403):
             raise AuthError(explain_auth_error(p["label"], r.status_code, r.text))
+        if provider == "groq" and r.status_code in (400, 404):
+            # Model default mungkin sudah tidak tersedia di akun -> resolve ulang
+            if "does not exist" in r.text or "not have access" in r.text or "invalid_model" in r.text:
+                alt = resolve_groq_model(key, model, job)
+                if alt and alt != model:
+                    model = alt
+                    body["model"] = alt
+                    continue
         if r.status_code == 400 and json_mode and any(
                 k in r.text for k in ("json_validate_failed", "response_format", "failed_generation")):
             # mode JSON ditolak / jawaban kosong: ulangi tanpa mode JSON, JSON dibaca manual
@@ -323,6 +386,11 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
     units = build_units(transcript["words"])
     win_limit = PROVIDER_WINDOW_WORDS.get(provider, WINDOW_WORDS)
     wins = windows(units, limit=win_limit)
+    if provider == "groq":
+        resolved = resolve_groq_model(key, model, job)
+        if resolved and resolved != model:
+            emit("log", text=f"Model '{model}' tidak tersedia di akun Groq -> pakai '{resolved}'")
+            model = resolved
     emit("log", text=f"AI {PROVIDERS[provider]['label']} ({model}): {len(wins)} bagian transkrip (maks {win_limit} kata/bagian)")
     prompt = (prompt or "").strip()[:300]
     if compile_mode:
@@ -427,6 +495,10 @@ Balas HANYA JSON: {"titles": ["...", "...", "..."]}"""
 def regenerate_titles(text, current, provider, model, key, job, hint=None):
     if not key:
         raise RuntimeError(f"API key {PROVIDERS[provider]['label']} belum diisi. Buka Pengaturan.")
+    if provider == "groq":
+        resolved = resolve_groq_model(key, model, job)
+        if resolved:
+            model = resolved
     user = f"Judul sekarang: {current}\n"
     if hint:
         user += f"Arahan tambahan: {hint}\n"

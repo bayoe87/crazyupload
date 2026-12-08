@@ -228,9 +228,9 @@ def create_session(params: dict) -> dict:
     provider = params.get("provider") or st.get("provider") or "groq"
     if provider == "gemini":
         provider = "groq"
-    model = params.get("model") or st.get("model") or "llama-3.3-70b-versatile"
+    model = params.get("model") or st.get("model") or "llama-3.1-8b-instant"
     if str(model).startswith("gemini"):
-        model = "llama-3.3-70b-versatile"
+        model = "llama-3.1-8b-instant"
     tmode = params.get("transcribe_mode") or st.get("transcribe_mode") or "groq"
     if tmode in ("online", "gemini"):
         tmode = "groq"

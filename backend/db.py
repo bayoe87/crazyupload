@@ -47,7 +47,7 @@ def init():
     c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('tracking','rendering')")
     # Normalisasi sesi lama: provider Gemini -> Groq, mode transkrip lama -> groq
     try:
-        c.execute("UPDATE sessions SET provider='groq', model='llama-3.3-70b-versatile' WHERE provider='gemini'")
+        c.execute("UPDATE sessions SET provider='groq', model='llama-3.1-8b-instant' WHERE provider='gemini'")
         c.execute("UPDATE sessions SET transcribe_mode='groq' WHERE transcribe_mode IN ('online','gemini')")
     except sqlite3.Error:
         pass
@@ -278,7 +278,7 @@ def update(table: str, id_: str, fields: dict, key: str = "id", *, transaction=N
 
 DEFAULT_SETTINGS = {
     "provider": "groq",
-    "model": "llama-3.3-70b-versatile",
+    "model": "llama-3.1-8b-instant",
     "transcribe_mode": "groq",
     "output_dir": None,  # None = Videos\Klipku
     "clip_count": 5,

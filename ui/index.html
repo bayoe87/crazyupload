@@ -946,6 +946,16 @@
             <div id="model-chips" class="model-chips"></div>
           </div>
         </div>
+        <div class="grid2" style="margin-top:10px">
+          <div>
+            <div class="row between">
+              <label class="lbl" for="gmodel">Model AI Groq (Cari Momen)</label>
+              <button class="ghost xs" id="check-groq-models" type="button" title="Muat daftar model chat yang tersedia di akun Groq kamu">Cek Model Tersedia</button>
+            </div>
+            <select id="gmodel"></select>
+            <p class="hint">Otomatis mendeteksi model Groq yang aktif di akunmu (llama-3.3 / llama-4 / qwen / gemma / llama-3.1-8b-instant). Dipakai untuk cari momen viral &amp; judul hook.</p>
+          </div>
+        </div>
         <h3>API key</h3>
         <p class="hint desktop-only">Disimpan aman di Keychain / Credential Manager sistem. <b>Groq</b> adalah AI utama untuk transkrip (Whisper large-v3), pencarian momen viral, dan judul hook. Kamu juga bisa pakai <b>OpenRouter</b> sebagai AI alternatif. Tanpa key apa pun, pilih Mode Transkrip <b>Offline</b>.</p>
         <p class="hint hidden" id="web-keys-note">Key yang dimasukkan di sini berlaku sampai container dimulai ulang. Key Groq juga dipakai untuk transkrip online.</p>
