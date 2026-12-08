@@ -255,11 +255,10 @@
       <div class="panel">
         <h2><span class="num">8</span>Transkrip AI</h2>
         <div class="seg wrap" id="trprov" role="radiogroup" aria-label="Provider transkrip">
-          <button type="button" data-v="gemini" class="on">Gemini Flash</button>
-          <button type="button" data-v="groq">Groq Whisper</button>
+          <button type="button" data-v="groq" class="on">Groq Whisper</button>
           <button type="button" data-v="offline">Offline</button>
         </div>
-        <p class="hint" id="tr-hint">Gemini memisahkan pembicara &amp; menerjemahkan. Groq = Whisper large-v3 (API key di Pengaturan).</p>
+        <p class="hint" id="tr-hint">Groq = Whisper large-v3 (API key di Pengaturan). Offline = transkrip di laptop tanpa key.</p>
       </div>
 
       <div class="panel">
@@ -948,8 +947,8 @@
           </div>
         </div>
         <h3>API key</h3>
-        <p class="hint desktop-only">Disimpan aman di Keychain / Credential Manager sistem. Kamu bebas pakai <b>Gemini</b>, <b>OpenRouter</b>, atau <b>Groq</b> sebagai AI utama. Untuk transkrip online pilih <b>Groq</b> atau <b>Gemini</b> di Mode Transkrip di bawah (keduanya memakai key yang sudah tersimpan di sini). Tanpa key apa pun, pilih Mode Transkrip <b>Offline</b>.</p>
-        <p class="hint hidden" id="web-keys-note">Key yang dimasukkan di sini berlaku sampai container dimulai ulang. Key Groq/Gemini juga dipakai untuk transkrip online.</p>
+        <p class="hint desktop-only">Disimpan aman di Keychain / Credential Manager sistem. <b>Groq</b> adalah AI utama untuk transkrip (Whisper large-v3), pencarian momen viral, dan judul hook. Kamu juga bisa pakai <b>OpenRouter</b> sebagai AI alternatif. Tanpa key apa pun, pilih Mode Transkrip <b>Offline</b>.</p>
+        <p class="hint hidden" id="web-keys-note">Key yang dimasukkan di sini berlaku sampai container dimulai ulang. Key Groq juga dipakai untuk transkrip online.</p>
         <div id="keys"></div>
       </div>
       <div class="panel">
@@ -958,8 +957,7 @@
           <div>
             <label class="lbl" for="tr-mode">Mode</label>
             <select id="tr-mode">
-              <option value="online">Online - Groq (cepat, butuh key Groq)</option>
-              <option value="gemini">Online - Gemini (pakai key Gemini)</option>
+              <option value="groq">Online - Groq Whisper (cepat, butuh key Groq)</option>
               <option value="offline">Offline (di laptop ini, tanpa key)</option>
             </select>
           </div>

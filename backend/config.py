@@ -32,14 +32,8 @@ PROVIDERS = {
     "groq": {
         "label": "Groq",
         "base": "https://api.groq.com/openai/v1",
-        "models": ["openai/gpt-oss-120b", "llama-3.3-70b-versatile", "openai/gpt-oss-20b"],
+        "models": ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
         "key_url": "https://console.groq.com/keys",
-    },
-    "gemini": {
-        "label": "Gemini",
-        "base": "https://generativelanguage.googleapis.com/v1beta/openai",
-        "models": ["gemini-3.5-flash-lite"],
-        "key_url": "https://aistudio.google.com/apikey",
     },
     "openrouter": {
         "label": "OpenRouter",
@@ -73,7 +67,7 @@ def explain_auth_error(label: str, status_code: int, text: str = "") -> str:
         if any(k in low for k in ("1010", "cloudflare", "<html", "<!doctype", "access denied", "blocked", "country", "region", "unsupported_region")):
             return (
                 f"{label} diblokir oleh Cloudflare/jaringan (HTTP 403). "
-                "Coba matikan VPN/WARP, ganti jaringan/hotspot HP, atau pakai Gemini gratis."
+                "Coba matikan VPN/WARP atau ganti jaringan/hotspot HP."
             )
         detail = ""
         try:
@@ -82,6 +76,6 @@ def explain_auth_error(label: str, status_code: int, text: str = "") -> str:
             detail = (err.get("message") if isinstance(err, dict) else str(err or "")).strip()[:160]
         except Exception:  # noqa: BLE001
             detail = (text or "").strip()[:140]
-        return f"Ditolak {label} (HTTP 403){': ' + detail if detail else ' — cek izin API key / status akun atau coba Gemini gratis.'}"
+        return f"Ditolak {label} (HTTP 403){': ' + detail if detail else ' — cek izin API key / status akun Groq.'}"
     return f"Ditolak (HTTP {status_code})"
 

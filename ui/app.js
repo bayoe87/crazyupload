@@ -503,16 +503,16 @@ async function refreshRunNote() {
   try {
     const st = await api('/settings');
     settingsCache = st;
-    const tm = st.settings.transcribe_mode || 'online';
-    const want = ['gemini', 'groq', 'offline'].includes(tm) ? tm : 'gemini';
+    const tm = ['groq', 'offline'].includes(st.settings.transcribe_mode) ? st.settings.transcribe_mode : 'groq';
+    const want = tm;
     if (trChoice.get() !== want) trChoice.set(want);
     const p = st.settings.provider;
     const tmode = tm;
     const offline = tmode === 'offline';
-    const trProvider = tmode === 'gemini' ? 'gemini' : 'groq';
+    const trProvider = 'groq';
     const missing = [];
     if (!offline && !st.keys[trProvider]) {
-      missing.push(`API key ${st.providers[trProvider].label} untuk transkrip online (atau ubah Transkrip ke ${tmode === 'gemini' ? 'Groq/Offline' : 'Gemini/Offline'})`);
+      missing.push(`API key ${st.providers[trProvider].label} untuk transkrip online (atau ubah Transkrip ke Offline)`);
     }
     if (offline && !st.settings.whisper[st.settings.whisper_model].installed) missing.push('model transkrip offline');
     if (!st.keys[p] && !(p === trProvider && !offline && missing.length)) missing.push(`API key ${st.providers[p].label}`);
@@ -523,7 +523,7 @@ async function refreshRunNote() {
       box.append(el('span', { class: 'warn' }, `Belum siap: ${missing.join(', ')}.`),
         el('button', { class: 'ghost sm', onclick: () => show('settings') }, 'Buka Pengaturan'));
     } else {
-      box.append(el('span', {}, `AI ${st.providers[p].label} · transkrip ${offline ? 'offline' : tmode === 'gemini' ? 'Gemini' : 'Groq'} · hasil ke ${st.settings.output_dir_effective}`));
+      box.append(el('span', {}, `AI ${st.providers[p].label} · transkrip ${offline ? 'offline' : 'Groq Whisper'} · hasil ke ${st.settings.output_dir_effective}`));
     }
   } catch { /* backend belum siap */ }
   updateRunButton();
@@ -558,7 +558,7 @@ $('run').onclick = async () => {
       hook_clip_on: $('hook-clip').checked,
       prompt: focusPrompt(),
       compile_mode: compile,
-      transcribe_mode: trChoice.get() || 'gemini',
+      transcribe_mode: trChoice.get() || 'groq',
       ...titleStyleOpts(),
       ...subStyleOpts(),
     };
@@ -3058,7 +3058,7 @@ $('ed-back').onclick = () => openSession(ED.clip.session_id);
 
 let modelTimer = null;
 function fillTranscribe(st) {
-  $('tr-mode').value = st.transcribe_mode || 'online';
+  $('tr-mode').value = ['groq', 'offline'].includes(st.transcribe_mode) ? st.transcribe_mode : 'groq';
   const sel = $('tr-model');
   sel.innerHTML = '';
   Object.entries(st.whisper).forEach(([k, m]) => sel.append(el('option', { value: k, selected: k === st.whisper_model }, m.label)));
@@ -3099,10 +3099,8 @@ $('tr-mode').addEventListener('change', async () => {
   let warn = null;
   if (mode === 'offline' && !st.settings.whisper[st.settings.whisper_model].installed) {
     warn = 'Mode offline aktif. Unduh modelnya dulu sebelum Run pipeline.';
-  } else if (mode === 'gemini' && !st.keys.gemini) {
-    warn = 'API key Gemini belum diisi — isi dulu di bagian API key di atas.';
-  } else if (mode === 'online' && !st.keys.groq) {
-    warn = 'API key Groq belum diisi — isi dulu atau pilih mode Gemini/Offline.';
+  } else if (mode === 'groq' && !st.keys.groq) {
+    warn = 'API key Groq belum diisi — isi dulu di bagian API key di atas.';
   }
   toast(warn || 'Mode transkrip disimpan.');
   refreshRunNote();

@@ -16,7 +16,6 @@ from proc import Cancelled
 DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65), "60-90": (55, 95)}
 WINDOW_WORDS = 1800
 PROVIDER_WINDOW_WORDS = {
-    "gemini": 18000,     # konteks 1M token: video 1-2 jam cukup 1-2 request (hemat kuota & konteks utuh)
     "groq": 1800,        # jaga batas TPM tier gratis Groq
     "openrouter": 2400,  # aman untuk beragam model gratis di OpenRouter
 }

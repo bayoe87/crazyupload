@@ -45,6 +45,12 @@ def init():
         (now(),),
     )
     c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('tracking','rendering')")
+    # Normalisasi sesi lama: provider Gemini -> Groq, mode transkrip lama -> groq
+    try:
+        c.execute("UPDATE sessions SET provider='groq', model='llama-3.3-70b-versatile' WHERE provider='gemini'")
+        c.execute("UPDATE sessions SET transcribe_mode='groq' WHERE transcribe_mode IN ('online','gemini')")
+    except sqlite3.Error:
+        pass
     # upload yang terputus karena app ditutup: jadwalkan ulang
     c.execute("UPDATE upload_queue SET status='scheduled', updated_at=? WHERE status='uploading'", (now(),))
     # caption_styles: pastikan kolom NOT NULL tidak pernah NULL (DB lama/korup)
@@ -272,8 +278,8 @@ def update(table: str, id_: str, fields: dict, key: str = "id", *, transaction=N
 
 DEFAULT_SETTINGS = {
     "provider": "groq",
-    "model": "openai/gpt-oss-120b",
-    "transcribe_mode": "online",
+    "model": "llama-3.3-70b-versatile",
+    "transcribe_mode": "groq",
     "output_dir": None,  # None = Videos\Klipku
     "clip_count": 5,
     "clip_duration": "30-60",
@@ -292,6 +298,13 @@ def get_settings() -> dict:
     out = dict(DEFAULT_SETTINGS)
     for r in all_("SELECT key, value FROM settings"):
         out[r["key"]] = json.loads(r["value"])
+    # Normalisasi provider/mode lama: Gemini & 'online' -> Groq
+    if out.get("provider") == "gemini":
+        out["provider"] = "groq"
+        if str(out.get("model") or "").startswith("gemini"):
+            out["model"] = DEFAULT_SETTINGS["model"]
+    if out.get("transcribe_mode") in ("online", "gemini"):
+        out["transcribe_mode"] = "groq"
     return out
 
 

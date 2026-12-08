@@ -180,8 +180,11 @@ def put_settings(body: SettingsIn):
         raise HTTPException(400, "Pilih resolusi video")
     if "provider" in data and data["provider"] not in PROVIDERS:
         raise HTTPException(400, "provider tidak dikenal")
-    if "transcribe_mode" in data and data["transcribe_mode"] not in ("online", "offline", "gemini", "groq"):
-        raise HTTPException(400, "mode transkrip tidak dikenal")
+    if "transcribe_mode" in data:
+        if data["transcribe_mode"] in ("online", "gemini"):
+            data["transcribe_mode"] = "groq"
+        if data["transcribe_mode"] not in ("offline", "groq"):
+            raise HTTPException(400, "mode transkrip tidak dikenal")
     if "cookies_mode" in data and data["cookies_mode"] not in fetch.COOKIES_MODES:
         raise HTTPException(400, "mode cookies tidak dikenal")
     if config.WEB and data.get("cookies_mode") == "browser":
@@ -343,7 +346,6 @@ def ytdlp_do_update():
 
 
 def _filter_provider_models(provider: str, data: list) -> list[str]:
-    import re
     defaults = list(PROVIDERS[provider]["models"])
     raw_ids = []
     for item in data or []:
@@ -352,8 +354,6 @@ def _filter_provider_models(provider: str, data: list) -> list[str]:
         mid = str(item.get("id") or "").strip()
         if not mid:
             continue
-        if provider == "gemini" and mid.startswith("models/"):
-            mid = mid[7:]
         raw_ids.append(mid)
 
     seen = set()
@@ -362,26 +362,6 @@ def _filter_provider_models(provider: str, data: list) -> list[str]:
         if m not in seen:
             seen.add(m)
             uniq.append(m)
-
-    if provider == "gemini":
-        skip = ("embedding", "imagen", "veo", "aqa", "tts", "whisper", "audio", "lyria",
-                "robotics", "computer-use", "live", "tuning", "image-generation", "deep-research")
-        filtered = [
-            m for m in uniq
-            if m.lower().startswith(("gemini-", "gemma-")) and not any(s in m.lower() for s in skip)
-        ]
-
-        def _gem_key(m: str):
-            ml = m.lower()
-            is_gem = 0 if ml.startswith("gemini-") else 1
-            nums = [int(x) for x in re.findall(r"\d+", ml)[:2]]
-            ver = tuple(-n for n in (nums + [0, 0])[:2])
-            is_preview = 1 if any(t in ml for t in ("preview", "exp", "001", "002")) else 0
-            tier = 0 if "flash" in ml and "lite" not in ml else 1 if "flash-lite" in ml else 2 if "pro" in ml else 3
-            return (is_gem, ver, is_preview, tier, ml)
-
-        filtered.sort(key=_gem_key)
-        return filtered or defaults
 
     if provider == "groq":
         skip = ("whisper", "playai-tts", "orpheus", "prompt-guard", "llama-guard", "safeguard")
@@ -537,8 +517,11 @@ def create_session(body: SessionIn):
         raise HTTPException(400, "bahasa terjemahan subtitle tidak dikenal")
     if body.clip_count is not None and not 1 <= body.clip_count <= 10:
         raise HTTPException(400, "Jumlah klip 1 sampai 10")
-    if body.transcribe_mode and body.transcribe_mode not in ("online", "offline", "gemini", "groq"):
-        raise HTTPException(400, "mode transkrip tidak dikenal")
+    if body.transcribe_mode:
+        if body.transcribe_mode in ("online", "gemini"):
+            body.transcribe_mode = "groq"
+        if body.transcribe_mode not in ("offline", "groq"):
+            raise HTTPException(400, "mode transkrip tidak dikenal")
     payload = body.model_dump()
     if clean_urls:
         payload["url"] = clean_urls[0]
