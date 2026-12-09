@@ -1476,8 +1476,8 @@ async function edtTplRender() {
     EDT.uniTpls.forEach((t) =>
       grid.append(edtTplBtn(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`), 'uni')));
     if (EDT.format === 'template916') {
-      // hanya kartu "Tanpa BG" — daftar background 9:16 dinonaktifkan
-      grid.append(edtTplBtn('', 'Tanpa BG', null, 'brand'));
+      if (EDT.brandTpl) EDT.brandTpl = '';
+      edtPreviewSync();
     }
   }
   // tandai kartu aktif (uni & brand)
