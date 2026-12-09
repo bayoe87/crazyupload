@@ -1522,7 +1522,7 @@ function drawViralPreview() {
   }
   // tinggi panel facecam mengikuti slider "Tinggi bagian facecam"
   if (isGaming) {
-    const sp = Number(($('split') && $('split').value) || 40);
+    const sp = Number(($('split') && $('split').value) || 50);
     vl.style.setProperty('--fc', `${Math.max(25, Math.min(60, sp))}%`);
   } else {
     vl.style.removeProperty('--fc');

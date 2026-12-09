@@ -2190,14 +2190,16 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   padding: 4px 12px; border-radius: 6px; background: rgba(0,0,0,.55);
   color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 2px;
 }
-.vf-gaming #vf-img { top: 0; bottom: auto; height: var(--fc, 40%); object-fit: cover; }
+.vf-gaming #vf-img { top: 0; bottom: auto; height: var(--fc, 50%); object-fit: cover; object-position: center center; }
 .vf-gaming #vf-game {
-  display: block; top: calc(var(--fc, 40%) + 4px); bottom: 0; height: auto;
+  display: block; top: calc(var(--fc, 50%) + 4px); bottom: 0; height: auto;
+  object-position: center center;
 }
-.vf-gaming .vf-sep { display: block; top: var(--fc, 40%); }
-.vf-gaming .vf-fc-tag { display: block; top: calc(var(--fc, 40%) - 42px); }
+.vf-gaming .vf-sep { display: block; top: var(--fc, 50%); }
+.vf-gaming .vf-fc-tag { display: block; top: calc(var(--fc, 50%) - 42px); }
 .vf-gaming .vf-title {
-  left: 60px; top: calc(var(--fc, 40%) - 6%); width: 960px; height: 32%;
+  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: 960px; height: 34%;
 }
 
 /* ---------- mode Landscape: kanvas virtual 1920×1080 ---------- */

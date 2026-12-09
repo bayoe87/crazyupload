@@ -325,7 +325,7 @@ def create_session(params: dict) -> dict:
         "resolution": params.get("resolution") or st.get("resolution") or "1080p",
         "subtitle_on": 1 if params.get("subtitle_on", True) else 0,
         "subtitle_lang": sub_lang,
-        "gaming_split": float(params.get("gaming_split") or 0.40),
+        "gaming_split": float(params.get("gaming_split") or 0.50),
         "caption_style_id": caption_csid,
         "title_overlay": 1 if params.get("title_overlay") else 0,
         "hook_clip_on": 1 if params.get("hook_clip_on") else 0,
@@ -347,7 +347,7 @@ def retry(session_id):
     opts = json.loads(s.get("opts") or "{}")
     st = db.get_settings()
     opts = {"format": "face916", "resolution": st["resolution"], "subtitle_on": 1, "subtitle_lang": "",
-            "gaming_split": 0.40,
+            "gaming_split": 0.50,
             "caption_style_id": st.get("caption_style_id") or styles.DEFAULT_ID, "title_overlay": 0,
             "hook_clip_on": 0, "prompt": "", "compile_mode": 0, "urls": [], **opts}
     # pakai pengaturan terbaru: biasanya user baru memperbaiki key/mode/provider sebelum Coba lagi

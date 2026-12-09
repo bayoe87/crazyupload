@@ -161,7 +161,7 @@ def manual_fill(sw, sh, ratio, opts):
     return tracking._fit(w, h, (sw - w) * opts.get("x", 0.5), (sh - h) * opts.get("y", 0.5), sw, sh)
 
 
-def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gaming_crop=None, framing=None):
+def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None):
     """Koordinat crop (w,h,x,y) dan tinggi panel dalam piksel output untuk editor dan FFmpeg."""
     opts = framing or {}
     mode = opts.get("mode", "auto")
@@ -235,7 +235,7 @@ def _gaming_layout(seg, sw, sh, W, H, split, gc):
     return {**seg, "kind": "gaming", "top": top_h, "boxes": [top, bottom]}
 
 
-def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.40, analysis=None, gaming_crop=None, framing=None):
+def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None):
     segs = format_layout(fmt, src_w, src_h, W, H, gaming_split, analysis, gaming_crop, framing)
     if segs[0]["kind"] == "template":
         # video 16:9 utuh, lebarnya = lebar output; latar & branding ditambah di overlay_graph
@@ -960,11 +960,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std"):
             ty, bw_d = 405, 940                   # area blur atas 210-600
         elif mode == "gaming":
             try:
-                gsplit = float(clip.get("gaming_split") or 0.40)
+                gsplit = float(clip.get("gaming_split") or 0.50)
             except (TypeError, ValueError):
-                gsplit = 0.40
+                gsplit = 0.50
             gsplit = max(0.25, min(0.60, gsplit))
-            ty, bw_d = (gsplit + 0.10) * dh, 960  # top = facecam% - 6%, tinggi ~32%
+            ty, bw_d = gsplit * dh, 960           # judul tepat di garis tengah facecam/gameplay
         else:
             ty, bw_d = 915, 960                   # tengah layar mode biasa
         bw = bw_d * sx
@@ -1256,7 +1256,7 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
     segs = clip_segments(clip, source_dur)
     multi = len(segs) >= 2
     framing = json.loads(clip.get("format_options") or "{}").get(fmt)
-    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.40), analysis, gc, framing)
+    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.50), analysis, gc, framing)
     # FFmpeg autorotates each input. Materialize square pixels before any pixel-based crop.
     graph = graph.replace("[0:v]", f"[0:v]scale={src_w}:{src_h},setsar=1,", 1)
     dur = sum(max(0.0, e - s) for s, e in segs)
@@ -1332,7 +1332,7 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
     W, H = out_size(clip["format"], clip["resolution"])
     fmt = clip["format"]
     gc = json.loads(clip.get("gaming_crop") or "{}")
-    split = clip.get("gaming_split", 0.40)
+    split = clip.get("gaming_split", 0.50)
     segs = clip_segments(clip, source_dur)
     remaining = timestamp = max(0.0, min(timestamp, sum(e - s for s, e in segs) - 0.05))
     source_time = segs[0][0]
