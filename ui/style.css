@@ -2022,6 +2022,33 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .st-done { background: rgba(80,220,130,.15); color: #5eeaa0; }
 .st-failed { background: rgba(251,113,133,.15); color: #fb8a9d; }
 .st-cancelled { background: rgba(140,140,160,.15); color: #9aa0b4; }
+
+/* ===== Jadwalkan massal: 3 langkah ===== */
+.up-steps { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+.up-step { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--panel2, rgba(255,255,255,.02)); }
+.up-step-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.up-step-num { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent, #f59e0b); color: #111; font-size: 12px; font-weight: 800; flex: none; }
+.up-count { background: rgba(120,140,255,.15); color: #aab6ff; }
+.up-step-actions { margin-left: auto; display: inline-flex; gap: 6px; }
+.up-acc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.up-acc-card { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font-size: 13px; transition: border-color .15s, box-shadow .15s, background .15s; user-select: none; }
+.up-acc-card:hover { border-color: var(--accent, #f59e0b); }
+.up-acc-card.on { border-color: var(--accent, #f59e0b); box-shadow: 0 0 0 1px var(--accent, #f59e0b), 0 4px 14px rgba(245,158,11,.15); background: rgba(245,158,11,.07); }
+.up-acc-ico { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; color: #fff; flex: none; }
+.up-ico-youtube { background: linear-gradient(135deg,#ff3b3b,#ff6b6b); }
+.up-ico-tiktok { background: #010101; border: 1px solid #333; }
+.up-ico-instagram { background: linear-gradient(135deg,#f09433,#e1306c,#833ab4); }
+.up-ico-facebook { background: linear-gradient(135deg,#1877f2,#0a5cff); }
+.up-acc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-acc-sub { font-size: 11px; color: var(--muted); }
+.up-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.up-summary { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent, #f59e0b); background: rgba(245,158,11,.08); font-size: 13px; font-weight: 600; }
+.up-summary b { color: var(--accent, #f59e0b); }
+.pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.pick-row:hover { background: rgba(255,255,255,.05); }
+.pick-row input { flex: none; }
+.pick-badge { margin-left: auto; flex: none; }
+.chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
 .lv-info { background: rgba(120,140,255,.15); color: #aab6ff; }
 .lv-warn { background: rgba(255,190,60,.15); color: #ffd166; }
 .lv-error { background: rgba(251,113,133,.15); color: #fb8a9d; }

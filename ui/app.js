@@ -4777,34 +4777,153 @@ async function upLoadClips() {
   } catch (e) { /* abaikan */ }
 }
 
+function upSelCounts() {
+  const clips = document.querySelectorAll('#up-clips input[data-clip]:checked').length;
+  const accs = document.querySelectorAll('#up-acc-pick input[data-acc]:checked').length;
+  const cc = $('upc-count'); if (cc) cc.textContent = `${clips} klip dipilih`;
+  const ac = $('upa-count'); if (ac) ac.textContent = `${accs} akun dipilih`;
+  upSummaryUpdate(clips, accs);
+}
+
+function upSummaryUpdate(clips, accs) {
+  const sum = $('upb-summary');
+  const btn = $('upb-go');
+  if (!sum || !btn) return;
+  const total = clips * accs;
+  btn.textContent = `Jadwalkan ${total} Upload Sekarang`;
+  const start = $('upb-start')?.value;
+  if (!total || !start) { sum.classList.add('hidden'); sum.innerHTML = ''; return; }
+  const interval = Number($('upb-interval')?.value) || 120;
+  const jitter = $('upb-jitter')?.checked ? 6.5 : 0; // rata-rata jeda acak
+  const t0 = new Date(start);
+  const t1 = new Date(t0.getTime() + Math.max(0, total - 1) * (interval + jitter) * 60000);
+  const fmt = (d) => d.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  sum.classList.remove('hidden');
+  sum.innerHTML = `Siap menjadwalkan <b>${clips} klip</b> ke <b>${accs} akun</b> ` +
+    `(Total <b>${total} postingan</b>) • Tayang perdana: <b>${fmt(t0)}</b> s/d <b>${fmt(t1)}</b>`;
+}
+
+let _upStep3Bound = false;
+function upBindStep3() {
+  if (_upStep3Bound) {
+    const ca = $('upc-all');
+    if (ca && !ca._bound) { ca._bound = true; ca.onclick = () => {
+      const boxes = [...document.querySelectorAll('#up-clips input[data-clip]')];
+      const on = boxes.some((c) => !c.checked);
+      boxes.forEach((c) => { c.checked = on; });
+      upSelCounts();
+    }; }
+    const cr = $('upc-reset');
+    if (cr && !cr._bound) { cr._bound = true; cr.onclick = () => {
+      document.querySelectorAll('#up-clips input[data-clip]').forEach((c) => { c.checked = false; });
+      upSelCounts();
+    }; }
+    const aa = $('upa-all');
+    if (aa && !aa._bound) { aa._bound = true; aa.onclick = () => {
+      const boxes = [...document.querySelectorAll('#up-acc-pick input[data-acc]')];
+      const on = boxes.some((c) => !c.checked);
+      boxes.forEach((c) => { c.checked = on; c.closest('.up-acc-card')?.classList.toggle('on', on); });
+      upSelCounts();
+    }; }
+    return;
+  }
+  _upStep3Bound = true;
+  const recount = () => upSummaryUpdate(
+    document.querySelectorAll('#up-clips input[data-clip]:checked').length,
+    document.querySelectorAll('#up-acc-pick input[data-acc]:checked').length);
+  const start = $('upb-start');
+  if (start) start.addEventListener('input', recount);
+  const iv = $('upb-interval');
+  if (iv) iv.addEventListener('change', recount);
+  const jt = $('upb-jitter');
+  if (jt) jt.addEventListener('change', recount);
+  document.querySelectorAll('.up-presets [data-preset]').forEach((b) => {
+    b.onclick = () => {
+      const now = new Date();
+      const d = new Date(now);
+      let val = '';
+      if (b.dataset.preset === '5m') {
+        d.setMinutes(d.getMinutes() + 5);
+        val = d;
+      } else {
+        const hh = b.dataset.preset === 'tm8' ? 8 : b.dataset.preset === 'tm12' ? 12 : 19;
+        d.setDate(d.getDate() + 1);
+        d.setHours(hh, 0, 0, 0);
+        val = d;
+      }
+      const pad = (n) => String(n).padStart(2, '0');
+      if (start) start.value = `${val.getFullYear()}-${pad(val.getMonth() + 1)}-${pad(val.getDate())}T${pad(val.getHours())}:${pad(val.getMinutes())}`;
+      start?.dispatchEvent(new Event('input'));
+    };
+  });
+  const ca = $('upc-all');
+  if (ca && !ca._bound) { ca._bound = true; ca.onclick = () => {
+    const boxes = [...document.querySelectorAll('#up-clips input[data-clip]')];
+    const on = boxes.some((c) => !c.checked);
+    boxes.forEach((c) => { c.checked = on; });
+    upSelCounts();
+  }; }
+  const cr = $('upc-reset');
+  if (cr && !cr._bound) { cr._bound = true; cr.onclick = () => {
+    document.querySelectorAll('#up-clips input[data-clip]').forEach((c) => { c.checked = false; });
+    upSelCounts();
+  }; }
+  const aa = $('upa-all');
+  if (aa && !aa._bound) { aa._bound = true; aa.onclick = () => {
+    const boxes = [...document.querySelectorAll('#up-acc-pick input[data-acc]')];
+    const on = boxes.some((c) => !c.checked);
+    boxes.forEach((c) => { c.checked = on; c.closest('.up-acc-card')?.classList.toggle('on', on); });
+    upSelCounts();
+  }; }
+}
+
 function renderUpClips() {
   const box = $('up-clips');
   box.innerHTML = '';
-  if (!UP.clips.length) { box.append(el('span', { class: 'hint' }, 'Belum ada klip yang sudah dirender.')); return; }
-  const all = el('label', { class: 'pick-all' }, el('input', { type: 'checkbox', id: 'upc-all' }), ' Pilih semua');
-  box.append(all);
-  $('upc-all').onchange = (e) => box.querySelectorAll('input[data-clip]').forEach((c) => { c.checked = e.target.checked; });
+  upBindStep3();
+  if (!UP.clips.length) { box.append(el('span', { class: 'hint' }, 'Belum ada klip yang sudah dirender.')); upSelCounts(); return; }
   for (const c of UP.clips.slice(0, 100)) {
-    const lb = el('label', { class: 'pick-item' });
-    lb.append(el('input', { type: 'checkbox', 'data-clip': c.id }), ' ',
-      el('span', {}, `#${c.rank ?? ''} ${c.hook_title || c.session_title || 'Klipping'}`),
-      el('span', { class: 'hint' }, ` ${c.format || ''}`));
-    box.append(lb);
+    const row = el('label', { class: 'pick-row' });
+    const cb = el('input', { type: 'checkbox', 'data-clip': c.id });
+    cb.addEventListener('change', upSelCounts);
+    row.append(cb, ' ',
+      el('span', {}, `#${c.rank ?? ''} ${c.hook_title || c.session_title || 'Klipping'}`));
+    if (c.format) row.append(el('span', { class: 'badge pick-badge' }, c.format));
+    box.append(row);
   }
   if (UP.clips.length > 100) box.append(el('span', { class: 'hint' }, `…dan ${UP.clips.length - 100} klip lainnya.`));
+  upSelCounts();
 }
+
+const UP_PLAT_ICO = { youtube: 'YT', tiktok: 'TT', instagram: 'IG', facebook: 'FB' };
 
 function renderUpAccPick() {
   const box = $('up-acc-pick');
   box.innerHTML = '';
+  upBindStep3();
   const aktif = UP.accounts.filter((a) => a.enabled);
-  if (!aktif.length) { box.append(el('span', { class: 'hint' }, 'Belum ada akun aktif.')); return; }
+  if (!aktif.length) { box.append(el('span', { class: 'hint' }, 'Belum ada akun aktif.')); upSelCounts(); return; }
   for (const a of aktif) {
-    const lb = el('label', { class: 'pick-item' });
-    lb.append(el('input', { type: 'checkbox', 'data-acc': a.id }), ' ',
-      el('span', {}, `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} · ${a.name}`));
-    box.append(lb);
+    const card = el('div', { class: 'up-acc-card' });
+    const cb = el('input', { type: 'checkbox', 'data-acc': a.id });
+    cb.style.display = 'none';
+    cb.addEventListener('change', () => {
+      card.classList.toggle('on', cb.checked);
+      upSelCounts();
+    });
+    const ico = el('span', { class: `up-acc-ico up-ico-${a.platform}` },
+      UP_PLAT_ICO[a.platform] || '?');
+    const txt = el('span', { style: 'min-width:0' });
+    txt.append(
+      el('div', { class: 'up-acc-name' },
+        `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} - ${a.name}`),
+      el('div', { class: 'up-acc-sub' },
+        `${a.used_today || 0}/${a.daily_quota} hari ini`));
+    card.append(cb, ico, txt);
+    card.onclick = () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); };
+    box.append(card);
   }
+  upSelCounts();
 }
 
 $('upb-go').onclick = async () => {
@@ -4817,13 +4936,14 @@ $('upb-go').onclick = async () => {
   const body = {
     clip_ids: clipIds, account_ids: accIds, start_at: start,
     interval_min: Number($('upb-interval').value) || 120,
-    delay_min: Number($('upb-dmin').value) || 0,
-    delay_max: Number($('upb-dmax').value) || 0,
+    delay_min: $('upb-jitter')?.checked ? 3 : 0,
+    delay_max: $('upb-jitter')?.checked ? 10 : 0,
     description: $('upb-desc').value.trim(),
     hashtags: $('upb-tags').value.trim(),
     title_template: $('upb-title-tpl').value.trim(),
   };
   if (body.delay_max < body.delay_min) return toast('Jeda acak maks harus >= min.', true);
+  upSummaryUpdate(clipIds.length, accIds.length);
   const b = $('upb-go');
   b.disabled = true;
   try {

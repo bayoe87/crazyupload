@@ -946,31 +946,70 @@
 
     <div class="panel">
       <h2>Jadwalkan massal</h2>
-      <div class="grid2">
-        <div>
-          <label class="lbl">Pilih klip (sudah dirender)</label>
+      <p class="hint">Ikuti 3 langkah di bawah — sistem menghitung estimasi dan mengantrekan upload otomatis.</p>
+
+      <div class="up-steps">
+        <div class="up-step">
+          <div class="up-step-head">
+            <span class="up-step-num">1</span>
+            <b>Pilih Klip Hasil Render</b>
+            <span class="badge up-count" id="upc-count">0 klip dipilih</span>
+            <span class="up-step-actions">
+              <button class="ghost xs" id="upc-all" type="button">Pilih Semua</button>
+              <button class="ghost xs" id="upc-reset" type="button">Reset</button>
+            </span>
+          </div>
           <div id="up-clips" class="pick-list"></div>
         </div>
-        <div>
-          <label class="lbl">Pilih akun tujuan</label>
-          <div id="up-acc-pick" class="pick-list"></div>
+
+        <div class="up-step">
+          <div class="up-step-head">
+            <span class="up-step-num">2</span>
+            <b>Pilih Akun Tujuan</b>
+            <span class="badge up-count" id="upa-count">0 akun dipilih</span>
+            <span class="up-step-actions">
+              <button class="ghost xs" id="upa-all" type="button">Pilih Semua</button>
+            </span>
+          </div>
+          <div id="up-acc-pick" class="up-acc-grid"></div>
         </div>
-      </div>
-      <div class="grid2 tight">
-        <div><label class="lbl" for="upb-start">Mulai tanggal &amp; jam</label><input id="upb-start" type="datetime-local"></div>
-        <div><label class="lbl" for="upb-interval">Interval antar posting (menit)</label><input id="upb-interval" type="number" min="15" max="1440" value="120"></div>
-        <div><label class="lbl" for="upb-dmin">Jeda acak min (menit)</label><input id="upb-dmin" type="number" min="0" max="60" value="3"></div>
-        <div><label class="lbl" for="upb-dmax">Jeda acak maks (menit)</label><input id="upb-dmax" type="number" min="0" max="120" value="10"></div>
-      </div>
-      <div class="grid2 tight">
-        <div><label class="lbl" for="upb-title-tpl">Template judul <span class="hint">(opsional, {title} = hook AI)</span></label><input id="upb-title-tpl" maxlength="100" placeholder="{title}"></div>
-        <div><label class="lbl" for="upb-tags">Hashtag <span class="hint">(kosongkan = otomatis)</span></label><input id="upb-tags" maxlength="300" placeholder="#fyp #Shorts"></div>
-      </div>
-      <label class="lbl" for="upb-desc">Deskripsi (opsional, kosongkan = judul hook)</label>
-      <textarea id="upb-desc" rows="2" maxlength="2000"></textarea>
-      <div class="row mt wrap">
-        <button class="primary sm" id="upb-go" type="button">Jadwalkan terpilih</button>
-        <span class="hint" id="upb-st"></span>
+
+        <div class="up-step">
+          <div class="up-step-head">
+            <span class="up-step-num">3</span>
+            <b>Atur Waktu Tayang &amp; Caption</b>
+          </div>
+          <div class="up-presets">
+            <button class="ghost xs" type="button" data-preset="5m">Mulai 5 Menit Lagi</button>
+            <button class="ghost xs" type="button" data-preset="tm8">Besok 08:00</button>
+            <button class="ghost xs" type="button" data-preset="tm12">Besok 12:00</button>
+            <button class="ghost xs" type="button" data-preset="tm19">Besok 19:00</button>
+          </div>
+          <div class="grid2 tight">
+            <div><label class="lbl" for="upb-start">Mulai tanggal &amp; jam</label><input id="upb-start" type="datetime-local"></div>
+            <div><label class="lbl" for="upb-interval">Interval antar posting</label>
+              <select id="upb-interval">
+                <option value="30">Tiap 30 menit</option>
+                <option value="60">Tiap 1 jam</option>
+                <option value="120" selected>Tiap 2 jam (Aman &amp; Rekomendasi)</option>
+                <option value="240">Tiap 4 jam</option>
+                <option value="360">Tiap 6 jam</option>
+              </select>
+            </div>
+          </div>
+          <label class="chk"><input type="checkbox" id="upb-jitter" checked> Jeda acak alami (+3 s/d 10 menit) agar akun aman dari spam</label>
+          <div class="grid2 tight">
+            <div><label class="lbl" for="upb-title-tpl">Template judul <span class="hint">(opsional, {title} = hook AI)</span></label><input id="upb-title-tpl" maxlength="100" placeholder="{title}"></div>
+            <div><label class="lbl" for="upb-tags">Hashtag <span class="hint">(kosongkan = otomatis)</span></label><input id="upb-tags" maxlength="300" placeholder="#fyp #Shorts"></div>
+          </div>
+          <label class="lbl" for="upb-desc">Deskripsi <span class="hint">(opsional, kosongkan = judul hook)</span></label>
+          <textarea id="upb-desc" rows="2" maxlength="2000" placeholder="Tulis deskripsi video, atau kosongkan agar otomatis memakai judul hook."></textarea>
+          <div class="up-summary hidden" id="upb-summary"></div>
+          <div class="row mt wrap">
+            <button class="primary" id="upb-go" type="button">Jadwalkan 0 Upload Sekarang</button>
+            <span class="hint" id="upb-st"></span>
+          </div>
+        </div>
       </div>
     </div>
 
