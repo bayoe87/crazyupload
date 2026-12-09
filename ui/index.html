@@ -997,8 +997,8 @@
     <h1>Pengaturan</h1>
     <div class="tab-bar" id="st-tabs" role="tablist" aria-label="Kategori pengaturan">
       <button type="button" role="tab" class="tab-btn on" data-sttab="ai" aria-selected="true">AI &amp; Transkrip</button>
-      <button type="button" role="tab" class="tab-btn" data-sttab="appearance" aria-selected="false">Tampilan &amp; Watermark</button>
-      <button type="button" role="tab" class="tab-btn" data-sttab="youtube" aria-selected="false">YouTube &amp; Folder</button>
+      <button type="button" role="tab" class="tab-btn" data-sttab="appearance" aria-selected="false">Font</button>
+      <button type="button" role="tab" class="tab-btn" data-sttab="youtube" aria-selected="false">Cookies Youtube</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="engine" aria-selected="false">Mesin</button>
     </div>
 
@@ -1059,49 +1059,6 @@
     <!-- TAB TAMPILAN & WATERMARK -->
     <div class="tab-pane" data-stpane="appearance">
       <div class="panel">
-        <h2>Tema tampilan</h2>
-        <p class="hint">Atur tema dari menu <b>Tema</b> di sidebar kiri.</p>
-      </div>
-      <div class="panel">
-        <h2>Watermark</h2>
-        <div class="grid2">
-          <div>
-            <label class="lbl" for="wm-mode">Jenis</label>
-            <select id="wm-mode">
-              <option value="off">Tidak ada</option>
-              <option value="image">Logo (gambar)</option>
-              <option value="text">Teks</option>
-            </select>
-          </div>
-          <div>
-            <label class="lbl" for="wm-pos">Posisi</label>
-            <select id="wm-pos">
-              <option value="tl">Kiri atas</option>
-              <option value="tr">Kanan atas</option>
-              <option value="bl">Kiri bawah</option>
-              <option value="br">Kanan bawah</option>
-            </select>
-          </div>
-          <div class="wm-text">
-            <label class="lbl" for="wm-text">Teks</label>
-            <input id="wm-text" maxlength="60" placeholder="@akunkamu">
-          </div>
-          <div class="wm-img">
-            <span class="lbl">Logo</span>
-            <div class="row"><img id="wm-preview" class="wm-prev hidden" alt="Logo watermark"><button class="ghost sm" id="wm-pick">Pilih gambar</button></div>
-          </div>
-          <div>
-            <label class="lbl" for="wm-op">Opasitas <b id="wm-op-val"></b></label>
-            <input id="wm-op" type="range" min="10" max="100" step="5">
-          </div>
-          <div class="wm-img">
-            <label class="lbl" for="wm-size">Lebar logo <b id="wm-size-val"></b></label>
-            <input id="wm-size" type="range" min="5" max="50" step="1">
-          </div>
-        </div>
-        <div class="row mt"><button class="ghost" id="wm-save">Simpan watermark</button><span class="hint">Berlaku untuk render berikutnya.</span></div>
-      </div>
-      <div class="panel">
         <h2>Font kustom</h2>
         <p class="hint">Tambahkan font <b>.TTF / .OTF</b> milikmu (bisa pilih banyak sekaligus). Semua font tersimpan permanen di folder <code>custom_fonts</code> dan otomatis muncul di pilihan font caption di Editor, siap dipakai renderer FFmpeg &amp; thumbnail.</p>
         <div class="row wrap">
@@ -1153,10 +1110,6 @@
           <button class="ghost sm" id="ck-test" type="button">Tes cookies</button>
           <span class="hint" id="ck-test-st"></span>
         </div>
-      </div>
-      <div class="panel">
-        <h2>Folder hasil</h2>
-        <p class="hint">Folder output &amp; tujuan upload kini diatur langsung dari panel <b>Output hasil video</b> di sidebar kiri.</p>
       </div>
     </div>
 

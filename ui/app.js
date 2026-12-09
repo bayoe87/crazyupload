@@ -1108,7 +1108,6 @@ async function loadSettings() {
   try { st = await api('/settings'); } catch (e) { return toast(e.message, true); }
   settingsCache = st;
   fillTranscribe(st.settings);
-  fillWatermark(st.settings);
   fillCookies(st.settings);
   renderCustomFonts();
   if (st.settings.theme) applyTheme(st.settings.theme, false);
@@ -3809,53 +3808,6 @@ $('tr-model').addEventListener('change', async () => {
   toast('Model offline dipilih.');
   refreshRunNote();
 });
-
-// ---------- Pengaturan: watermark ----------
-
-function fillWatermark(st) {
-  const w = st.watermark || {};
-  $('wm-mode').value = w.mode || 'off';
-  $('wm-pos').value = w.position || 'tr';
-  $('wm-text').value = w.text || '';
-  $('wm-op').value = Math.round((w.opacity ?? 0.85) * 100);
-  $('wm-size').value = Math.round((w.size ?? 0.18) * 100);
-  const img = $('wm-preview');
-  img.classList.toggle('hidden', !st.watermark_image);
-  if (st.watermark_image) img.src = media('/settings/watermark-image') + `&v=${Date.now()}`;
-  wmUi();
-}
-function wmUi() {
-  const mode = $('wm-mode').value;
-  document.querySelectorAll('.wm-text').forEach((e) => e.classList.toggle('hidden', mode !== 'text'));
-  document.querySelectorAll('.wm-img').forEach((e) => e.classList.toggle('hidden', mode !== 'image'));
-  $('wm-op-val').textContent = `${$('wm-op').value}%`;
-  $('wm-size-val').textContent = `${$('wm-size').value}% lebar video`;
-}
-['wm-mode', 'wm-op', 'wm-size'].forEach((id) => $(id).addEventListener('input', wmUi));
-$('wm-pick').onclick = async () => {
-  const p = await K.pickImage();
-  if (!p) return;
-  try {
-    if (isWeb) await uploadFile('logo', p);
-    else await api('/settings/watermark-image', { method: 'PUT', body: { path: p } });
-    const img = $('wm-preview');
-    img.src = media('/settings/watermark-image') + `&v=${Date.now()}`;
-    img.classList.remove('hidden');
-    toast('Logo disimpan.');
-  } catch (e) { toast(e.message, true); }
-};
-$('wm-save').onclick = async () => {
-  const mode = $('wm-mode').value;
-  if (mode === 'text' && !$('wm-text').value.trim()) return toast('Isi teks watermark dulu.', true);
-  if (mode === 'image' && $('wm-preview').classList.contains('hidden')) return toast('Pilih gambar logo dulu.', true);
-  try {
-    await api('/settings', { method: 'PUT', body: { watermark: {
-      mode, text: $('wm-text').value.trim(), position: $('wm-pos').value,
-      opacity: Number($('wm-op').value) / 100, size: Number($('wm-size').value) / 100,
-    } } });
-    toast(mode === 'off' ? 'Watermark dimatikan.' : 'Watermark disimpan.');
-  } catch (e) { toast(e.message, true); }
-};
 
 // ---------- Font kustom (custom_fonts/) ----------
 
