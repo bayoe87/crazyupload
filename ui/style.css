@@ -2015,6 +2015,46 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 }
 .pv-dup .grow { flex: 1; min-width: 200px; }
 
+/* Grid multi-pratinjau (2-10 link) */
+.pv.multi { display: block; }
+.pv-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.pv-card {
+  display: flex; gap: 10px; align-items: flex-start; padding: 8px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  cursor: pointer; transition: border-color .15s, background .15s;
+}
+.pv-card:hover { border-color: var(--accent); }
+.pv-card.active { border-color: var(--accent); background: var(--input-focus, rgba(255,255,255,.05)); }
+.pv-card-media { position: relative; flex: none; width: 110px; }
+.pv-card-media img {
+  width: 110px; height: 62px; object-fit: cover; border-radius: 6px;
+  background: #000; display: block;
+}
+.pv-card-media .pv-num {
+  position: absolute; left: 4px; top: 4px; z-index: 1;
+  font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 6px;
+  background: rgba(0,0,0,.72); color: #fff;
+}
+.pv-card-media .pv-durb {
+  position: absolute; right: 4px; bottom: 4px;
+  font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 5px;
+  background: rgba(0,0,0,.72); color: #fff;
+}
+.pv-card-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.pv-card-title {
+  font-size: 12.5px; font-weight: 600; line-height: 1.3; color: var(--text);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; word-break: break-word;
+}
+.pv-card-info .hint { font-size: 11px; }
+.pv-st {
+  align-self: flex-start; font-size: 10px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .04em; padding: 1px 7px; border-radius: 6px;
+  background: rgba(148,163,184,.16); color: var(--muted);
+}
+.pv-st.ok { background: rgba(34,197,94,.16); color: #4ade80; }
+.pv-st.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+
 /* Riwayat Link Tersimpan (quick-pick) */
 .recent-links { margin-top: 10px; }
 .recent-links-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }

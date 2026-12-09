@@ -395,36 +395,114 @@ async function checkVideoHistory(u) {
     }
   } catch { /* abaikan — cek riwayat opsional */ }
 }
+let pvItems = [];   // metadata semua link yang sedang ditampilkan
+let pvActive = 0;   // indeks kartu yang aktif (disinkron ke Template Tumbnail)
+
+function fmtDurClock(d) {
+  return d ? `${Math.floor(d / 60)}:${String(Math.round(d % 60)).padStart(2, '0')}` : '';
+}
+
 async function fetchPreview() {
-  const u = ($('url').value || '').split(/\r?\n/).map((s) => s.trim()).find(Boolean) || '';
-  const body = $('pv-body'), hint = $('pv-hint');
+  const urls = parseUrlLines().filter((u) => u.toLowerCase().startsWith('http')).slice(0, 10);
+  const body = $('pv-body'), hint = $('pv-hint'), cnt = $('pv-count');
   const seq = ++pvSeq;
-  if (!u.toLowerCase().startsWith('http')) {
+  if (!urls.length) {
     body.classList.add('hidden');
+    if (cnt) cnt.textContent = '';
     hint.textContent = 'Tempel link untuk melihat detail video.';
     checkVideoHistory('');
+    pvItems = [];
     return;
   }
-  checkVideoHistory(u);
-  hint.textContent = 'Mengambil info video…';
-  let m = null;
+  checkVideoHistory(urls[0]); // banner duplikat cukup untuk link pertama
+  hint.textContent = urls.length > 1 ? `Mengambil info ${urls.length} video…` : 'Mengambil info video…';
+  // peta cache dari riwayat (untuk lencana CACHE per kartu)
+  const cachedMap = {};
   try {
-    m = await api(`/preview?url=${encodeURIComponent(u)}`);
-  } catch {
-    m = await oembedFallback(u);
-  }
+    const r = await api('/videos/recent-links');
+    (r.links || []).forEach((l) => { cachedMap[l.url] = !!l.cached; });
+  } catch { /* opsional */ }
+  // metadata semua link diambil paralel
+  const results = await Promise.all(urls.map(async (u) => {
+    let m = null;
+    try { m = await api(`/preview?url=${encodeURIComponent(u)}`); }
+    catch { m = await oembedFallback(u); }
+    let dup = false;
+    try {
+      const d = await api(`/videos/check-history?url=${encodeURIComponent(u)}`);
+      dup = !!(d && d.found);
+    } catch { /* abaikan */ }
+    return { url: u, meta: m, dup, cached: !!cachedMap[u] };
+  }));
   if (seq !== pvSeq) return;
-  if (!m) {
-    body.classList.add('hidden');
-    hint.textContent = 'Pratinjau belum tersedia untuk link ini — judul & detail tetap bisa diproses.';
+  pvItems = results;
+  pvActive = 0;
+  renderPvCards();
+  hint.textContent = 'Pratinjau metadata — belum ada render.';
+}
+
+function renderPvCards() {
+  const body = $('pv-body'), single = $('pv-single'), grid = $('pv-grid');
+  const multi = pvItems.length > 1;
+  body.classList.remove('hidden');
+  body.classList.toggle('multi', multi);
+  single.classList.toggle('hidden', multi);
+  grid.classList.toggle('hidden', !multi);
+  grid.innerHTML = '';
+  const cnt = $('pv-count');
+  if (cnt) cnt.textContent = pvItems.length ? `Pratinjau ${pvItems.length} / 10 video` : '';
+  if (!multi) {
+    const it = pvItems[0];
+    if (!it || !it.meta) {
+      body.classList.add('hidden');
+      $('pv-hint').textContent = 'Pratinjau belum tersedia untuk link ini — judul & detail tetap bisa diproses.';
+      return;
+    }
+    $('pv-title').textContent = it.meta.title || '(tanpa judul)';
+    $('pv-channel').textContent = it.meta.channel || '';
+    $('pv-dur').textContent = fmtDurClock(it.meta.duration);
+    showPreviewThumb(it.url, it.meta.thumbnail);
+    pvActive = 0;
+    drawUniPreview();
     return;
   }
+  pvItems.forEach((it, i) => {
+    const m = it.meta || {};
+    const img = el('img', { alt: '', referrerpolicy: 'no-referrer' });
+    const card = el('div', { class: 'pv-card', role: 'button', tabindex: '0' },
+      el('div', { class: 'pv-card-media' },
+        el('span', { class: 'pv-num' }, `#${i + 1}`),
+        img,
+        fmtDurClock(m.duration) ? el('span', { class: 'pv-durb' }, fmtDurClock(m.duration)) : null),
+      el('div', { class: 'pv-card-info' },
+        el('b', { class: 'pv-card-title' }, m.title || '(tanpa judul)'),
+        el('span', { class: 'hint' }, m.channel || '—'),
+        el('span', { class: `pv-st${it.dup ? ' warn' : it.cached ? ' ok' : ''}` },
+          it.dup ? 'Pernah diproses' : it.cached ? 'Cache' : 'Siap')));
+    const pick = () => activatePvCard(i);
+    card.onclick = pick;
+    card.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } };
+    grid.append(card);
+    bindThumbChain(img, it.url, m.thumbnail);
+  });
+  activatePvCard(Math.min(pvActive, pvItems.length - 1));
+}
+
+// Klik kartu → jadikan sumber aktif untuk kanvas Template Tumbnail
+function activatePvCard(i) {
+  if (!pvItems.length) return;
+  pvActive = Math.max(0, Math.min(i, pvItems.length - 1));
+  const it = pvItems[pvActive];
+  const m = it.meta || {};
+  document.querySelectorAll('#pv-grid .pv-card').forEach((c, j) => {
+    c.classList.toggle('active', j === pvActive);
+  });
   $('pv-title').textContent = m.title || '(tanpa judul)';
   $('pv-channel').textContent = m.channel || '';
-  $('pv-dur').textContent = m.duration ? `${Math.floor(m.duration / 60)}:${String(Math.round(m.duration % 60)).padStart(2, '0')}` : '';
-  showPreviewThumb(u, m.thumbnail);
-  body.classList.remove('hidden');
-  hint.textContent = 'Pratinjau metadata — belum ada render.';
+  $('pv-dur').textContent = fmtDurClock(m.duration);
+  const img = $('pv-img');
+  bindThumbChain(img, it.url, m.thumbnail); // rantai fallback sama seperti kartu
+  img.classList.remove('hidden');
   drawUniPreview();
 }
 
@@ -433,8 +511,7 @@ function ytVideoId(u) {
   const m = (u || '').match(/(?:youtube\.com\/(?:watch\?[^ ]*v=|shorts\/|embed\/|live\/)|youtu\.be\/)([\w-]{6,})/i);
   return m ? m[1] : null;
 }
-function showPreviewThumb(u, thumb) {
-  const img = $('pv-img');
+function thumbChain(u, thumb) {
   const id = ytVideoId(u);
   const cands = [];
   if (id) {
@@ -444,7 +521,10 @@ function showPreviewThumb(u, thumb) {
   }
   if (thumb) cands.push(thumb);
   cands.push(media(`/video/thumbnail?url=${encodeURIComponent(u)}`));
-  const chain = [...new Set(cands)];
+  return [...new Set(cands)];
+}
+function bindThumbChain(img, u, thumb) {
+  const chain = thumbChain(u, thumb);
   let i = 0;
   img.classList.remove('hidden');
   img.onerror = () => {
@@ -453,6 +533,9 @@ function showPreviewThumb(u, thumb) {
     else { img.classList.add('hidden'); img.onerror = null; }
   };
   img.src = chain[0];
+}
+function showPreviewThumb(u, thumb) {
+  bindThumbChain($('pv-img'), u, thumb);
 }
 
 // Fallback pratinjau tanpa backend: YouTube oEmbed -> noembed.com

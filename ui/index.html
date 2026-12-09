@@ -95,15 +95,19 @@
       <div class="panel" id="pv-panel">
         <div class="row between wrap">
           <h2><span class="num">2</span>Pratinjau instan</h2>
+          <span class="hint" id="pv-count"></span>
           <span class="hint" id="pv-hint">Tempel link untuk melihat detail video.</span>
         </div>
         <div class="pv hidden" id="pv-body">
-          <img id="pv-img" alt="Thumbnail video" referrerpolicy="no-referrer">
-          <div class="pv-info">
-            <b id="pv-title" class="clamp2"></b>
-            <span class="hint" id="pv-channel"></span>
-            <span class="hint tnum" id="pv-dur"></span>
+          <div class="pv-single" id="pv-single">
+            <img id="pv-img" alt="Thumbnail video" referrerpolicy="no-referrer">
+            <div class="pv-info">
+              <b id="pv-title" class="clamp2"></b>
+              <span class="hint" id="pv-channel"></span>
+              <span class="hint tnum" id="pv-dur"></span>
+            </div>
           </div>
+          <div class="pv-grid hidden" id="pv-grid"></div>
         </div>
         <div id="pv-dup" class="pv-dup hidden">
           <span id="pv-dup-msg" class="grow"></span>
