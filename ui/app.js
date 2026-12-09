@@ -4045,8 +4045,8 @@ $('yt-update').onclick = async () => {
 // ---------- v2.0: 3 Tema (Obsidian Dark · Liquid Glass · Studio Light) & Tab Studio ----------
 
 function applyTheme(theme, persist = false) {
-  let valid = ['dark', 'glass', 'liquid'].includes(theme) ? theme : 'dark';
-  if (theme === 'light') valid = 'liquid'; // migrasi Studio Light → Liquid Glass
+  let valid = ['dark', 'glass', 'midnight'].includes(theme) ? theme : 'dark';
+  if (theme === 'light' || theme === 'liquid') valid = 'midnight'; // migrasi tema lama → Midnight Gold
   document.documentElement.dataset.theme = valid;
   try { localStorage.setItem('klipku_theme', valid); } catch { /* abaikan */ }
   document.querySelectorAll('#theme-switcher button, #theme-cards button').forEach((b) => {
@@ -4069,7 +4069,7 @@ document.querySelectorAll('#theme-switcher button, #theme-cards button').forEach
   btn.addEventListener('click', () => {
     const t = btn.dataset.theme;
     applyTheme(t, true);
-    const lbl = { dark: 'Obsidian Dark', glass: 'Glass', liquid: 'Liquid Glass' }[t] || t;
+    const lbl = { dark: 'Obsidian Dark', glass: 'Glass', midnight: 'Midnight Gold' }[t] || t;
     toast(`Tema diganti ke ${lbl}.`);
   });
 });
