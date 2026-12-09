@@ -106,11 +106,10 @@ html[data-theme="liquid"] {
 /* Liquid Glass iOS — latar aurora mesh bercahaya (wajib agar kaca tembus) */
 html[data-theme="liquid"] body {
   background:
-    radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.7) 0%, transparent 42%),
-    radial-gradient(circle at 80% 30%, rgba(168, 85, 247, 0.6) 0%, transparent 45%),
-    radial-gradient(circle at 45% 75%, rgba(244, 114, 182, 0.6) 0%, transparent 45%),
-    radial-gradient(circle at 85% 85%, rgba(34, 211, 238, 0.65) 0%, transparent 40%),
-    linear-gradient(135deg, #dbeafe 0%, #f3e8ff 50%, #e0f2fe 100%) !important;
+    radial-gradient(circle at 18% 20%, rgba(147, 197, 253, 0.45) 0%, transparent 48%),
+    radial-gradient(circle at 82% 28%, rgba(196, 181, 253, 0.38) 0%, transparent 50%),
+    radial-gradient(circle at 50% 85%, rgba(186, 230, 253, 0.42) 0%, transparent 50%),
+    linear-gradient(135deg, #cbd5e1 0%, #e2e8f0 50%, #dbeafe 100%) !important;
   background-attachment: fixed;
 }
 html[data-theme="liquid"] main,
@@ -126,12 +125,12 @@ html[data-theme="liquid"] .card,
 html[data-theme="liquid"] .section-card,
 html[data-theme="liquid"] .modal-card,
 html[data-theme="liquid"] .tl-dock {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%) !important;
-  backdrop-filter: blur(10px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(10px) saturate(180%) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.78) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.62) 0%, rgba(255, 255, 255, 0.44) 100%) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
   border-radius: 24px !important;
-  box-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.9), inset 0 -1px 3px rgba(59, 130, 246, 0.2), 0 10px 28px rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08) !important;
 }
 html[data-theme="liquid"] .side {
   border-right: 1.5px solid rgba(255, 255, 255, 0.8) !important;
@@ -143,13 +142,63 @@ html[data-theme="liquid"] textarea,
 html[data-theme="liquid"] select,
 html[data-theme="liquid"] .chip,
 html[data-theme="liquid"] .inline-opt {
-  background: rgba(255, 255, 255, 0.12) !important;
-  border: 1px solid rgba(255, 255, 255, 0.65) !important;
+  background: rgba(255, 255, 255, 0.68) !important;
+  border: 1px solid rgba(148, 163, 184, 0.45) !important;
   border-radius: 14px !important;
   color: #090d16;
-  backdrop-filter: blur(6px) !important;
-  -webkit-backdrop-filter: blur(6px) !important;
+  backdrop-filter: blur(14px) !important;
+  -webkit-backdrop-filter: blur(14px) !important;
 }
+/* Kontras teks & tombol tajam di Liquid Glass */
+html[data-theme="liquid"] body { color: #0f172a; }
+html[data-theme="liquid"] .hint,
+html[data-theme="liquid"] .hint-sub,
+html[data-theme="liquid"] small,
+html[data-theme="liquid"] .sub,
+html[data-theme="liquid"] .meta,
+html[data-theme="liquid"] .side-out-lbl,
+html[data-theme="liquid"] .ver,
+html[data-theme="liquid"] .muted,
+html[data-theme="liquid"] .faint,
+html[data-theme="liquid"] .desc,
+html[data-theme="liquid"] .note,
+html[data-theme="liquid"] .caption-note { color: #334155 !important; }
+html[data-theme="liquid"] h1,
+html[data-theme="liquid"] h2,
+html[data-theme="liquid"] h3,
+html[data-theme="liquid"] b,
+html[data-theme="liquid"] strong,
+html[data-theme="liquid"] .nav span,
+html[data-theme="liquid"] .tab-btn,
+html[data-theme="liquid"] .seg button { color: #0f172a; }
+html[data-theme="liquid"] button.ghost,
+html[data-theme="liquid"] .ghost.sm,
+html[data-theme="liquid"] .btn-ghost,
+html[data-theme="liquid"] #pick-out,
+html[data-theme="liquid"] .paste-btn,
+html[data-theme="liquid"] .mini-btn {
+  background: rgba(255, 255, 255, 0.88) !important;
+  color: #0f172a !important;
+  border: 1px solid rgba(15, 23, 42, 0.18) !important;
+  font-weight: 600 !important;
+}
+/* Lindungi kartu pratinjau gelap (Template Tumbnail & Subtitle) dari warna teks global */
+html[data-theme="liquid"] .tpl-card,
+html[data-theme="liquid"] .tpl-preview,
+html[data-theme="liquid"] .sub-preset,
+html[data-theme="liquid"] .cs-card,
+html[data-theme="liquid"] .preset-card,
+html[data-theme="liquid"] .dark-card,
+html[data-theme="liquid"] .thumb-preview,
+html[data-theme="liquid"] .pv-thumb { color: inherit; }
+html[data-theme="liquid"] .tpl-card *,
+html[data-theme="liquid"] .tpl-preview *,
+html[data-theme="liquid"] .sub-preset *,
+html[data-theme="liquid"] .cs-card *,
+html[data-theme="liquid"] .preset-card *,
+html[data-theme="liquid"] .dark-card *,
+html[data-theme="liquid"] .thumb-preview *,
+html[data-theme="liquid"] .pv-thumb * { color: inherit; }
 html[data-theme="liquid"] button:not(.nav):not(.theme-bar button):not(.theme-card):not(.seg button):not(.tab-btn):not(.preset):not(.tpl):not(.fmt-card):not(.model-chips button):not(.formats button):not(.editor-btn):not(.tp-chip):not(.sess-card):not(.pv-card):not(.kc-chip):not(.rw-item):not(.proc-card):not(.hist-item):not(.sched-item):not(.th-opt):not(.th-preset):not(.sub-preset):not(.cs-card):not(.cover-pick):not(.el-btn):not(.step-btn):not(.step-tab):not(.dup-btn):not(.link-item):not(.kw-chip):not(.var-chip):not(.mono-btn):not(.wm-card):not(.neg-chip):not(.usage-chip):not(.ym-chip):not(.model-chip):not(.tpl-chip):not(.fmt-chip):not(.lang-chip):not(.size-chip):not(.src-chip):not(.plat-chip):not(.net-chip):not(.acct-chip):not(.batch-chip):not(.queue-chip):not(.status-chip):not(.badge-chip):not(.tag-chip):not(.flag-chip):not(.mode-chip):not(.opt-chip):not(.nav-chip):not(.pill-chip):not(.mini-chip):not(.micro-chip) {
   border-radius: 999px;
 }
