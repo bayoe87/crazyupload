@@ -4929,11 +4929,14 @@ const UP_CONNECT = {
     svg: '<svg viewBox="0 0 24 24"><path fill="#25F4EE" d="M16.6 3c.4 2.3 1.9 3.8 4.4 4v3.1c-1.7 0-3.2-.5-4.4-1.4v6.6a5.9 5.9 0 1 1-5.9-5.9c.3 0 .7 0 1 .1v3.2a2.8 2.8 0 1 0 2 2.6V3h3z"/><path fill="#FE2C55" d="M16.6 3c.4 2.3 1.9 3.8 4.4 4v3.1c-1.7 0-3.2-.5-4.4-1.4v6.6a5.9 5.9 0 1 1-5.9-5.9c.3 0 .7 0 1 .1v3.2a2.8 2.8 0 1 0 2 2.6V3h3z" opacity=".85"/></svg>',
   },
 };
-let UP_CM = { platform: null };
+let UP_CM = { platform: null, accountId: null, poll: null };
+
+function upCmStopPoll() { if (UP_CM.poll) { clearInterval(UP_CM.poll); UP_CM.poll = null; } }
 
 function upCmOpen() {
   UP_CM.platform = null;
   UP_CM.accountId = null;
+  upCmStopPoll();
   $('upcm-stage1').classList.remove('hidden');
   $('upcm-stage2').classList.add('hidden');
   $('upcm-name').value = '';
@@ -4952,17 +4955,36 @@ async function upCmPick(platform) {
   UP_CM.platform = platform;
   UP_CM.accountId = null;
   const p = UP_CONNECT[platform];
-  // buka browser persisten Playwright via backend (bukan browser eksternal biasa)
+  // buka browser persisten Playwright via backend — nama akun diambil otomatis dari banner
   try {
     const r = await api('/api/social-accounts/connect-browser', {
       method: 'POST',
-      body: { platform, label: $('upcm-name').value.trim() || p.label, account_id: '' },
+      body: { platform, label: '', account_id: '' },
     });
     UP_CM.accountId = r.account_id;
   } catch (e) {
     toast('Gagal membuka browser: ' + e.message, true);
     return;
   }
+  // polling ringan: begitu akun terhubung dari banner browser, tutup popup otomatis
+  upCmStopPoll();
+  UP_CM.poll = setInterval(async () => {
+    try {
+      const r = await api('/api/social-accounts');
+      const hit = (r.accounts || []).find((a) => a.id === UP_CM.accountId && a.connected);
+      if (hit) {
+        upCmStopPoll();
+        const rows = upLsRead().filter((x) => x.id !== hit.id);
+        rows.push({ ...hit, used_today: hit.used_today || 0 });
+        upLsWrite(rows);
+        UP.accounts = rows;
+        renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+        $('up-connect-modal').classList.add('hidden');
+        toast('Akun berhasil terhubung dari browser!', false);
+        upLoadAccounts();
+      }
+    } catch { /* abaikan */ }
+  }, 1500);
   $('upcm-confirm').innerHTML =
     `Jendela browser <b>${p.label}</b> telah dibuka. Silakan login ke akun/channel Anda di browser tersebut, ` +
     'lalu klik tombol di bawah ini untuk menghubungkan ke CRAZY UPLOAD.';
@@ -4972,14 +4994,12 @@ async function upCmPick(platform) {
 
 async function upCmSave() {
   const platform = UP_CM.platform;
-  const name = $('upcm-name').value.trim();
-  if (!name) return toast('Isi Nama / Label Akun dulu.', true);
   const p = UP_CONNECT[platform];
   try {
     if (UP_CM.accountId) {
-      // tutup sesi browser persisten & tandai Terhubung
+      // cadangan manual: tutup sesi browser & tandai Terhubung (nama otomatis)
       const r = await api('/api/social-accounts/confirm-connect', {
-        method: 'POST', body: { account_id: UP_CM.accountId, label: name },
+        method: 'POST', body: { account_id: UP_CM.accountId, label: '' },
       });
       const acc = r.account || {};
       const rows = upLsRead().filter((x) => x.id !== acc.id);
@@ -5011,9 +5031,9 @@ $('upcm-back').onclick = () => {
   $('upcm-stage2').classList.add('hidden');
   $('upcm-stage1').classList.remove('hidden');
 };
-$('upcm-close').onclick = () => $('up-connect-modal').classList.add('hidden');
+$('upcm-close').onclick = () => { upCmStopPoll(); $('up-connect-modal').classList.add('hidden'); };
 $('up-connect-modal').addEventListener('click', (e) => {
-  if (e.target === $('up-connect-modal')) $('up-connect-modal').classList.add('hidden');
+  if (e.target === $('up-connect-modal')) { upCmStopPoll(); $('up-connect-modal').classList.add('hidden'); }
 });
 
 $('upq-filter').addEventListener('change', upLoadQueue);

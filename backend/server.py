@@ -2281,6 +2281,72 @@ def connect_browser(b: ConnectIn):
             with sync_playwright() as pw:
                 ctx = pw.chromium.launch_persistent_context(str(profile), headless=False)
                 _PW_CTX[aid] = {"ctx": ctx, "stop": stop}
+
+                def _finish_connect(payload):
+                    """Dipanggil dari banner browser: simpan akun Terhubung & tutup browser."""
+                    try:
+                        info = json.loads(payload) if isinstance(payload, str) else (payload or {})
+                    except Exception:  # noqa: BLE001
+                        info = {}
+                    name = (info.get("name") or "").strip()[:80]
+                    if not name:
+                        name = f"Akun {plat.capitalize()} #{aid[-4:]}"
+                    rows = _load_social()
+                    for a in rows:
+                        if a.get("id") == aid:
+                            a["name"] = name
+                            creds = a.get("credentials") or {}
+                            if isinstance(creds, str):
+                                try:
+                                    creds = json.loads(creds)
+                                except Exception:  # noqa: BLE001
+                                    creds = {}
+                            creds["browser_session"] = "1"
+                            a["credentials"] = creds
+                            a["connected"] = True
+                            break
+                    _save_social(rows)
+                    _sync_upload_json()
+                    scheduler.log(None, "info", f"Akun {plat} '{name}' terhubung dari banner browser.")
+                    try:
+                        stop.set()
+                        ctx.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+
+                ctx.expose_function("crazyUploadFinishConnect", _finish_connect)
+                ctx.add_init_script("""
+(() => {
+  const mount = () => {
+    if (document.getElementById('cu-connect-banner')) return;
+    const bar = document.createElement('div');
+    bar.id = 'cu-connect-banner';
+    bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;' +
+      'display:flex;align-items:center;justify-content:center;gap:12px;' +
+      'padding:10px 16px;background:linear-gradient(135deg,#0f172a,#1e293b);' +
+      'color:#fff;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);';
+    bar.innerHTML = '<span>CRAZY UPLOAD — Login ke akun Anda lalu klik tombol di samping untuk menghubungkan:</span>';
+    const btn = document.createElement('button');
+    btn.textContent = 'Hubungkan Akun Ini ke Aplikasi';
+    btn.style.cssText = 'border:0;border-radius:8px;padding:8px 14px;cursor:pointer;' +
+      'background:linear-gradient(135deg,#FBBF24,#D97706);color:#090D16;font-weight:700;font-size:13px;';
+    btn.onclick = () => {
+      let name = '';
+      try {
+        name = (document.querySelector('ytcp-account-button, #channel-name, [data-username], .username, header h1, h1') || {}).textContent || '';
+      } catch (e) {}
+      name = (name || document.title || '').trim().slice(0, 80);
+      window.crazyUploadFinishConnect(JSON.stringify({ name, title: document.title, url: location.href }));
+      btn.textContent = 'Tersambung!';
+      btn.disabled = true;
+    };
+    bar.appendChild(btn);
+    document.documentElement.appendChild(bar);
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mount);
+  else mount();
+})();
+""")
                 page = ctx.pages[0] if ctx.pages else ctx.new_page()
                 page.goto(_CONNECT_URLS[plat], wait_until="domcontentloaded", timeout=60000)
                 # tunggu sampai confirm-connect memanggil ctx.close() atau timeout 10 mnt
@@ -2329,6 +2395,8 @@ def confirm_connect(b: ConfirmIn):
         if a.get("id") == aid:
             if b.label.strip():
                 a["name"] = b.label.strip()[:80]
+            elif not str(a.get("name") or "").strip():
+                a["name"] = f"Akun {str(a.get('platform') or 'account').capitalize()} #{aid[-4:]}"
             creds = a.get("credentials") or {}
             if isinstance(creds, str):
                 try:
