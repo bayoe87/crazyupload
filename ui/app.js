@@ -4641,7 +4641,7 @@ function renderUpAccounts() {
       el('button', { class: 'ghost xs', onclick: async () => {
         try {
           const r = await api(`/api/social-accounts/${a.id}/detect-name`, { method: 'POST', body: {} });
-          if (r.ok && r.name) { toast(`Nama terdeteksi: ${r.name}`); await upLoadAccounts(); }
+          if (r.ok && r.name) { toast(`Nama akun diperbarui: ${r.name}`); await upLoadAccounts(); }
           else toast('Nama asli belum terdeteksi — sesi browser mungkin belum login.', true);
         } catch (e) { toast(e.message, true); }
       } }, 'Deteksi'),

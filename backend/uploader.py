@@ -315,23 +315,26 @@ def _name_from_preferences(profile: Path) -> str:
 
 
 def _has_session(profile: Path) -> bool:
+    if profile is None:
+        return False
     return any((profile / rel).exists() for rel in (
         "Default/Network/Cookies", "Default/Cookies", "Network/Cookies", "Cookies"))
 
 
-def _effective_profile(profile: Path) -> Path:
+def _effective_profile(profile: Path):
     """Pakai profil akun bila punya sesi; selain itu profil Chrome default."""
     if _has_session(profile):
         return profile
     import os
     local = os.environ.get("LOCALAPPDATA", "")
+    fallback = Path(local) / "Google" / "Chrome" / "User Data" / "Default"
     for base in (
-        Path(local) / "Google" / "Chrome" / "User Data" / "Default",
+        fallback,
         Path(local) / "Microsoft" / "Edge" / "User Data" / "Default",
     ):
         if _has_session(base):
             return base
-    return profile
+    return profile or fallback
 
 
 def _headless_dom(profile: Path, url: str, timeout: int = 40) -> str:
@@ -504,31 +507,29 @@ def _facebook_name_from_history() -> str:
                         "ORDER BY last_visit_time DESC LIMIT 60").fetchall()
                 finally:
                     con.close()
+                bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
+                       "help", "policies", "privacy", "terms", "settings", "notifications",
+                       "reel", "reels", "photo", "photo.php", "hashtag", "pages", "story.php"}
                 for url, title in rows:
                     t = re.sub(r"\s+", " ", (title or "")).strip()
                     t = re.sub(r"^\(\d+\)\s*", "", t)
                     t = re.sub(r"\s*[-–—|]\s*(Facebook|Facebook \(\d+\))\s*$", "", t,
                                flags=re.IGNORECASE).strip()
-                    if not t or t.lower() in ("facebook", "log in", "masuk", "notifications"):
-                        continue
-                    # judul halaman profil yang sudah dibersihkan -> langsung pakai
-                    if t.lower() not in ("facebook", "log in", "masuk"):
+                    generic = not t or t.lower() in ("facebook", "log in", "masuk", "notifications")
+                    # judul profil spesifik -> langsung pakai
+                    if not generic:
                         return t[:80]
-                    # fallback segmen URL profil (termasuk profile.php?id=NNN)
+                    # title generik: coba segmen URL profil / profile.php?id=
                     if "profile.php?id=" in (url or ""):
-                        return "Facebook Profile"
+                        m_id = re.search(r"profile\.php\?id=(\d+)", url or "")
+                        return f"Facebook Profile {m_id.group(1)}" if m_id else "Facebook Profile"
                     m2 = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
                     seg = (m2.group(1) if m2 else "").split("?")[0].lower()
-                    # title generik tapi ada slug -> ambil og:title halaman publik
                     if seg and seg not in bad and not seg.isdigit():
+                        # slug -> nama terbaca via halaman publik / Title Case
                         pub = _fb_public_name(seg)
                         if pub:
                             return pub
-                    bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
-                           "help", "policies", "privacy", "terms", "settings",
-                           "reel", "reels", "photo", "photo.php", "hashtag", "pages"}
-                    if seg and seg not in bad and not seg.isdigit():
-                        return seg[:80]
             except Exception:  # noqa: BLE001
                 continue
             finally:
@@ -543,12 +544,11 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     """Deteksi nama channel/profil asli; fallback '' bila gagal."""
     plat = (platform or "").lower()
     profile = Path(profile_dir) if profile_dir else None
-    if profile is None or not profile.is_dir():
-        return ""
     # 1) Preferences Chrome (nama/email Google)
-    name = _name_from_preferences(profile)
-    if name:
-        return name
+    if profile is not None and profile.is_dir():
+        name = _name_from_preferences(profile)
+        if name:
+            return name
     # 1b) Local State Chrome utama — gaia_name tanpa perlu buka kunci Cookies
     name = _name_from_local_state()
     if name:
