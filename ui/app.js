@@ -1412,6 +1412,11 @@ function edtPreviewSync() {
   frame.className = `edt-frame ${EDT_FMT_CLS[EDT.format] || 'f-face'}`;
   const st = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0];
   const c = edtActive();
+  const ft = $('edt-frame-title');
+  if (ft) {
+    ft.textContent = c ? (c.hook_title || '') : '';
+    ft.classList.toggle('hidden', !c || !c.hook_title);
+  }
   const ver = c ? encodeURIComponent(c.updated_at || '') : '';
   const uniUrl = (EDT.uniTpl && (EDT.format === 'template916' || EDT.format === 'square'))
     ? media(`/templates/universal/${encodeURIComponent(EDT.uniTpl)}/file`) : '';
