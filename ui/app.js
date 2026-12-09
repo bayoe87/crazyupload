@@ -1163,6 +1163,10 @@ function statusChip(s) {
 
 const HV = { tab: 'ok', sessions: [] };
 const hvIsFail = (s) => ['error', 'cancelled'].includes(s.stage);
+function ytVideoId(u) {
+  const m = String(u || '').match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|live\/|embed\/)|youtu\.be\/|studio\.youtube\.com\/video\/)([\w-]{11})/);
+  return m ? m[1] : '';
+}
 
 function hvBindTabs() {
   document.querySelectorAll('.hv-tabs [data-hv]').forEach((b) => {
@@ -1229,7 +1233,20 @@ function renderHistoryList() {
         onclick: async (ev) => {
           ev.stopPropagation();
           try {
+            // hapus entri gagal duplikat lama (video_id / judul sama) di backend,
+            // kecualikan sesi yang sedang dicoba ulang
+            const vid = ytVideoId(s.source_url);
+            api('/api/history/delete', {
+              method: 'POST',
+              body: { video_id: vid || undefined, url: s.source_url || undefined,
+                      title: s.title || undefined, exclude_id: s.id },
+            }).catch(() => {});
             await api(`/sessions/${s.id}/retry`, { method: 'POST' });
+            // perbarui lokal: item pindah ke antrean -> badge Gagal langsung -1
+            const it = HV.sessions.find((x) => x.id === s.id);
+            if (it) it.stage = 'queued';
+            HV.sessions = HV.sessions.filter((x) => x.id !== s.id || x.stage === 'queued');
+            renderHistoryList();
             toast('Proses diulang — dipantau di halaman Proses.');
             show('process');
             pollActive();

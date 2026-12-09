@@ -789,6 +789,43 @@ def get_session(sid: str):
     return s
 
 
+@app.get("/api/history")
+def api_history(limit: int = 50, offset: int = 0):
+    """Alias daftar riwayat (sama dengan /sessions, sudah auto-dedupe)."""
+    return list_sessions(limit, offset)
+
+
+@app.post("/api/history/delete")
+def api_history_delete(body: dict):
+    """Hapus permanen item riwayat gagal berdasarkan id / video_id / title.
+
+    Body: {id?, video_id?, url?, title?, exclude_id?}
+    Hanya menghapus sesi berstatus error/cancelled (kecuali id eksplisit
+    tetap dibatasi ke status gagal agar sesi aktif tidak terhapus)."""
+    id_ = str(body.get("id") or "").strip()
+    vid = pipeline.yt_video_id(body.get("video_id") or body.get("url") or "")
+    title = str(body.get("title") or "").strip().lower()
+    excl = str(body.get("exclude_id") or "").strip()
+    rows = db.all_("SELECT id, stage, source_url, title FROM sessions")
+    removed = 0
+    for s in rows:
+        if s["stage"] not in ("error", "cancelled"):
+            continue
+        if excl and s["id"] == excl:
+            continue
+        hit = False
+        if id_ and s["id"] == id_:
+            hit = True
+        elif vid and pipeline.yt_video_id(s.get("source_url")) == vid:
+            hit = True
+        elif title and len(title) >= 10 and str(s.get("title") or "").strip().lower() == title:
+            hit = True
+        if hit:
+            db.exec_("DELETE FROM sessions WHERE id=?", (s["id"],))
+            removed += 1
+    return {"ok": True, "deleted": removed}
+
+
 @app.get("/sessions/{sid}/logs")
 def session_logs(sid: str):
     """Baris log teknis sesi (event kind='log') untuk panel Log teknis."""
