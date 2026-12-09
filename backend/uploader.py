@@ -266,8 +266,14 @@ def upload(job: dict, account: dict) -> str:
 
 def _browser_profile(account) -> Path:
     import config
-    aid = account.get("id") or "default"
-    p = config.DATA / "browser_profiles" / str(aid)
+    creds = _creds(account)
+    custom = str(creds.get("profile_dir") or "").strip()
+    if custom:
+        p = Path(custom)
+        if not p.is_absolute():
+            p = config.DATA / "browser_profiles" / custom
+    else:
+        p = config.DATA / "browser_profiles" / str(account.get("id") or "default")
     p.mkdir(parents=True, exist_ok=True)
     return p
 
