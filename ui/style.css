@@ -2511,3 +2511,148 @@ html[data-theme="midnight"] .presets .nm {
   font-weight: 500 !important;
   opacity: 1 !important;
 }
+
+
+/* ---------- 6 Tema: grid pemilih + Emerald Slate / Cyber Cobalt / Crimson Noir ---------- */
+.theme-bar.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+.theme-bar.theme-grid button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 11px;
+  padding: 7px 4px;
+  white-space: nowrap;
+}
+.tdot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+
+html[data-theme="emerald"], html[data-theme="cobalt"], html[data-theme="crimson"] {
+  --blur: none;
+  --text: #F8FAFC;
+  --text-strong: #FFFFFF;
+  --muted: #CBD5E1;
+  --faint: #94A3B8;
+  --specular: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  --shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.55);
+  --teal: #0d9488;
+  --teal-soft: rgba(13, 148, 136, 0.14);
+  --ok: #10b981;
+  --ok-soft: rgba(16, 185, 129, 0.14);
+  --bad: #f43f5e;
+  --bad-soft: rgba(244, 63, 94, 0.12);
+}
+html[data-theme="emerald"] {
+  --bg: #08100F; --side-bg: #0B1412; --glass: #101B19; --glass-2: #14211E;
+  --glass-hover: #1a2b27; --glass-strong: #1a2b27; --glass-input: #0B1412; --input-focus: #14211E;
+  --tint: rgba(16, 185, 129, 0.06); --tint-2: rgba(16, 185, 129, 0.12);
+  --line: rgba(16, 185, 129, 0.25); --line-2: rgba(16, 185, 129, 0.45);
+  --accent: #34D399; --accent-2: #059669; --accent-text: #052E16;
+  --accent-soft: rgba(52, 211, 153, 0.14);
+}
+html[data-theme="cobalt"] {
+  --bg: #070C18; --side-bg: #0A1020; --glass: #0F172A; --glass-2: #152238;
+  --glass-hover: #1b2d4d; --glass-strong: #1b2d4d; --glass-input: #0A1020; --input-focus: #152238;
+  --tint: rgba(56, 189, 248, 0.06); --tint-2: rgba(56, 189, 248, 0.12);
+  --line: rgba(56, 189, 248, 0.25); --line-2: rgba(56, 189, 248, 0.45);
+  --accent: #38BDF8; --accent-2: #0284C7; --accent-text: #082F49;
+  --accent-soft: rgba(56, 189, 248, 0.14);
+}
+html[data-theme="crimson"] {
+  --bg: #0D090B; --side-bg: #110C0E; --glass: #181115; --glass-2: #241a1f;
+  --glass-hover: #2e2129; --glass-strong: #2e2129; --glass-input: #110C0E; --input-focus: #241a1f;
+  --tint: rgba(244, 63, 94, 0.06); --tint-2: rgba(244, 63, 94, 0.12);
+  --line: rgba(244, 63, 94, 0.25); --line-2: rgba(244, 63, 94, 0.45);
+  --accent: #FB7185; --accent-2: #E11D48; --accent-text: #FFFFFF;
+  --accent-soft: rgba(251, 113, 133, 0.14);
+}
+html[data-theme="emerald"] body { background: radial-gradient(circle at 20% 0%, rgba(16, 185, 129, 0.10) 0%, transparent 50%), #08100F !important; background-attachment: fixed; }
+html[data-theme="cobalt"] body { background: radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.10) 0%, transparent 50%), #070C18 !important; background-attachment: fixed; }
+html[data-theme="crimson"] body { background: radial-gradient(circle at 20% 0%, rgba(244, 63, 94, 0.10) 0%, transparent 50%), #0D090B !important; background-attachment: fixed; }
+
+/* Permukaan kartu — Emerald */
+html[data-theme="emerald"] .side, html[data-theme="emerald"] .panel, html[data-theme="emerald"] .card,
+html[data-theme="emerald"] .section-card, html[data-theme="emerald"] .modal-card, html[data-theme="emerald"] .proc-card,
+html[data-theme="emerald"] .hist-item, html[data-theme="emerald"] .sched-item, html[data-theme="emerald"] .sess-card {
+  background: #101B19 !important; border: 1px solid rgba(16, 185, 129, 0.25) !important;
+  border-radius: 16px !important; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+}
+/* Permukaan kartu — Cobalt */
+html[data-theme="cobalt"] .side, html[data-theme="cobalt"] .panel, html[data-theme="cobalt"] .card,
+html[data-theme="cobalt"] .section-card, html[data-theme="cobalt"] .modal-card, html[data-theme="cobalt"] .proc-card,
+html[data-theme="cobalt"] .hist-item, html[data-theme="cobalt"] .sched-item, html[data-theme="cobalt"] .sess-card {
+  background: #0F172A !important; border: 1px solid rgba(56, 189, 248, 0.25) !important;
+  border-radius: 16px !important; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+}
+/* Permukaan kartu — Crimson */
+html[data-theme="crimson"] .side, html[data-theme="crimson"] .panel, html[data-theme="crimson"] .card,
+html[data-theme="crimson"] .section-card, html[data-theme="crimson"] .modal-card, html[data-theme="crimson"] .proc-card,
+html[data-theme="crimson"] .hist-item, html[data-theme="crimson"] .sched-item, html[data-theme="crimson"] .sess-card {
+  background: #181115 !important; border: 1px solid rgba(244, 63, 94, 0.25) !important;
+  border-radius: 16px !important; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45) !important;
+}
+/* Input */
+html[data-theme="emerald"] input, html[data-theme="emerald"] textarea, html[data-theme="emerald"] select,
+html[data-theme="emerald"] .chip, html[data-theme="emerald"] .inline-opt { background: #0B1412 !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #F8FAFC; }
+html[data-theme="cobalt"] input, html[data-theme="cobalt"] textarea, html[data-theme="cobalt"] select,
+html[data-theme="cobalt"] .chip, html[data-theme="cobalt"] .inline-opt { background: #0A1020 !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #F8FAFC; }
+html[data-theme="crimson"] input, html[data-theme="crimson"] textarea, html[data-theme="crimson"] select,
+html[data-theme="crimson"] .chip, html[data-theme="crimson"] .inline-opt { background: #110C0E !important; border: 1px solid rgba(255, 255, 255, 0.12) !important; color: #F8FAFC; }
+html[data-theme="emerald"] input:focus, html[data-theme="emerald"] textarea:focus, html[data-theme="emerald"] select:focus,
+html[data-theme="cobalt"] input:focus, html[data-theme="cobalt"] textarea:focus, html[data-theme="cobalt"] select:focus,
+html[data-theme="crimson"] input:focus, html[data-theme="crimson"] textarea:focus, html[data-theme="crimson"] select:focus {
+  border-color: var(--accent) !important; box-shadow: 0 0 0 3px var(--accent-soft) !important;
+}
+
+/* Teks keterangan — perak terang di 3 tema */
+html[data-theme="emerald"] .hint, html[data-theme="emerald"] .hint-sub, html[data-theme="emerald"] small,
+html[data-theme="emerald"] .sub, html[data-theme="emerald"] .meta, html[data-theme="emerald"] .side-out-lbl,
+html[data-theme="emerald"] .ver, html[data-theme="emerald"] .muted, html[data-theme="emerald"] .faint,
+html[data-theme="emerald"] .desc, html[data-theme="emerald"] .note, html[data-theme="emerald"] .caption-note,
+html[data-theme="cobalt"] .hint, html[data-theme="cobalt"] .hint-sub, html[data-theme="cobalt"] small,
+html[data-theme="cobalt"] .sub, html[data-theme="cobalt"] .meta, html[data-theme="cobalt"] .side-out-lbl,
+html[data-theme="cobalt"] .ver, html[data-theme="cobalt"] .muted, html[data-theme="cobalt"] .faint,
+html[data-theme="cobalt"] .desc, html[data-theme="cobalt"] .note, html[data-theme="cobalt"] .caption-note,
+html[data-theme="crimson"] .hint, html[data-theme="crimson"] .hint-sub, html[data-theme="crimson"] small,
+html[data-theme="crimson"] .sub, html[data-theme="crimson"] .meta, html[data-theme="crimson"] .side-out-lbl,
+html[data-theme="crimson"] .ver, html[data-theme="crimson"] .muted, html[data-theme="crimson"] .faint,
+html[data-theme="crimson"] .desc, html[data-theme="crimson"] .note, html[data-theme="crimson"] .caption-note { color: #CBD5E1 !important; }
+/* State aktif — gradasi aksen per tema */
+html[data-theme="emerald"] .seg button.on, html[data-theme="emerald"] .tab-btn.on,
+html[data-theme="emerald"] .theme-bar button.on, html[data-theme="emerald"] .theme-card.on,
+html[data-theme="emerald"] .formats button.on, html[data-theme="emerald"] .formats button.on small,
+html[data-theme="emerald"] .formats button.on b, html[data-theme="emerald"] .formats button.on span {
+  background: linear-gradient(135deg, #34D399 0%, #059669 100%) !important; color: #052E16 !important; font-weight: 700 !important; border-color: transparent !important;
+}
+html[data-theme="cobalt"] .seg button.on, html[data-theme="cobalt"] .tab-btn.on,
+html[data-theme="cobalt"] .theme-bar button.on, html[data-theme="cobalt"] .theme-card.on,
+html[data-theme="cobalt"] .formats button.on, html[data-theme="cobalt"] .formats button.on small,
+html[data-theme="cobalt"] .formats button.on b, html[data-theme="cobalt"] .formats button.on span {
+  background: linear-gradient(135deg, #38BDF8 0%, #0284C7 100%) !important; color: #082F49 !important; font-weight: 700 !important; border-color: transparent !important;
+}
+html[data-theme="crimson"] .seg button.on, html[data-theme="crimson"] .tab-btn.on,
+html[data-theme="crimson"] .theme-bar button.on, html[data-theme="crimson"] .theme-card.on,
+html[data-theme="crimson"] .formats button.on, html[data-theme="crimson"] .formats button.on small,
+html[data-theme="crimson"] .formats button.on b, html[data-theme="crimson"] .formats button.on span {
+  background: linear-gradient(135deg, #FB7185 0%, #E11D48 100%) !important; color: #FFFFFF !important; font-weight: 700 !important; border-color: transparent !important;
+}
+/* Tombol sekunder */
+html[data-theme="emerald"] button.ghost, html[data-theme="emerald"] .ghost.sm, html[data-theme="emerald"] .btn-ghost,
+html[data-theme="emerald"] #pick-out, html[data-theme="emerald"] .paste-btn, html[data-theme="emerald"] .mini-btn,
+html[data-theme="cobalt"] button.ghost, html[data-theme="cobalt"] .ghost.sm, html[data-theme="cobalt"] .btn-ghost,
+html[data-theme="cobalt"] #pick-out, html[data-theme="cobalt"] .paste-btn, html[data-theme="cobalt"] .mini-btn,
+html[data-theme="crimson"] button.ghost, html[data-theme="crimson"] .ghost.sm, html[data-theme="crimson"] .btn-ghost,
+html[data-theme="crimson"] #pick-out, html[data-theme="crimson"] .paste-btn, html[data-theme="crimson"] .mini-btn {
+  background: var(--glass-2) !important; color: #F8FAFC !important;
+  border: 1px solid var(--line) !important; font-weight: 600 !important;
+}
+/* Label preset subtitle tetap perak di kapsul gelap */
+html[data-theme="emerald"] #create-presets .nm, html[data-theme="emerald"] #ed-presets .nm, html[data-theme="emerald"] .presets .nm,
+html[data-theme="cobalt"] #create-presets .nm, html[data-theme="cobalt"] #ed-presets .nm, html[data-theme="cobalt"] .presets .nm,
+html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-presets .nm, html[data-theme="crimson"] .presets .nm {
+  color: #CBD5E1 !important; font-size: 11px !important; font-weight: 500 !important; opacity: 1 !important;
+}
