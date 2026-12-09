@@ -2044,9 +2044,11 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .up-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .up-summary { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent, #f59e0b); background: rgba(245,158,11,.08); font-size: 13px; font-weight: 600; }
 .up-summary b { color: var(--accent, #f59e0b); }
-.pick-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; cursor: pointer; font-size: 13px; }
-.pick-row:hover { background: rgba(255,255,255,.05); }
-.pick-row input { flex: none; }
+.pick-list { max-height: 240px; overflow-y: auto; width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.pick-row { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; padding: 10px 14px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; color: #f1f5f9; text-align: left; cursor: pointer; font-size: 13px; }
+.pick-row:hover { border-color: rgba(255,255,255,0.18); background: rgba(255,255,255,0.07); }
+.pick-row input[type="checkbox"] { flex-shrink: 0; margin: 0; width: 16px; height: 16px; accent-color: var(--accent, #f59e0b); }
+.pick-row > span:nth-of-type(1) { color: #f8fafc; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .pick-badge { margin-left: auto; flex: none; }
 .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
 .lv-info { background: rgba(120,140,255,.15); color: #aab6ff; }
