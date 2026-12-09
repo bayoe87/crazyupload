@@ -875,6 +875,40 @@ def _run_render(sid, clip_ids, job: Job, info=None):
         db.update("sessions", sid, {"stage": "done", "error": None})
         emit(sid, "stage", stage="done", failed=0)
         log_line(sid, "Selesai.")
+    _dedupe_failed_sessions(sid)
+
+
+def _norm_source(u) -> str:
+    """Normalisasi URL sumber untuk dedup riwayat (buang query/fragment)."""
+    u = str(u or "").strip().lower()
+    u = u.split("#", 1)[0]
+    # buang parameter tracking umum YouTube dsb, pertahankan v=/shorts path
+    if "?" in u:
+        path, q = u.split("?", 1)
+        keep = [p for p in q.split("&") if p.startswith(("v=", "list="))]
+        u = path + ("?" + "&".join(keep) if keep else "")
+    return u.rstrip("/")
+
+
+def _dedupe_failed_sessions(sid: str) -> None:
+    """Setelah sesi berhasil, hapus entri Gagal/Dibatalkan lama untuk sumber
+    yang sama (mis. hasil Coba Lagi) supaya tidak menumpuk di tab Gagal."""
+    s = db.one("SELECT source_url, source_path FROM sessions WHERE id=?", (sid,))
+    if not s:
+        return
+    key_url = _norm_source(s.get("source_url"))
+    key_path = str(s.get("source_path") or "")
+    rows = db.all_("SELECT id, source_url, source_path FROM sessions "
+                   "WHERE stage IN ('error','cancelled') AND id != ?", (sid,))
+    for r in rows:
+        same_url = key_url and _norm_source(r.get("source_url")) == key_url
+        same_path = key_path and str(r.get("source_path") or "") == key_path
+        if same_url or same_path:
+            try:
+                db.exec_("DELETE FROM sessions WHERE id=?", (r["id"],))
+                log_line(sid, f"Riwayat gagal duplikat dihapus ({str(r['id'])[:8]}).")
+            except Exception:  # noqa: BLE001
+                pass
 
 
 TRACKED = {"face916", "square", "gaming916"}
