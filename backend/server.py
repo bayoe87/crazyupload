@@ -1850,14 +1850,81 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
     return Response(p.stdout, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+def _yunet_crop(jpeg: bytes):
+    """Crop wajah terbesar dari frame JPEG via YuNet; None bila cv2/model tak tersedia."""
+    try:
+        import cv2
+        import numpy as np
+        img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        det = cv2.FaceDetectorYN.create(str(YUNET), "", (img.shape[1], img.shape[0]), 0.6, 0.3, 5000)
+        _, faces = det.detect(img)
+        if faces is None or len(faces) == 0:
+            return None
+        f = max(faces, key=lambda r: float(r[2]) * float(r[3]))
+        x, y, w, h = (float(v) for v in f[:4])
+        H, W = img.shape[:2]
+        cx, cy = (x + w / 2) / W, (y + h / 2) / H
+        nw, nh = w / W, h / H
+        bw = min(0.92, nw * 3.0)
+        bh = min(0.96, nh * 4.2)
+        bx = min(max(0.0, cx - bw / 2), max(0.0, 1.0 - bw))
+        by = min(max(0.0, cy - bh * 0.60), max(0.0, 1.0 - bh))
+        return [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)]
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _sample_faces_fallback(row: dict):
+    """Ambil frame FFmpeg di beberapa titik klip + deteksi wajah YuNet (fallback tanpa crop_tracks)."""
+    src = Path(row.get("source_path") or "")
+    if not src.is_file():
+        return []
+    from render import clip_segments
+    segs = clip_segments(row, row.get("duration_s"))
+    if not segs:
+        return []
+    total = sum(max(0.0, e - s) for s, e in segs)
+    if total <= 0:
+        return []
+    out = []
+    for frac in (0.15, 0.32, 0.5, 0.68, 0.85):
+        at = total * frac
+        acc, src_t = 0.0, segs[0][0]
+        for ss, se in segs:
+            d = max(0.0, se - ss)
+            if at <= acc + d or (ss, se) == segs[-1]:
+                src_t = ss + max(0.0, min(at - acc, d))
+                break
+            acc += d
+        try:
+            p = subprocess.run(
+                [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{src_t:.3f}",
+                 "-i", str(src), "-frames:v", "1", "-vf", "scale=640:-2",
+                 "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
+                capture_output=True, timeout=30, creationflags=NO_WINDOW)
+        except Exception:  # noqa: BLE001
+            continue
+        if p.returncode != 0 or not p.stdout:
+            continue
+        out.append({"t": round(at, 2), "crop": _yunet_crop(p.stdout)})
+        if len(out) >= 6:
+            break
+    return out
+
+
 def _clip_faces(cid: str):
-    row = db.one("SELECT t.path FROM clips c LEFT JOIN crop_tracks t ON t.clip_id=c.id WHERE c.id=?", (cid,))
+    row = db.one("SELECT c.*, s.source_path, s.duration_s FROM clips c "
+                 "JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
     if not row:
         return []
     faces = []
-    if row["path"]:
+    track = db.one("SELECT path FROM crop_tracks WHERE clip_id=?", (cid,))
+    path = track["path"] if track else None
+    if path:
         try:
-            ana = json.loads(Path(row["path"]).read_text(encoding="utf-8"))
+            ana = json.loads(Path(path).read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             ana = {}
         for sh in ana.get("shots") or []:
@@ -1888,6 +1955,9 @@ def _clip_faces(cid: str):
             last = f["t"]
         if len(out) >= 8:
             break
+    if not out:
+        # tanpa crop_tracks: sampling frame + deteksi wajah YuNet langsung
+        out = _sample_faces_fallback(row)
     return out
 
 
