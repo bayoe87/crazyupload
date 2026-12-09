@@ -1850,12 +1850,10 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
     return Response(p.stdout, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-@app.get("/clips/{cid}/faces")
-def clip_faces(cid: str):
-    """Kandidat crop wajah untuk thumbnail 9:16 dari analisis crop_tracks."""
+def _clip_faces(cid: str):
     row = db.one("SELECT t.path FROM clips c LEFT JOIN crop_tracks t ON t.clip_id=c.id WHERE c.id=?", (cid,))
     if not row:
-        raise HTTPException(404, "klip tidak ada")
+        return []
     faces = []
     if row["path"]:
         try:
@@ -1890,7 +1888,68 @@ def clip_faces(cid: str):
             last = f["t"]
         if len(out) >= 8:
             break
-    return {"faces": out}
+    return out
+
+
+@app.get("/clips/{cid}/faces")
+def clip_faces(cid: str):
+    """Kandidat crop wajah untuk thumbnail 9:16 dari analisis crop_tracks."""
+    if not db.one("SELECT id FROM clips WHERE id=?", (cid,)):
+        raise HTTPException(404, "klip tidak ada")
+    return {"faces": _clip_faces(cid)}
+
+
+def _artist_names(row: dict, count: int) -> list:
+    """Ekstrak nama artis/orang dari judul + transkrip klip via AI (1 panggilan cepat)."""
+    if count <= 0:
+        return []
+    try:
+        words = " ".join(w.get("t", "") for w in clip_words(row["id"])["words"])[:1600]
+    except Exception:  # noqa: BLE001
+        words = ""
+    context = " | ".join(x for x in [
+        row.get("session_title") or "", row.get("hook_title") or "",
+        row.get("reason") or "", words] if x)
+    st = db.get_settings()
+    provider = st["provider"] or row.get("provider")
+    model = st["model"] or row.get("model")
+    key = keys.get(provider)
+    if not key:
+        return []
+    try:
+        from detect import chat
+        from proc import Job
+        system = ("Kamu analis konten video pendek. Dari konteks yang diberikan, sebutkan nama "
+                  "orang/artis publik yang paling mungkin tampil dalam video ini "
+                  "(bisa lebih dari satu). Jawab HANYA JSON: {\"names\": [\"Nama\", ...]} "
+                  "maksimal " + str(count) + " nama, urut dari yang paling mungkin. "
+                  "Jika tidak ada nama yang jelas, jawab {\"names\":[]}.")
+        raw = chat(provider, model, key, system, context, Job(),
+                   json_mode=True, timeout_s=20, max_attempts=1)
+        data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        names = []
+        for n in (data.get("names") or [])[:count]:
+            n = re.sub(r"\s+", " ", str(n)).strip(" .,")[:40]
+            if n and n.lower() not in {x.lower() for x in names}:
+                names.append(n)
+        return names
+    except Exception:  # noqa: BLE001
+        return []
+
+
+@app.get("/clips/{cid}/artists")
+def clip_artists(cid: str):
+    """Artis terdeteksi: wajah perorangan (crop frame) + nama dari judul/transkrip via AI."""
+    row = db.one("SELECT c.*, s.title AS session_title, s.provider, s.model "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    faces = _clip_faces(cid)
+    names = _artist_names(row, len(faces))
+    artists = []
+    for i, f in enumerate(faces):
+        artists.append({**f, "name": names[i] if i < len(names) else f"Artis {i + 1}"})
+    return {"artists": artists}
 
 
 @app.put("/clips/{cid}/thumbnail")

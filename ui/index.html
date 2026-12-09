@@ -451,11 +451,6 @@
         <h1 id="edt-title">Edit</h1>
         <p class="hint" id="edt-meta"></p>
       </div>
-      <div class="row">
-        <button class="ghost" id="edt-folder" type="button">Buka folder</button>
-        <button class="ghost" id="edt-save" type="button">Simpan</button>
-        <button class="primary" id="edt-render" type="button">Simpan &amp; Render</button>
-      </div>
     </div>
 
     <div class="ez-top">
@@ -463,15 +458,7 @@
         <div class="ez-src-title" id="edt-src-title" title=""></div>
         <div class="edt-frame-wrap">
           <div class="edt-frame f-face" id="edt-frame">
-            <img id="edt-bg-blur" class="edt-bg hidden" alt="">
-            <img id="edt-bg-tpl" class="edt-bg hidden" alt="">
-            <img id="edt-bg-brand" class="edt-bg hidden" alt="">
             <video id="edt-video" controls playsinline preload="metadata"></video>
-            <div id="edt-frame-title" class="edt-frame-title hidden"></div>
-            <span id="edt-tag" class="edt-mode-tag hidden"></span>
-            <span id="edt-fc" class="edt-gaming-tag hidden">FACECAM</span>
-            <span id="edt-gp" class="edt-game-bot hidden">GAMEPLAY</span>
-            <span id="edt-sub" class="edt-sub-prev hidden"></span>
           </div>
         </div>
         <p class="hint" id="edt-stage-hint">Pilih klip di kolom Klips untuk memuat preview.</p>
@@ -496,13 +483,13 @@
           <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
           <div class="ez-face-slots">
             <div class="ez-face-slot" id="edt-slot-top">
-              <span class="ez-slot-lbl">Wajah Atas</span>
               <div class="ez-slot-img"><img id="edt-slot-top-img" alt=""></div>
+              <span class="ez-slot-name" id="edt-slot-top-name">Wajah Atas</span>
               <button class="ghost sm hidden" id="edt-slot-top-x" type="button">Hapus</button>
             </div>
             <div class="ez-face-slot" id="edt-slot-bot">
-              <span class="ez-slot-lbl">Wajah Bawah</span>
               <div class="ez-slot-img"><img id="edt-slot-bot-img" alt=""></div>
+              <span class="ez-slot-name" id="edt-slot-bot-name">Wajah Bawah</span>
               <button class="ghost sm hidden" id="edt-slot-bot-x" type="button">Hapus</button>
             </div>
           </div>
@@ -539,7 +526,10 @@
       </div>
 
       <div class="ez-col ez-rendercol">
-        <button class="primary ez-render-btn" id="edt-render2" type="button">RENDER<br>GABUNGAN</button>
+        <button class="ez-render-btn" id="edt-render2" type="button">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
+          <span>Render</span>
+        </button>
       </div>
 
       <div class="ez-col ez-resultcol">
@@ -560,9 +550,9 @@
     </div>
 
     <div class="ez-bottom">
-      <div class="panel edt-sec">
+      <div class="panel">
         <h2><span class="num">1</span>Format Output</h2>
-        <div class="seg wrap edt-seg" id="edt-format" role="radiogroup" aria-label="Format output">
+        <div class="seg wrap" id="edt-format" role="radiogroup" aria-label="Format output">
           <button type="button" data-v="face916">Face 9:16</button>
           <button type="button" data-v="gaming916">Gaming</button>
           <button type="button" data-v="blurbg916">Blur BG</button>
@@ -576,10 +566,10 @@
         </div>
       </div>
 
-      <div class="panel edt-sec">
+      <div class="panel">
         <h2><span class="num">2</span>Template Thumbnail</h2>
         <div class="edt-tpl-scroll" id="edt-tpl-grid"></div>
-        <div class="row wrap gap-s">
+        <div class="row wrap gap-s mt">
           <label class="switch"><input type="checkbox" id="edt-tr-on"><span class="sw"></span>Terjemahan AI</label>
           <select id="edt-sub-lang" title="Bahasa terjemahan" disabled>
             <option value="" selected>Bahasa asli</option>
@@ -592,13 +582,19 @@
         </div>
       </div>
 
-      <div class="panel edt-sec">
+      <div class="panel">
         <h2><span class="num">3</span>Subtitle</h2>
-        <div class="presets compact edt-presets" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
-        <div class="edt-sub-opts">
-          <select id="edt-sub-font" title="Font subtitle"><option value="">— Font preset —</option></select>
-          <input id="edt-sub-size" type="number" min="20" max="220" step="2" placeholder="Ukuran" title="Ukuran font">
-          <input id="edt-sub-color" type="color" value="#FFFFFF" title="Warna teks">
+        <div class="presets compact" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
+        <div class="style-grid">
+          <label class="lbl" for="edt-sub-font">Font subtitle
+            <select id="edt-sub-font"><option value="">— Ikuti preset —</option></select>
+          </label>
+          <label class="lbl" for="edt-sub-size">Ukuran
+            <input id="edt-sub-size" type="number" min="20" max="220" step="2" placeholder="preset">
+          </label>
+          <label class="lbl" for="edt-sub-color">Warna
+            <input id="edt-sub-color" type="color" value="#FFFFFF">
+          </label>
         </div>
       </div>
     </div>
