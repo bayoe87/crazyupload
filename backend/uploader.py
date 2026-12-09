@@ -10,6 +10,7 @@ Setiap fungsi mengembalikan URL video publik atau raise RuntimeError
 pesan yang ramah-user (ditampilkan di dashboard antrean).
 """
 import json
+import re
 import time
 from pathlib import Path
 
@@ -239,6 +240,133 @@ UPLOADERS = {
     "instagram": upload_instagram,
     "facebook": upload_facebook,
 }
+
+
+
+
+# ---------------- Deteksi nama akun/profil dari profil browser ----------
+
+def _chrome_exe() -> str | None:
+    import os
+    cands = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+        os.path.expandvars(r"%LOCALAPPDATA%\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ]
+    for c in cands:
+        if c and Path(c).is_file():
+            return c
+    return None
+
+
+def _profile_dir(account) -> Path:
+    creds = _creds(account)
+    custom = str(creds.get("profile_dir") or "").strip()
+    if custom:
+        p = Path(custom)
+        if not p.is_absolute():
+            import config
+            p = config.DATA / "browser_profiles" / custom
+    else:
+        import config
+        p = config.DATA / "browser_profiles" / str(account.get("id") or "default")
+    return p
+
+
+def _name_from_preferences(profile: Path) -> str:
+    """Ambil full_name/email Google dari Default/Preferences."""
+    for rel in ("Default/Preferences", "Preferences"):
+        f = profile / rel
+        try:
+            if not f.is_file():
+                continue
+            data = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
+            infos = (data.get("account_info") or [])
+            if infos:
+                full = str(infos[0].get("full_name") or "").strip()
+                if full:
+                    return full
+                email = str(infos[0].get("email") or "").strip()
+                if email:
+                    return email.split("@")[0]
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+def _headless_dom(profile: Path, url: str, timeout: int = 40) -> str:
+    """Dump DOM halaman via Chrome headless dengan profil yang sama (best-effort)."""
+    import subprocess, tempfile
+    exe = _chrome_exe()
+    if not exe or not profile.is_dir():
+        return ""
+    # jangan jalankan bila profil sedang dipakai Chrome lain (lock)
+    if (profile / "SingletonLock").exists() or (profile / "lockfile").exists():
+        return ""
+    tmp = Path(tempfile.gettempdir()) / f"cu-dom-{abs(hash(url))}.html"
+    try:
+        subprocess.run(
+            [exe, f"--user-data-dir={profile}", "--headless=new", "--no-first-run",
+             "--disable-gpu", "--dump-dom", f"--virtual-time-budget=15000", url],
+            stdout=open(tmp, "w", encoding="utf-8", errors="ignore"),
+            stderr=subprocess.DEVNULL, timeout=timeout, check=False)
+        return tmp.read_text(encoding="utf-8", errors="ignore") if tmp.is_file() else ""
+    except Exception:  # noqa: BLE001
+        return ""
+    finally:
+        try:
+            tmp.unlink(missing_ok=True)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def _clean_name(raw: str, platform: str) -> str:
+    n = re.sub(r"\s+", " ", (raw or "")).strip(" -–—|@#")
+    for suf in (" - YouTube Studio", " - YouTube", " | Facebook", " - Facebook",
+                " • Instagram", " - Instagram", " | TikTok", " - TikTok"):
+        if n.endswith(suf):
+            n = n[: -len(suf)]
+    if platform == "youtube" and n.lower() in ("youtube", "studio", ""):
+        return ""
+    return n[:80]
+
+
+def detect_account_display_name(platform: str, profile_dir) -> str:
+    """Deteksi nama channel/profil asli; fallback '' bila gagal."""
+    plat = (platform or "").lower()
+    profile = Path(profile_dir) if profile_dir else None
+    if profile is None or not profile.is_dir():
+        return ""
+    # 1) Preferences Chrome (nama/email Google)
+    name = _name_from_preferences(profile)
+    if name:
+        return name
+    # 2) DOM headless per platform
+    urls = {
+        "youtube": "https://studio.youtube.com",
+        "facebook": "https://www.facebook.com/me",
+        "instagram": "https://www.instagram.com/accounts/edit/",
+        "tiktok": "https://www.tiktok.com/tiktokstudio/upload",
+    }
+    dom = _headless_dom(profile, urls.get(plat, urls["youtube"]))
+    if not dom:
+        return ""
+    pats = [
+        r'<ytcp-entity-page-header[^>]*>[\s\S]{0,400}?entity-name[^>]*>\s*([^<]{2,80})',
+        r'id="entity-name"[^>]*>\s*([^<]{2,80})',
+        r'"channelName"\s*:\s*"([^"]{2,80})"',
+        r'property="og:title"\s+content="([^"]{2,80})"',
+        r'<title[^>]*>\s*([^<]{2,80})',
+    ]
+    for pat in pats:
+        m = re.search(pat, dom)
+        if m:
+            n = _clean_name(m.group(1), plat)
+            if n:
+                return n
+    return ""
 
 
 def upload(job: dict, account: dict) -> str:

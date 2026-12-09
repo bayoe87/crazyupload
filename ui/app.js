@@ -4638,6 +4638,14 @@ function renderUpAccounts() {
     act.append(
       el('button', { class: 'ghost xs', onclick: () => upEditAccount(a) }, 'Edit'),
       ' ',
+      el('button', { class: 'ghost xs', onclick: async () => {
+        try {
+          const r = await api(`/api/social-accounts/${a.id}/detect-name`, { method: 'POST', body: {} });
+          if (r.ok && r.name) { toast(`Nama terdeteksi: ${r.name}`); await upLoadAccounts(); }
+          else toast('Nama asli belum terdeteksi — sesi browser mungkin belum login.', true);
+        } catch (e) { toast(e.message, true); }
+      } }, 'Deteksi'),
+      ' ',
       el('button', { class: 'ghost xs danger', onclick: async () => {
         if (!confirm(`Hapus akun "${a.name}" beserta seluruh antreannya?`)) return;
         try { await api(`/api/social-accounts/${a.id}`, { method: 'DELETE' }); await upLoadAccounts(); await upLoadQueue(); }
@@ -4999,6 +5007,12 @@ async function upCmSave() {
     $('up-connect-modal').classList.add('hidden');
     toast('Akun berhasil dihubungkan!', false);
     upLoadAccounts();
+    // deteksi nama channel/profil asli di latar belakang
+    if (acc && acc.id) {
+      api(`/api/social-accounts/${acc.id}/detect-name`, { method: 'POST', body: {} })
+        .then((r) => { if (r && r.ok && r.name) upLoadAccounts(); })
+        .catch(() => {});
+    }
   } catch (e) { toast('Gagal menghubungkan akun: ' + e.message, true); }
 }
 

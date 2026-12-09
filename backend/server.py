@@ -2415,6 +2415,34 @@ def confirm_connect(b: ConfirmIn):
     scheduler.log(None, "info", f"Akun {a.get('platform')} '{a.get('name')}' berhasil dihubungkan.")
     return {"ok": True, "account": a}
 
+
+@app.post("/api/social-accounts/{aid}/detect-name")
+def social_detect_name(aid: str):
+    """Deteksi ulang nama channel/profil asli dari profil browser tersimpan."""
+    import uploader as _up
+    rows = _load_social()
+    acc = next((a for a in rows if a.get("id") == aid), None)
+    if not acc:
+        raise HTTPException(404, "akun tidak ada")
+    prof = str(acc.get("credentials", {}).get("profile_dir") or "") if isinstance(acc.get("credentials"), dict) else ""
+    if not prof:
+        # cari di upload_accounts
+        row = db.one("SELECT credentials FROM upload_accounts WHERE id=?", (aid,))
+        if row:
+            try:
+                prof = (json.loads(row["credentials"] or "{}") or {}).get("profile_dir", "")
+            except Exception:  # noqa: BLE001
+                prof = ""
+    if not prof:
+        prof = str(config.DATA / "browser_profiles" / f"social_{acc.get('platform')}")
+    name = _up.detect_account_display_name(acc.get("platform"), prof)
+    if name:
+        acc["name"] = name
+        _save_social(rows)
+        _sync_upload_json()
+        return {"ok": True, "name": name}
+    return {"ok": False, "name": acc.get("name")}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
