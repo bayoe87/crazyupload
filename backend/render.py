@@ -908,30 +908,40 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     return [item]
 
 
-def _viral_brand_items(opts, clip, W, H, blur=False):
+def _viral_brand_items(opts, clip, W, H, mode="std"):
     """Item ASS overlay gaya viral: kredit 'Watch Full Video' + channel sumber
-    (kiri atas), judul hook besar tengah, badge+nama 4 channel kreator (bawah).
-    blur=True → layout Blur BG: overlay di area blur di atas/bawah video 16:9."""
-    sx, sy = W / 1080.0, H / 1920.0
-    s = min(sx, sy)
+    (kiri atas), judul hook, badge+nama 4 channel kreator.
+    mode: std (Face 9:16), blur (Blur BG), land (Landscape 1920x1080),
+    gaming (split facecam/gameplay - judul di garis perbatasan)."""
+    land = mode == "land"
+    dw, dh = (1920, 1080) if land else (1080, 1920)
+    sx, sy = W / dw, H / dh
+    fy = H / 1920.0                      # ukuran font/glyph: slider dirancang utk tinggi 1920
+    s = min(sx, sy, fy)
     items = []
     chan = (clip.get("source_channel") or "").strip()
     if chan:
         r = max(8, int(round(30 * s)))
-        # blur: blok kredit mulai left:48 top:48 (pusat ikon 78,78)
-        ccx, ccy = (78, 78) if blur else (80, 76)
+        # posisi blok kredit per mode (koordinat desain)
+        if land:
+            ccx, ccy = 78, 66            # left:48 top:36 (ikon 60px)
+        elif mode == "blur":
+            ccx, ccy = 78, 78            # left:48 top:48
+        else:
+            ccx, ccy = 80, 76
         cx, cy = int(ccx * sx), int(ccy * sy)
         items.append({"text": _ass_circle(r), "x": cx, "y": cy, "an": 5, "style": "BrandSm",
                       "tags": "\\p1\\bord0\\shad0\\1c&H000000FF&"})
         items.append({"text": "YT", "x": cx, "y": cy, "an": 5, "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
-        bord = max(1, int(2 * sy))
-        items.append({"text": "Watch Full Video", "x": int(125 * sx), "y": int(56 * sy), "an": 7,
+        bord = max(1, int(2 * fy))
+        ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
+        items.append({"text": "Watch Full Video", "x": int(125 * sx), "y": int(ty1 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * sy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&\\i1"})
-        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(100 * sy), "an": 7,
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&\\i1"})
+        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(14, int(30 * sy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&"})
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(14, int(30 * fy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&"})
     hook = (clip.get("hook_title") or "").strip()
     if hook:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
@@ -942,24 +952,42 @@ def _viral_brand_items(opts, clip, W, H, blur=False):
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):
             usz = 0
-        tsize = max(40, min(260, int(round((usz or 96) * sy))))
-        bw = 960 * sx
+        tsize = max(40, min(260, int(round((usz or 96) * fy))))
+        # posisi & lebar judul per mode (koordinat desain)
+        if land:
+            ty, bw_d = 0.57 * dh, 1500            # area 42%-72% -> pusat 57%
+        elif mode == "blur":
+            ty, bw_d = 405, 940                   # area blur atas 210-600
+        elif mode == "gaming":
+            try:
+                gsplit = float(clip.get("gaming_split") or 0.40)
+            except (TypeError, ValueError):
+                gsplit = 0.40
+            gsplit = max(0.25, min(0.60, gsplit))
+            ty, bw_d = (gsplit + 0.10) * dh, 960  # top = facecam% - 6%, tinggi ~32%
+        else:
+            ty, bw_d = 915, 960                   # tengah layar mode biasa
+        bw = bw_d * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
-        # judul: mode biasa tengah layar (Y≈915), Blur BG area blur atas (210–600 → pusat 405)
-        ty = 405 if blur else 915
-        bw = (940 if blur else 960) * sx
         base = {"text": hook.upper(), "x": W // 2, "y": int(ty * sy), "an": 5,
                 "style": "BrandTitle",
-                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * sy))}"
-                        f"&\\shad{max(3, int(6 * sy))}&\\fs{tsize}"}
+                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * fy))}"
+                        f"&\\shad{max(3, int(6 * fy))}&\\fs{tsize}"}
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
-        bord = max(1, int(2 * sy))
-        # blur: baris kreator di area blur bawah Y=1330/1460 (tepat di bawah video)
-        soc = [(k, l, b, dx, 1330 if i < 2 else 1460) for i, (k, l, b, dx, dy) in
-               enumerate(_VF_SOC)] if blur else _VF_SOC
+        bord = max(1, int(2 * fy))
+        if land:
+            # baris horizontal di bawah aman: bottom:40 left:48
+            soc = [(k, l, b, 74 + i * 420, dh - 40 - 26) for i, (k, l, b, dx, dy) in
+                   enumerate(_VF_SOC)]
+        elif mode == "blur":
+            # baris kreator di area blur bawah Y=1330/1460 (tepat di bawah video)
+            soc = [(k, l, b, dx, 1330 if i < 2 else 1460) for i, (k, l, b, dx, dy) in
+                   enumerate(_VF_SOC)]
+        else:
+            soc = _VF_SOC
         for key, letter, bgr, dx, dy in soc:
             t = str(chans.get(key) or "").strip()
             if not t:
@@ -971,9 +999,10 @@ def _viral_brand_items(opts, clip, W, H, blur=False):
             items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
             items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(26 * sy))}&\\bord{bord}"
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(26 * fy))}&\\bord{bord}"
                                  f"&\\shad0\\1c&H00FFFFFF&"})
     return items or None
+
 
 
 def _src_text(raw: str) -> str:
@@ -1138,10 +1167,11 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         graph += ";" + ";".join(parts)
         base_label = top
         wm_idx = idx
-    elif fmt in ("face916", "blurbg916", "landscape"):
+    elif fmt in ("face916", "blurbg916", "landscape", "gaming916"):
         # Overlay gaya viral: kredit sumber kiri atas, logo channel kanan atas,
-        # judul hook besar tengah, badge+nama channel kreator di bawah — tanpa template.
-        is_blur = fmt == "blurbg916"
+        # judul hook, badge+nama channel kreator — tanpa template.
+        vmode = ("blur" if fmt == "blurbg916" else "land" if fmt == "landscape"
+                 else "gaming" if fmt == "gaming916" else "std")
         logo = str(_fmt_opts.get("creator_logo") or "").strip()
         if logo and Path(logo).is_file():
             try:
@@ -1149,14 +1179,15 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             except (TypeError, ValueError):
                 lsize = 0.12
             lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
-            lpad = max(2, int(round(48 * (W / 1080.0))))
-            tpad = max(2, int(round((44 if is_blur else 40) * (H / 1920.0))))
+            lpad = max(2, int(round(48 * (W / (1920 if vmode == "land" else 1080.0)))))
+            tpad = max(2, int(round((44 if vmode == "blur" else 36 if vmode == "land" else 40)
+                                    * (H / (1080 if vmode == "land" else 1920.0)))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
             graph += (f";[{wm_idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[vlg];"
                       f"[{base_label}][vlg]overlay=W-w-{lpad}:{tpad}:format=auto[vln]")
             base_label = "vln"
             wm_idx += 1
-        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, blur=is_blur)
+        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode)
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))

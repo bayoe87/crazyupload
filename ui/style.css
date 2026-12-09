@@ -2179,6 +2179,40 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .tf-block_lines::before { top: -.32em; }
 .tf-block_lines::after { bottom: -.32em; }
 
+/* ---------- mode Gaming: split facecam atas + gameplay bawah ---------- */
+#vf-game {
+  position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+  object-fit: cover; display: none;
+}
+.vf-sep { position: absolute; left: 0; width: 1080px; height: 4px; background: #000; display: none; z-index: 3; }
+.vf-fc-tag {
+  position: absolute; right: 16px; display: none; z-index: 4;
+  padding: 4px 12px; border-radius: 6px; background: rgba(0,0,0,.55);
+  color: #fff; font-size: 20px; font-weight: 800; letter-spacing: 2px;
+}
+.vf-gaming #vf-img { top: 0; bottom: auto; height: var(--fc, 40%); object-fit: cover; }
+.vf-gaming #vf-game {
+  display: block; top: calc(var(--fc, 40%) + 4px); bottom: 0; height: auto;
+}
+.vf-gaming .vf-sep { display: block; top: var(--fc, 40%); }
+.vf-gaming .vf-fc-tag { display: block; top: calc(var(--fc, 40%) - 42px); }
+.vf-gaming .vf-title {
+  left: 60px; top: calc(var(--fc, 40%) - 6%); width: 960px; height: 32%;
+}
+
+/* ---------- mode Landscape: kanvas virtual 1920×1080 ---------- */
+.vf-land #vf-img { width: 1920px; height: 1080px; }
+.vf-land .vf-credit { left: 48px; top: 36px; }
+.vf-land #vf-logo { right: 48px; top: 36px; }
+.vf-land .vf-title { left: 210px; top: 42%; width: 1500px; height: 30%; }
+.vf-land .vf-soc {
+  display: flex; align-items: center; gap: 28px;
+  left: 48px; top: auto; bottom: 40px; width: auto; height: auto;
+}
+.vf-land .vf-soc .vs-item { position: static; gap: 10px; }
+.vf-land .vf-soc .vs-badge { width: 46px; height: 46px; font-size: 20px; }
+.vf-land .vf-soc .vs-name { font-size: 24px; max-width: 300px; }
+
 /* ---------- mode Blur BG: latar blur + video 16:9 utuh di tengah ---------- */
 #vf-bgblur {
   position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;

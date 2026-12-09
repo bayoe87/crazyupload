@@ -452,7 +452,10 @@ const fmtChoice = choice('format', (v) => {
   drawUniPreview();
 });
 updateResolutionLabels(fmtChoice.get());
-$('split').addEventListener('input', () => { $('split-val').textContent = `${$('split').value}%`; });
+$('split').addEventListener('input', () => {
+  $('split-val').textContent = `${$('split').value}%`;
+  drawUniPreview();
+});
 
 // ---------- 3. caption (preset dipilih di sini, dirender oleh renderPresets) ----------
 
@@ -497,8 +500,8 @@ function focusPrompt() {
 
 function titleStyleOpts() {
   const o = {};
-  // font/warna judul untuk kanvas branding (Template/Square) & overlay viral
-  if (!['template916', 'square', 'face916', 'blurbg916', 'landscape'].includes(fmtChoice.get())) return o;
+  // font/warna judul untuk kanvas branding & overlay viral (incl. Gaming)
+  if (!['template916', 'square', 'face916', 'blurbg916', 'landscape', 'gaming916'].includes(fmtChoice.get())) return o;
   const f = $('tpl-font') && $('tpl-font').value;
   const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
   const c = $('tpl-color') && $('tpl-color').value;
@@ -1391,9 +1394,18 @@ function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
 function drawUniPreview() {
   const stage = $('uni-stage');
   if (!stage) return;
-  // kanvas virtual 1080×1920 diskalakan proporsional terhadap lebar wrapper
+  // kanvas virtual per format: Landscape 1920×1080 (16:9), lainnya 1080×1920 (9:16)
+  const isLand = fmtChoice.get() === 'landscape';
+  const DW = isLand ? 1920 : 1080;
+  const DH = isLand ? 1080 : 1920;
+  stage.style.width = isLand ? '320px' : '240px';
+  stage.style.aspectRatio = isLand ? '16 / 9' : '9 / 16';
   const cv = $('uni-canvas');
-  if (cv) cv.style.transform = `scale(${(stage.clientWidth / 1080).toFixed(4)})`;
+  if (cv) {
+    cv.style.width = `${DW}px`;
+    cv.style.height = `${DH}px`;
+    cv.style.transform = `scale(${(stage.clientWidth / DW).toFixed(4)})`;
+  }
   // mode viral (Face 9:16 / Blur BG / Landscape): video full + overlay, tanpa template
   const isTpl = ['template916', 'square'].includes(fmtChoice.get());
   if (cv) cv.classList.toggle('viral', !isTpl);
@@ -1474,8 +1486,13 @@ function drawUniPreview() {
 function drawViralPreview() {
   const vl = $('vf-layer');
   if (!vl) return;
-  const isBlur = fmtChoice.get() === 'blurbg916';
+  const fmt = fmtChoice.get();
+  const isBlur = fmt === 'blurbg916';
+  const isLand = fmt === 'landscape';
+  const isGaming = fmt === 'gaming916';
   vl.classList.toggle('vf-blur', isBlur);
+  vl.classList.toggle('vf-land', isLand);
+  vl.classList.toggle('vf-gaming', isGaming);
   const pvImg = $('pv-img'), vi = $('vf-img');
   const pvSrc = (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) ? pvImg.src : '';
   if (pvSrc) {
@@ -1489,10 +1506,26 @@ function drawViralPreview() {
       vb.hidden = !isBlur;
       vb.onerror = () => { vb.hidden = true; };
     }
+    // mode Gaming: panel gameplay = sumber yang sama di paruh bawah
+    const vg = $('vf-game');
+    if (vg) {
+      if (vg.getAttribute('src') !== pvSrc) vg.src = pvSrc;
+      vg.hidden = false;
+      vg.onerror = () => { vg.hidden = true; };
+    }
   } else {
     vi.hidden = true;
     const vb = $('vf-bgblur');
     if (vb) { vb.hidden = true; vb.removeAttribute('src'); }
+    const vg = $('vf-game');
+    if (vg) { vg.hidden = true; vg.removeAttribute('src'); }
+  }
+  // tinggi panel facecam mengikuti slider "Tinggi bagian facecam"
+  if (isGaming) {
+    const sp = Number(($('split') && $('split').value) || 40);
+    vl.style.setProperty('--fc', `${Math.max(25, Math.min(60, sp))}%`);
+  } else {
+    vl.style.removeProperty('--fc');
   }
   const chan = (($('pv-channel') && $('pv-channel').textContent) || '').trim();
   $('vf-chan').textContent = chan.toUpperCase();
@@ -1507,13 +1540,15 @@ function drawViralPreview() {
   let col = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
   if (col === '#111111') col = '#FFFFFF'; // judul viral di atas video → jangan gelap
   tt.style.color = col;
-  let px = Math.min(260, size);
+  // Landscape: kanvas 1920×1080 → skala font mengikuti tinggi desain (×0.5625)
+  const fsScale = isLand ? 0.5625 : 1;
+  let px = Math.min(260, size) * fsScale;
   tt.style.fontSize = `${px}px`;
   for (let i = 0; i < 30 && tt.scrollHeight > tt.clientHeight - 12 && px > 40; i++) {
     px -= 3;
     tt.style.fontSize = `${px}px`;
   }
-  setFrameTitle(tt, ttText, UNI.fx, px, 960, false);
+  setFrameTitle(tt, ttText, UNI.fx, px, isLand ? 1450 : 960, false);
   const lg = $('vf-logo');
   if (UNI.logoPath) {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
@@ -1528,6 +1563,7 @@ function drawViralPreview() {
   const soc = $('vf-soc');
   soc.innerHTML = '';
   (isBlur ? VF_SOC_BLUR : VF_SOC).forEach(([k, badge, bcol, x, y]) => {
+    void x; void y; // Landscape: posisi diatur CSS flex (static), lainnya inline
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     const item = el('div', { class: 'vs-item', style: `left:${x}px;top:${y}px;` },
       el('span', { class: 'vs-badge', style: `background:${bcol};` }, badge));
