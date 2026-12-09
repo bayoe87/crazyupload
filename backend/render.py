@@ -442,10 +442,14 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
             if est / max(1, lines) <= bw_box * 0.9 and lines * tsize * 1.15 <= box["box_h"]:
                 break
             tsize = int(tsize * 0.9)
-        items.append({"text": box["title"], "x": W // 2,
-                      "y": box["box_top"] + box["box_h"] // 2, "an": 5,
-                      "style": "BrandTitle",
-                      "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"})
+        fx = opts.get("fx")
+        if fx == "viral":
+            fx = "normal"  # kotak judul putih — baris putih/kuning tidak terbaca
+        base = {"text": box["title"], "x": W // 2,
+                "y": box["box_top"] + box["box_h"] // 2, "an": 5,
+                "style": "BrandTitle",
+                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
+        items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9)
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
         # baris1 Y=1345, baris2 Y=1485; kolom kiri X=165, kanan X=630; font 28px
@@ -483,6 +487,76 @@ def _ass_hex6(h: str) -> str:
     return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}".upper()
 
 
+def _wrap_text(text: str, fs: int, max_w: float) -> list[str]:
+    """Pecah teks menjadi baris agar muat dalam max_w piksel (estimasi 0.52em/karakter)."""
+    words = (text or "").split()
+    lines, cur = [], ""
+    for w in words:
+        t = f"{cur} {w}".strip()
+        if cur and len(t) * fs * 0.52 > max_w:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines or [text or ""]
+
+
+_FX_VALID = {"normal", "viral", "tilt", "extrude", "neon", "double"}
+
+
+def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = None) -> list[dict]:
+    """Variasi bentuk font judul (6 preset) → list item ASS (bisa multi-layer).
+
+    s = min(sx, sy) untuk ukuran stroke/shadow yang proporsional ke output.
+    item = {"text","x","y","an","style","tags"} dasar; y = pusat vertikal (an5).
+    """
+    fx = fx if fx in _FX_VALID else "normal"
+    if fx == "normal":
+        return [item]
+    txt = item.get("text") or ""
+    tags = item.get("tags") or ""
+    m = re.search(r"\\fs(\d+)", tags)
+    fs = int(m.group(1)) if m else 60
+    x, y, an, style = item.get("x", 0), item.get("y", 0), item.get("an", 5), item.get("style", "BrandTitle")
+    if fx == "viral":
+        # baris kapital selang-seling putih & kuning, outline hitam tebal
+        lines = _wrap_text(txt.upper(), fs, max_w or 1e9)
+        step = fs * 1.18
+        top = y - (len(lines) - 1) * step / 2
+        out = []
+        for i, ln in enumerate(lines):
+            col = "&H00FFFFFF" if i % 2 == 0 else "&H0015CCFA"  # putih / #FACC15
+            out.append({"text": ln, "x": x, "y": int(top + i * step), "an": an, "style": style,
+                        "tags": f"{tags}&\\bord{max(4, int(9 * s))}&\\shad0&\\1c{col}&"})
+        return out
+    if fx == "tilt":
+        # stiker miring -5° + drop shadow tegas
+        return [{**item, "tags": f"{tags}&\\frz-5&\\shad{max(4, int(9 * s))}"}]
+    if fx == "extrude":
+        # timbul keras: lapisan teks hitam pekat bertingkat di belakang
+        step = max(2, int(4 * s))
+        out = []
+        for d in range(1, 5):
+            out.append({"text": txt, "x": x + d * step, "y": y + d * step, "an": an,
+                        "style": style,
+                        "tags": f"{tags}&\\bord0&\\shad0&\\1c&H000000&"})
+        out.append(item)
+        return out
+    if fx == "neon":
+        # glow neon: outline tebal blur + warna neon kontras di belakang fill terang
+        return [{**item, "tags": f"{tags}&\\bord{max(6, int(14 * s))}&\\be2&\\shad0"
+                               f"&\\3c{_ass_hex6('#00E5FF')}&\\1c&H00FFFFFF&"}]
+    if fx == "double":
+        # outline ganda: lapisan luar kuning tebal di belakang, utama hitam pekat
+        outer = max(8, int(18 * s))
+        under = {"text": txt, "x": x, "y": y, "an": an, "style": style,
+                 "tags": f"{tags}&\\bord{outer}&\\shad0&\\3c{_ass_hex6('#FACC15')}&\\1c{_ass_hex6('#FACC15')}&"}
+        return [under, item]
+    return [item]
+
+
 def _viral_brand_items(opts, clip, W, H):
     """Item ASS overlay gaya viral: kredit 'Watch Full Video' + channel sumber
     (kiri atas), judul hook besar tengah, badge+nama 4 channel kreator (bawah)."""
@@ -518,10 +592,11 @@ def _viral_brand_items(opts, clip, W, H):
         bw = 960 * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
-        items.append({"text": hook.upper(), "x": W // 2, "y": int(915 * sy), "an": 5,
-                      "style": "BrandTitle",
-                      "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * sy))}"
-                             f"&\\shad{max(3, int(6 * sy))}&\\fs{tsize}"})
+        base = {"text": hook.upper(), "x": W // 2, "y": int(915 * sy), "an": 5,
+                "style": "BrandTitle",
+                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * sy))}"
+                        f"&\\shad{max(3, int(6 * sy))}&\\fs{tsize}"}
+        items += _fx_title_items(base, opts.get("fx"), s, max_w=960 * sx)
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
         bord = max(1, int(2 * sy))

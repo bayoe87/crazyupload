@@ -459,6 +459,7 @@ class SessionIn(BaseModel):
     title_size: int | None = None
     title_color: str | None = None
     uni_template: str | None = None
+    title_fx: str | None = None
     creator_logo: str | None = None
     logo_size: float | None = None
     channel_names: dict | None = None

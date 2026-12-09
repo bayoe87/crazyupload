@@ -269,6 +269,8 @@ def create_session(params: dict) -> dict:
     # Template Universal: frame 9:16 + logo kreator + nama channel medsos
     if params.get("uni_template"):
         title_style["uni_template"] = str(params["uni_template"])[:120]
+    if params.get("title_fx") in ("normal", "viral", "tilt", "extrude", "neon", "double"):
+        title_style["fx"] = str(params["title_fx"])
     if params.get("creator_logo"):
         lp = str(params["creator_logo"]).strip()
         if Path(lp).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") and len(lp) <= 400:

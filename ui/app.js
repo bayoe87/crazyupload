@@ -497,8 +497,8 @@ function focusPrompt() {
 
 function titleStyleOpts() {
   const o = {};
-  // font/warna judul khusus kanvas putih Template Universal — jangan kirim untuk format lain
-  if (!['template916', 'square'].includes(fmtChoice.get())) return o;
+  // font/warna judul untuk kanvas branding (Template/Square) & overlay viral
+  if (!['template916', 'square', 'face916', 'blurbg916', 'landscape'].includes(fmtChoice.get())) return o;
   const f = $('tpl-font') && $('tpl-font').value;
   const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
   const c = $('tpl-color') && $('tpl-color').value;
@@ -604,6 +604,7 @@ $('run').onclick = async () => {
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
       uni_template: UNI.template || null,
+      title_fx: UNI.fx || 'normal',
       creator_logo: UNI.logoPath || null,
       logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 12) / 100) : null,
       channel_names: uniChannelNames(),
@@ -1206,7 +1207,15 @@ function fillFontSelects() {
 
 // ---------- Template Universal: pratinjau 9:16 & pengaturan ----------
 
-const UNI = { template: '', logoPath: '' };
+const UNI = { template: '', logoPath: '', fx: 'normal', templates: [] };
+const UNI_FX = [
+  ['normal', 'Normal Rapi', '<span class="fx-sample">AJE G</span>'],
+  ['viral', 'Viral Putih-Kuning', '<span class="fx-sample">AJE<b>G</b></span>'],
+  ['tilt', 'Miring Dinamis (-5°)', '<span class="fx-sample">AJE G</span>'],
+  ['extrude', '3D Timbul Keras', '<span class="fx-sample">AJE G</span>'],
+  ['neon', 'Neon Glow', '<span class="fx-sample">AJE G</span>'],
+  ['double', 'Outline Ganda', '<span class="fx-sample">AJE G</span>'],
+];
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
 const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
@@ -1285,8 +1294,63 @@ async function loadUniversal() {
   UNI.logoPath = localStorage.getItem('cu_creator_logo') || '';
   const ln = $('uni-logo-name');
   if (ln) ln.textContent = UNI.logoPath ? UNI.logoPath.split(/[\\/]/).pop() : 'belum ada';
+  UNI.fx = localStorage.getItem('cu_title_fx') || 'normal';
+  const fxGrid = $('uni-fx');
+  if (fxGrid && !fxGrid.children.length) {
+    UNI_FX.forEach(([id, name, sample]) => {
+      const b = el('button', { class: `fx-card fx-${id}`, type: 'button', role: 'radio',
+        'aria-checked': 'false', title: name },
+        el('span', { class: 'fx-thumb' }),
+        el('span', {}, name));
+      b.querySelector('.fx-thumb').innerHTML = sample;
+      b.onclick = () => {
+        UNI.fx = id;
+        localStorage.setItem('cu_title_fx', id);
+        [...fxGrid.children].forEach((c) => {
+          c.classList.toggle('on', c === b);
+          c.setAttribute('aria-checked', String(c === b));
+        });
+        drawUniPreview();
+      };
+      fxGrid.append(b);
+    });
+  }
+  if (fxGrid) {
+    [...fxGrid.children].forEach((c, i) => {
+      const on = UNI_FX[i] && UNI_FX[i][0] === UNI.fx;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-checked', String(on));
+    });
+  }
   uniFillChannels();
   drawUniPreview();
+}
+
+// ---------- Variasi Bentuk Font Judul (preview) ----------
+
+const _escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+function setFxTitle(elm, text, fx, fsPx, maxWPx) {
+  fx = fx || 'normal';
+  if (fx === 'viral') {
+    // baris selang-seling putih & kuning — sama seperti render backend
+    const cpl = Math.max(4, Math.floor(maxWPx / (fsPx * 0.52)));
+    const words = String(text).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const t = `${cur} ${w}`.trim();
+      if (cur && t.length > cpl) { lines.push(cur); cur = w; } else cur = t;
+    }
+    if (cur) lines.push(cur);
+    elm.innerHTML = lines.map((l, i) =>
+      `<span style="color:${i % 2 ? '#FACC15' : '#FFFFFF'}">${_escHtml(l)}</span>`).join('<br>');
+  } else {
+    elm.textContent = text;
+  }
+  elm.classList.remove('pvfx-viral', 'pvfx-tilt', 'pvfx-extrude', 'pvfx-neon', 'pvfx-double');
+  if (fx !== 'normal') elm.classList.add(`pvfx-${fx}`);
+  elm.style.transform = fx === 'tilt' ? 'rotate(-5deg)' : '';
 }
 
 function drawUniPreview() {
@@ -1300,6 +1364,11 @@ function drawUniPreview() {
   if (cv) cv.classList.toggle('viral', !isTpl);
   const vl = $('vf-layer');
   if (vl) vl.hidden = isTpl;
+  // mode viral: grid template disembunyikan, grid Variasi Bentuk Font naik ke atas
+  const tw = $('uni-tpl-wrap');
+  if (tw) tw.classList.toggle('hidden', !isTpl);
+  const uc = document.querySelector('.uni-controls');
+  if (uc) uc.classList.toggle('viral-mode', !isTpl);
   if (!isTpl) { drawViralPreview(); return; }
   const bg = $('uni-bg');
   if (UNI.template) {
@@ -1316,7 +1385,7 @@ function drawUniPreview() {
   $('uni-chan').textContent = chan || '';
   const pvTitle = (($('pv-title') && $('pv-title').textContent) || '').trim();
   const tt = $('uni-titletext');
-  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'Judul video sumber';
+  const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'Judul video sumber';
   const font = ($('tpl-font') && $('tpl-font').value) || '';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
   const color = ($('tpl-color') && $('tpl-color').value) || '#111111';
@@ -1325,12 +1394,15 @@ function drawUniPreview() {
   tt.style.color = color || '#111111';
   // ukuran font = px pada kanvas 1920px tinggi; auto-fit agar muat di kotak 890×230
   const box = $('uni-titlebox');
+  tt.textContent = ttText;
   let px = size;
   tt.style.fontSize = `${px}px`;
   for (let i = 0; i < 30 && box && tt.scrollHeight > box.clientHeight - 8 && px > 18; i++) {
     px = Math.max(18, px - 3);
     tt.style.fontSize = `${px}px`;
   }
+  // variasi bentuk font: 'viral' tidak masuk akal di kotak putih → normal
+  setFxTitle(tt, ttText, UNI.fx === 'viral' ? 'normal' : UNI.fx, px, 810);
   const pvImg = $('pv-img'), vi = $('uni-video-img');
   if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
     if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
@@ -1380,7 +1452,8 @@ function drawViralPreview() {
   $('vf-chan').textContent = chan.toUpperCase();
   const pvTitle = (($('pv-title') && $('pv-title').textContent) || '').trim();
   const tt = $('vf-title');
-  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
+  const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
+  tt.textContent = ttText;
   const font = ($('tpl-font') && $('tpl-font').value) || '';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 92;
   if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
@@ -1394,6 +1467,7 @@ function drawViralPreview() {
     px -= 3;
     tt.style.fontSize = `${px}px`;
   }
+  setFxTitle(tt, ttText, UNI.fx, px, 960);
   const lg = $('vf-logo');
   if (UNI.logoPath) {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);

@@ -2056,6 +2056,31 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .uni-chan-field .uni-ico { width: 20px; height: 20px; flex: none; }
 .uni-chan-field input { flex: 1; min-width: 0; }
 
+/* Variasi Bentuk Font Judul */
+.uni-controls.viral-mode #uni-fx-wrap { order: -1; }
+.uni-fx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fx-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 6px 4px; border-radius: 8px; border: 2px solid transparent;
+  background: rgba(255,255,255,.04); cursor: pointer; color: var(--text);
+}
+.fx-card .fx-thumb {
+  width: 100%; aspect-ratio: 16 / 10; border-radius: 6px;
+  background: linear-gradient(135deg, #2a3350, #141a2e);
+  display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.fx-sample { font-weight: 900; font-size: 19px; letter-spacing: .5px; text-transform: uppercase; }
+.fx-normal .fx-sample { color: #fff; -webkit-text-stroke: 1px #000; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.fx-viral .fx-sample { color: #fff; -webkit-text-stroke: 2px #000; text-shadow: 3px 3px 0 #000; line-height: 1.05; }
+.fx-viral .fx-sample b { color: #FACC15; display: block; }
+.fx-tilt .fx-sample { color: #fff; transform: rotate(-5deg); -webkit-text-stroke: 2px #000; text-shadow: 4px 5px 0 rgba(0,0,0,.55); }
+.fx-extrude .fx-sample { color: #fff; text-shadow: 2px 2px 0 #000, 4px 4px 0 #000, 6px 6px 0 #000, 8px 8px 0 rgba(0,0,0,.8); }
+.fx-neon .fx-sample { color: #fff; text-shadow: 0 0 6px #00E5FF, 0 0 14px #00E5FF, 0 0 26px #0891b2; }
+.fx-double .fx-sample { color: #fff; -webkit-text-stroke: 2px #000; text-shadow: -3px 0 0 #FACC15, 3px 0 0 #FACC15, 0 -3px 0 #FACC15, 0 3px 0 #FACC15, 0 4px 6px rgba(0,0,0,.6); }
+.fx-card span:last-child { font-size: 10.5px; text-align: center; line-height: 1.2; }
+.fx-card.on { border-color: var(--accent); background: rgba(255,255,255,.08); }
+.fx-card:hover { background: rgba(255,255,255,.07); }
+
 /* Overlay viral 9:16 (Face / Blur BG / Landscape) — koordinat px kanvas 1080×1920 */
 .vf { position: absolute; inset: 0; }
 #vf-img { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
@@ -2100,6 +2125,23 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   font-size: 26px; font-weight: 700; color: #fff; white-space: nowrap;
   max-width: 320px; overflow: hidden; text-overflow: ellipsis;
   text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 5px rgba(0,0,0,.7);
+}
+
+/* Variasi Bentuk Font — efek pratinjau (mirip render backend) */
+#vf-title.pvfx-viral span, #uni-titletext.pvfx-viral span {
+  -webkit-text-stroke: 3px #000; text-shadow: 3px 3px 0 #000;
+}
+#vf-title.pvfx-tilt, #uni-titletext.pvfx-tilt { filter: drop-shadow(5px 6px 0 rgba(0,0,0,.5)); }
+#vf-title.pvfx-extrude, #uni-titletext.pvfx-extrude {
+  text-shadow: 3px 3px 0 #000, 6px 6px 0 #000, 9px 9px 0 #000, 12px 12px 0 rgba(0,0,0,.7);
+}
+#vf-title.pvfx-neon, #uni-titletext.pvfx-neon {
+  color: #fff !important; -webkit-text-stroke: 0;
+  text-shadow: 0 0 10px #00E5FF, 0 0 24px #00E5FF, 0 0 48px #0891b2;
+}
+#vf-title.pvfx-double, #uni-titletext.pvfx-double {
+  -webkit-text-stroke: 4px #000;
+  text-shadow: -4px 0 0 #FACC15, 4px 0 0 #FACC15, 0 -4px 0 #FACC15, 0 4px 0 #FACC15, 0 5px 7px rgba(0,0,0,.6);
 }
 .uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }
