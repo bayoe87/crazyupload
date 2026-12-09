@@ -959,10 +959,6 @@ function drawProgress(session) {
   const total = stage === 'done' ? 100 : overallPct(stage, RUN.pct);
   $('p-pct').textContent = running || stage === 'done' ? `${Math.floor(total)}%` : STAGE_LABEL[stage];
   $('bar-fill').style.width = `${total}%`;
-  if (ACTIVE_ID && ACTIVE_ID === current && running) {
-    $('aj-pct').textContent = `${Math.floor(total)}%`;
-    $('aj-bar').style.width = `${total}%`;
-  }
   let label = STAGE_LABEL[stage] || stage;
   if (running && STAGES.includes(stage)) label = `${label} · ${Math.floor(RUN.pct || 0)}%`;
   if (stage === 'done' && session) {
@@ -1101,20 +1097,27 @@ $('s-render').onclick = async () => {
 
 let activeTimer = null;
 let ACTIVE_ID = null;
+const AJ_C = 2 * Math.PI * 31; // keliling lingkaran r=31
 async function pollActive() {
   clearTimeout(activeTimer);
-  let a = null;
-  try { a = (await api('/active')).session; } catch { /* abaikan */ }
+  let data = { jobs: [] };
+  try { data = await api('/active'); } catch { /* abaikan */ }
   const box = $('active-job');
-  box.classList.toggle('hidden', !a);
-  ACTIVE_ID = a ? a.id : null;
-  if (a) {
-    // sesi yang sedang dibuka: pakai angka dari stream supaya sama dengan panel progres
-    const pct = a.id === current && RUN.stage ? Math.floor(overallPct(RUN.stage, RUN.pct)) : Math.floor(overallPct(a.stage, a.pct));
+  const jobs = data.jobs || [];
+  box.classList.toggle('hidden', !jobs.length);
+  ACTIVE_ID = jobs.length ? jobs[0].id : null;
+  if (jobs.length) {
+    const pct = Math.max(0, Math.min(100, Math.round(data.percent || 0)));
+    const fg = $('aj-ring-fg');
+    fg.style.strokeDasharray = `${AJ_C}`;
+    fg.style.strokeDashoffset = `${AJ_C * (1 - pct / 100)}`;
     $('aj-pct').textContent = `${pct}%`;
-    $('aj-bar').style.width = `${pct}%`;
-    $('aj-title').textContent = a.title || a.source_url || 'Video';
-    box.onclick = () => openSession(a.id);
+    const finished = jobs.filter((j) => (j.overall || 0) >= 100).length;
+    const still = jobs.length - finished;
+    $('aj-sub').textContent = still > 0
+      ? `Memproses ${finished} / ${jobs.length} video`
+      : `${pct}% Selesai`;
+    box.onclick = () => show('process');
     activeTimer = setTimeout(pollActive, 1000);
   }
 }

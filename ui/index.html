@@ -35,9 +35,14 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg><span>Tema</span>
   </button>
   <button class="active-job hidden" id="active-job" type="button">
-    <span class="aj-top"><span class="aj-label">Sedang diproses</span><b id="aj-pct">0%</b></span>
-    <span class="aj-title" id="aj-title"></span>
-    <span class="meter"><span id="aj-bar"></span></span>
+    <span class="aj-ring">
+      <svg viewBox="0 0 76 76" width="76" height="76" aria-hidden="true">
+        <circle class="aj-ring-bg" cx="38" cy="38" r="31"></circle>
+        <circle class="aj-ring-fg" id="aj-ring-fg" cx="38" cy="38" r="31"></circle>
+      </svg>
+      <b class="aj-pct" id="aj-pct">0%</b>
+    </span>
+    <span class="aj-sub" id="aj-sub">Siap memproses</span>
   </button>
   <div class="side-foot">
     <div class="side-out">

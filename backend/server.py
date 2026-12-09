@@ -803,17 +803,62 @@ def retry_session(sid: str):
     return {"ok": True}
 
 
+_STAGE_ORDER = ["fetch", "transcribe", "detect", "render"]
+_STAGE_W = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10, "render": 0.45}
+
+
+def _overall_pct(stage: str, pct: float) -> float:
+    """Persen keseluruhan satu job (0-100) dari stage + pct dalam stage."""
+    if stage in ("done", "error", "cancelled"):
+        return 100.0
+    if stage == "queued" or stage not in _STAGE_ORDER:
+        return 0.0
+    i = _STAGE_ORDER.index(stage)
+    before = sum(_STAGE_W[s] for s in _STAGE_ORDER[:i])
+    return min(100.0, (before + _STAGE_W[stage] * (pct or 0) / 100.0) * 100.0)
+
+
 @app.get("/active")
 def active_session():
-    """Sesi yang sedang berjalan (untuk indikator di sidebar)."""
-    s = db.one("SELECT id, title, source_url, stage FROM sessions WHERE stage IN "
-               "('queued','fetch','transcribe','detect','render') ORDER BY updated_at DESC LIMIT 1")
-    if not s:
-        return {"session": None}
-    last = next((e for e in reversed(pipeline._events.get(s["id"], [])) if e["kind"] == "progress"), None)
-    s["pct"] = last["pct"] if last and last["stage"] == s["stage"] else 0
-    s["detail"] = last.get("detail") if last and last["stage"] == s["stage"] else None
-    return {"session": s}
+    """Semua job aktif untuk indikator lingkaran progres di sidebar.
+
+    Batch = sesi yang dibuat dalam rentang 120 detik dari job berjalan
+    tertua (satu POST multi-link membuat N sesi berurutan)."""
+    running = db.all_(
+        "SELECT id, title, source_url, stage, created_at FROM sessions "
+        "WHERE stage IN ('queued','fetch','transcribe','detect','render') "
+        "ORDER BY created_at ASC LIMIT 50")
+    if not running:
+        return {"session": None, "jobs": [], "percent": 0, "total": 0, "done": 0}
+    try:
+        from datetime import datetime, timedelta, timezone
+        t0 = datetime.fromisoformat(str(running[0]["created_at"]).replace("Z", "+00:00"))
+        bound = (t0 + timedelta(seconds=120)).isoformat().replace("+00:00", "Z")
+    except Exception:  # noqa: BLE001
+        bound = "9999"
+    batch = db.all_(
+        "SELECT id, title, source_url, stage, created_at FROM sessions "
+        "WHERE created_at >= ? AND created_at <= ? ORDER BY created_at ASC LIMIT 50",
+        (running[0]["created_at"], bound))
+    jobs = []
+    for s in batch:
+        last = next((e for e in reversed(pipeline._events.get(s["id"], []))
+                     if e.get("kind") == "progress"), None)
+        pct = last["pct"] if last and last.get("stage") == s["stage"] else 0.0
+        jobs.append({
+            "id": s["id"], "title": s.get("title"), "source_url": s.get("source_url"),
+            "stage": s["stage"], "pct": pct,
+            "overall": round(_overall_pct(s["stage"], pct), 1),
+        })
+    total = len(jobs)
+    done = sum(1 for j in jobs if j["overall"] >= 100)
+    percent = round(sum(j["overall"] for j in jobs) / total) if total else 0
+    first = dict(running[0])
+    j0 = jobs[0] if jobs else {}
+    first["pct"] = j0.get("pct", 0)
+    first["detail"] = None
+    return {"session": first, "jobs": jobs, "percent": percent,
+            "total": total, "done": done}
 
 
 @app.post("/sessions/{sid}/render-all")
