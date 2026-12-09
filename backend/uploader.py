@@ -275,25 +275,63 @@ def _profile_dir(account) -> Path:
     return p
 
 
-def _name_from_preferences(profile: Path) -> str:
-    """Ambil full_name/email Google dari Default/Preferences."""
-    for rel in ("Default/Preferences", "Preferences"):
-        f = profile / rel
-        try:
-            if not f.is_file():
-                continue
-            data = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
-            infos = (data.get("account_info") or [])
-            if infos:
-                full = str(infos[0].get("full_name") or "").strip()
-                if full:
-                    return full
-                email = str(infos[0].get("email") or "").strip()
-                if email:
-                    return email.split("@")[0]
-        except Exception:  # noqa: BLE001
-            continue
+def _prefs_account_name(prefs_file: Path) -> str:
+    try:
+        if not prefs_file.is_file():
+            return ""
+        data = json.loads(prefs_file.read_text(encoding="utf-8", errors="ignore"))
+        infos = (data.get("account_info") or [])
+        if infos:
+            full = str(infos[0].get("full_name") or "").strip()
+            if full:
+                return full
+            email = str(infos[0].get("email") or "").strip()
+            if email:
+                return email.split("@")[0]
+    except Exception:  # noqa: BLE001
+        pass
     return ""
+
+
+def _name_from_preferences(profile: Path) -> str:
+    """Ambil full_name/email Google dari Preferences profil akun + profil default."""
+    name = ""
+    for rel in ("Default/Preferences", "Preferences"):
+        name = _prefs_account_name(profile / rel)
+        if name:
+            return name
+    # profil Chrome/Edge default Windows (tempat user benar-benar login sekarang)
+    import os
+    local = os.environ.get("LOCALAPPDATA", "")
+    for base in (
+        Path(local) / "Google" / "Chrome" / "User Data",
+        Path(local) / "Microsoft" / "Edge" / "User Data",
+    ):
+        for prof in ("Default", "Profile 1", "Profile 2"):
+            name = _prefs_account_name(base / prof / "Preferences")
+            if name:
+                return name
+    return ""
+
+
+def _has_session(profile: Path) -> bool:
+    return any((profile / rel).exists() for rel in (
+        "Default/Network/Cookies", "Default/Cookies", "Network/Cookies", "Cookies"))
+
+
+def _effective_profile(profile: Path) -> Path:
+    """Pakai profil akun bila punya sesi; selain itu profil Chrome default."""
+    if _has_session(profile):
+        return profile
+    import os
+    local = os.environ.get("LOCALAPPDATA", "")
+    for base in (
+        Path(local) / "Google" / "Chrome" / "User Data" / "Default",
+        Path(local) / "Microsoft" / "Edge" / "User Data" / "Default",
+    ):
+        if _has_session(base):
+            return base
+    return profile
 
 
 def _headless_dom(profile: Path, url: str, timeout: int = 40) -> str:
@@ -328,7 +366,10 @@ def _clean_name(raw: str, platform: str) -> str:
                 " • Instagram", " - Instagram", " | TikTok", " - TikTok"):
         if n.endswith(suf):
             n = n[: -len(suf)]
-    if platform == "youtube" and n.lower() in ("youtube", "studio", ""):
+    low = n.lower()
+    generic = {"youtube", "studio", "facebook", "instagram", "tiktok",
+               "(20+) facebook", "facebook - log in or sign up"}
+    if low in generic or low.startswith("log in") or low.startswith("masuk"):
         return ""
     return n[:80]
 
@@ -343,23 +384,30 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     name = _name_from_preferences(profile)
     if name:
         return name
-    # 2) DOM headless per platform
+    # 2) DOM headless per platform — profil efektif (akun atau Chrome default)
+    eff = _effective_profile(profile)
     urls = {
         "youtube": "https://studio.youtube.com",
         "facebook": "https://www.facebook.com/me",
         "instagram": "https://www.instagram.com/accounts/edit/",
         "tiktok": "https://www.tiktok.com/tiktokstudio/upload",
     }
-    dom = _headless_dom(profile, urls.get(plat, urls["youtube"]))
+    dom = _headless_dom(eff, urls.get(plat, urls["youtube"]))
     if not dom:
         return ""
     pats = [
+        r'"SHORT_NAME"\s*:\s*"([^"]{2,80})"',
+        r'"NAME"\s*:\s*"([^"]{2,80})"',
         r'<ytcp-entity-page-header[^>]*>[\s\S]{0,400}?entity-name[^>]*>\s*([^<]{2,80})',
         r'id="entity-name"[^>]*>\s*([^<]{2,80})',
         r'"channelName"\s*:\s*"([^"]{2,80})"',
+        r'"username"\s*:\s*"(@?[A-Za-z0-9_.]{2,30})"',
         r'property="og:title"\s+content="([^"]{2,80})"',
         r'<title[^>]*>\s*([^<]{2,80})',
     ]
+    if plat == "facebook":
+        # judul generik Facebook tidak boleh dipakai sebagai nama
+        pats.append(r'aria-label="Profil ([^"]{2,80})"')
     for pat in pats:
         m = re.search(pat, dom)
         if m:

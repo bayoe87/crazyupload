@@ -156,22 +156,13 @@ const CHROME_CANDIDATES = [
   'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
 ];
 
-ipcMain.handle('social:openLogin', (_e, platform, accountId) => {
+ipcMain.handle('social:openLogin', (_e, platform) => {
   const plat = String(platform || '').toLowerCase();
   const url = SOCIAL_URLS[plat];
   if (!url) return { ok: false, error: 'Platform tidak dikenal.' };
-  const exe = CHROME_CANDIDATES.find((p) => p && fs.existsSync(p));
-  if (!exe) return { ok: false, error: 'Chrome/Edge tidak ditemukan di instalasi standar.' };
-  const profDir = path.join(app.getPath('appData'), 'Klipku', 'browser_profiles', `social_${plat}`);
-  fs.mkdirSync(profDir, { recursive: true });
-  const child = spawn(exe, [
-    `--user-data-dir=${profDir}`,
-    '--no-first-run',
-    '--no-default-browser-check',
-    url,
-  ], { detached: true, stdio: 'ignore', windowsHide: false });
-  child.unref();
-  return { ok: true, profileDir: profDir };
+  // buka tab baru di browser utama user (Chrome/Edge default) — sesi login utama terpakai
+  shell.openExternal(url);
+  return { ok: true };
 });
 
 ipcMain.handle('dialog:pickFolder', async () => {
