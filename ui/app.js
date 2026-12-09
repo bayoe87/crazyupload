@@ -265,7 +265,30 @@ function setFile(p) {
 }
 $('pick').onclick = async () => { const p = await K.pickVideo(); if (p) setFile(p); };
 $('clear-file').onclick = () => { setFile(null); $('url').focus(); };
+
+// Tombol Paste: baca clipboard sistem (Electron bridge dulu, navigator.clipboard fallback)
+$('paste').onclick = async () => {
+  let text = '';
+  try { text = (await window.klipku?.readClipboard?.()) || ''; } catch { /* abaikan */ }
+  if (!text) {
+    try { text = await navigator.clipboard.readText(); } catch { /* abaikan */ }
+  }
+  text = (text || '').trim();
+  if (!text) { toast('Clipboard kosong atau tidak bisa diakses.'); return; }
+  const cur = $('url').value.trim();
+  $('url').value = cur ? cur + '\n' + text : text;
+  $('url').dispatchEvent(new Event('input', { bubbles: true }));
+  toast('Link ditempel dari clipboard.');
+};
+
+// Tombol Clear kecil: kosongkan kotak link
+$('clear-url').onclick = () => {
+  $('url').value = '';
+  $('url').dispatchEvent(new Event('input', { bubbles: true }));
+  $('url').focus();
+};
 $('url').addEventListener('input', () => {
+  $('clear-url')?.classList.toggle('hidden', !$('url').value.trim());
   if ($('url').value.trim()) setFile(null);
   else updateMultilinkUi();
   updateRunButton();
@@ -273,25 +296,45 @@ $('url').addEventListener('input', () => {
 });
 
 // ---------- Riwayat Link Tersimpan (quick-pick) ----------
+const DISMISSED_KEY = 'cu_dismissed_links';
+function dismissedLinks() {
+  try { return new Set(JSON.parse(localStorage.getItem(DISMISSED_KEY) || '[]')); }
+  catch { return new Set(); }
+}
+function dismissLinkLocal(url) {
+  const s = dismissedLinks();
+  s.add(url);
+  localStorage.setItem(DISMISSED_KEY, JSON.stringify([...s].slice(-300)));
+}
 async function loadRecentLinks() {
   const box = $('recent-links'), row = $('recent-links-row');
   if (!box || !row) return;
   try {
     const r = await api('/videos/recent-links');
-    const links = r.links || [];
+    const dis = dismissedLinks();
+    const links = (r.links || []).filter((l) => !dis.has(l.url));
     if (!links.length) { box.classList.add('hidden'); return; }
     box.classList.remove('hidden');
     row.innerHTML = '';
     links.forEach((l) => {
-      const b = el('button', { class: 'recent-chip', type: 'button', title: l.url },
+      const b = el('div', { class: 'recent-chip', title: l.url },
         el('span', { class: 'rc-title' }, l.title || l.url),
-        el('span', { class: `rc-tag${l.cached ? ' ok' : ''}` }, l.cached ? 'cache' : 'link'));
+        el('span', { class: `rc-tag${l.cached ? ' ok' : ''}` }, l.cached ? 'cache' : 'link'),
+        el('button', { class: 'rc-del', type: 'button', title: 'Hapus dari riwayat' }, '✕'));
       b.onclick = () => {
         $('url').value = l.url;
         $('url').dispatchEvent(new Event('input', { bubbles: true }));
         toast(l.cached
           ? 'Link cache dipakai — video akan diambil dari cache lokal tanpa download ulang.'
           : 'Link dipakai dari riwayat.');
+      };
+      b.querySelector('.rc-del').onclick = async (ev) => {
+        ev.stopPropagation();
+        dismissLinkLocal(l.url);
+        try { await api('/videos/recent-links/dismiss', { url: l.url }); } catch { /* biarkan tersembunyi via localStorage */ }
+        b.remove();
+        if (!row.children.length) box.classList.add('hidden');
+        toast('Link dihapus dari riwayat.');
       };
       row.append(b);
     });

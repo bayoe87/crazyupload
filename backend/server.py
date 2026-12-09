@@ -638,10 +638,40 @@ def check_video_history(url: str):
     return {"found": False}
 
 
+def _recent_dismissed_list() -> list:
+    """Daftar URL yang dihapus user dari Riwayat Link (disimpan di settings)."""
+    try:
+        r = db.one("SELECT value FROM settings WHERE key='recent_dismissed'")
+        v = json.loads(r["value"]) if r else []
+        return [str(x) for x in v] if isinstance(v, list) else []
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _recent_dismissed() -> set:
+    return set(_recent_dismissed_list())
+
+
+@app.post("/videos/recent-links/dismiss")
+async def dismiss_recent_link(request: Request):
+    """Hapus satu link dari Riwayat Link Tersimpan (permanen, tersimpan di settings)."""
+    body = await request.json()
+    u = str((body or {}).get("url") or "").strip()
+    if not u:
+        raise HTTPException(400, "url kosong")
+    lst = _recent_dismissed_list()
+    if u in lst:
+        lst.remove(u)
+    lst.insert(0, u)
+    db.set_setting("recent_dismissed", lst[:300])
+    return {"ok": True}
+
+
 @app.get("/videos/recent-links")
 def recent_video_links(limit: int = 15):
     """Daftar link video unik yang pernah diproses/di-cache — untuk quick-pick di Buat klip."""
     limit = max(1, min(30, int(limit or 15)))
+    dismissed = _recent_dismissed()
     items: dict[str, dict] = {}
     # 1) riwayat sessions: sumber URL + judul + tanggal
     rows = db.all_(
@@ -650,7 +680,7 @@ def recent_video_links(limit: int = 15):
         "ORDER BY created_at DESC LIMIT 500")
     for r in rows:
         u = (r["source_url"] or "").strip()
-        if not u or u in items:
+        if not u or u in items or u in dismissed:
             continue
         try:
             cached = pipeline._cache_find(r.get("output_dir") or str(pipeline.output_root()), u) is not None
@@ -674,7 +704,7 @@ def recent_video_links(limit: int = 15):
             except Exception:  # noqa: BLE001
                 continue
             u = (meta.get("url") or "").strip()
-            if not u or u in items:
+            if not u or u in items or u in dismissed:
                 continue
             items[u] = {"url": u, "title": (meta.get("title") or "").strip(),
                         "cached": True, "ts": meta.get("ts") or ""}

@@ -1,6 +1,6 @@
 // Klipku Custom Edition - proses utama Electron.
 // Menjalankan backend Python (embeddable / standalone) di 127.0.0.1 dengan port acak + token acak.
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, clipboard } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const net = require('net');
@@ -114,6 +114,9 @@ ipcMain.handle('shell:openPath', (_e, p) => shell.openPath(p));
 ipcMain.handle('shell:showItem', (_e, p) => shell.showItemInFolder(p));
 ipcMain.handle('shell:openExternal', (_e, url) => {
   if (/^https:\/\//.test(url)) return shell.openExternal(url);
+});
+ipcMain.handle('clipboard:readText', () => {
+  try { return clipboard.readText(); } catch { return ''; }
 });
 ipcMain.handle('dialog:pickVideo', async () => {
   const r = await dialog.showOpenDialog({
