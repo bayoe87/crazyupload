@@ -27,7 +27,7 @@ if sys.path[:1] != [_BACKEND_DIR]:
 from fastapi import FastAPI, HTTPException, Request  # noqa: E402
 from fastapi.middleware.cors import CORSMiddleware  # noqa: E402
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 
 import config  # noqa: E402
 import ytdlp_update  # noqa: E402
@@ -1075,6 +1075,7 @@ class ShotCropIn(BaseModel):
 
 
 class FramingIn(BaseModel):
+    model_config = ConfigDict(extra="allow")  # pertahankan kunci title_style (uni_template, fx, channels, dst.)
     shots: list[ShotCropIn] = Field(default_factory=list, max_length=150)
     mode: Literal["auto", "fit", "fill"] = "auto"
     x: Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)] = 0.5

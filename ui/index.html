@@ -28,6 +28,9 @@
   <button class="nav" data-view="history">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>Hasil video</span>
   </button>
+  <button class="nav" data-view="edit">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Edit</span>
+  </button>
   <button class="nav" data-view="schedule">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
   </button>
@@ -439,6 +442,72 @@
     </div>
 
     <div class="gallery" id="gallery"></div>
+  </section>
+
+  <!-- Edit: preview klip berjejer + 3 kontrol kompak -->
+  <section id="view-edit" class="view">
+    <div class="row between wrap edv-head">
+      <div class="min0">
+        <h1 id="edt-title">Edit</h1>
+        <p class="hint" id="edt-meta"></p>
+      </div>
+      <div class="row">
+        <button class="ghost" id="edt-folder" type="button">Buka folder</button>
+        <button class="ghost" id="edt-save" type="button">Simpan</button>
+        <button class="primary" id="edt-render" type="button">Simpan &amp; Render</button>
+      </div>
+    </div>
+
+    <div class="edit-strip" id="edt-strip"></div>
+
+    <div class="edit-bottom">
+      <div class="panel edt-col">
+        <h2><span class="num">1</span>Format Output</h2>
+        <div class="seg wrap edt-seg" id="edt-format" role="radiogroup" aria-label="Format output">
+          <button type="button" data-v="face916">Face 9:16</button>
+          <button type="button" data-v="gaming916">Gaming</button>
+          <button type="button" data-v="blurbg916">Blur BG</button>
+          <button type="button" data-v="template916" class="on">Template Frame</button>
+          <button type="button" data-v="square">Square</button>
+          <button type="button" data-v="landscape">Landscape</button>
+        </div>
+        <div class="row gap-l mt wrap">
+          <label class="switch"><input type="checkbox" id="edt-face" checked><span class="sw"></span>Ikuti wajah</label>
+          <label class="switch"><input type="checkbox" id="edt-subs" checked><span class="sw"></span>Subtitle</label>
+        </div>
+      </div>
+
+      <div class="panel edt-col">
+        <h2><span class="num">2</span>Template Thumbnail</h2>
+        <div class="edt-tpl-scroll" id="edt-tpl-grid"></div>
+        <div id="edt-tpl-brand-row" class="hidden">
+          <label class="lbl" for="edt-tpl-brand">Template background 9:16</label>
+          <select id="edt-tpl-brand" class="sm-sel"></select>
+        </div>
+        <p class="hint" id="edt-tpl-hint"></p>
+      </div>
+
+      <div class="panel edt-col">
+        <div class="row between wrap">
+          <h2><span class="num">3</span>Subtitle</h2>
+          <label class="switch"><input type="checkbox" id="edt-tr-on"><span class="sw"></span>Terjemahan AI</label>
+        </div>
+        <div class="presets compact edt-presets" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
+        <div class="edt-sub-opts">
+          <select id="edt-sub-font" title="Font subtitle"><option value="">— Font preset —</option></select>
+          <input id="edt-sub-size" type="number" min="20" max="220" step="2" placeholder="Ukuran" title="Ukuran font">
+          <input id="edt-sub-color" type="color" value="#FFFFFF" title="Warna teks">
+          <select id="edt-sub-lang" title="Bahasa terjemahan">
+            <option value="" selected>Bahasa asli</option>
+            <option value="id">→ Indonesia</option>
+            <option value="en">→ Inggris</option>
+            <option value="ms">→ Melayu</option>
+            <option value="ja">→ Jepang</option>
+            <option value="ko">→ Korea</option>
+          </select>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- S05 + S06 + S09: Studio Editor 4-Tab -->

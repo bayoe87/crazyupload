@@ -133,6 +133,7 @@ function overallPct(stage, pct) {
 // ---------- navigasi ----------
 
 function show(view) {
+  if (view === 'edit' && !EDT.sid) { toast('Pilih proyek dari halaman Hasil video dulu.'); view = 'history'; }
   document.querySelectorAll('.view').forEach((v) => v.classList.toggle('on', v.id === `view-${view}`));
   const navKey = view === 'session' || view === 'editor' ? 'history' : view;
   document.querySelectorAll('.nav').forEach((n) => {
@@ -143,6 +144,7 @@ function show(view) {
   if (view !== 'session' && view !== 'editor' && es) { es.close(); es = null; }
   if (view !== 'editor') { const v = $('ed-video'); if (v) v.pause(); }
   if (view === 'history') loadHistory();
+  if (view === 'edit') { renderEditStrip(); edtControlsSync(); }
   if (view === 'schedule') loadSchedule();
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
@@ -1257,8 +1259,9 @@ function renderHistoryList() {
       el('div', { class: 't' }, s.title || s.source_url || s.source_path || 'Tanpa judul'),
       el('div', { class: 'hint' }, [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null,
         hvIsFail(s) && s.error ? String(s.error).slice(0, 80) : null].filter(Boolean).join(' · ')));
-    box.append(el('div', { class: 'item', role: 'button', tabindex: '0', onclick: () => openSession(s.id),
-      onkeydown: (ev) => { if (ev.key === 'Enter') openSession(s.id); } },
+    const openItem = () => (hvIsFail(s) ? openSession(s.id) : openEdit(s.id));
+    box.append(el('div', { class: 'item', role: 'button', tabindex: '0', onclick: openItem,
+      onkeydown: (ev) => { if (ev.key === 'Enter') openItem(); } },
       img, meta, statusChip(s), ...acts));
   }
 }
@@ -1271,6 +1274,268 @@ async function loadHistory() {
   } catch (e) { return toast(e.message, true); }
   renderHistoryList();
 }
+
+// ---------- Edit: halaman edit massal per proyek (preview berjejer + 3 kontrol) ----------
+
+const EDT = {
+  sid: null, session: null, clips: [], active: null,
+  format: 'template916', face: true, subs: true, styleId: null,
+  uniTpl: '', brandTpl: '', uniTpls: [], brandTpls: [], customStyleId: null,
+};
+
+async function openEdit(sid) {
+  let s;
+  try { s = await api(`/sessions/${sid}`); } catch (e) { return toast(e.message, true); }
+  EDT.sid = sid;
+  EDT.session = s;
+  EDT.clips = s.clips || [];
+  EDT.customStyleId = null;
+  const done = EDT.clips.filter((c) => c.status === 'done');
+  const ref = done[0] || EDT.clips[0];
+  if (ref) {
+    EDT.format = ref.format || 'template916';
+    EDT.face = !!ref.face_tracking;
+    EDT.subs = !!ref.subtitle_on;
+    EDT.styleId = ref.caption_style_id || null;
+  }
+  EDT.active = (done[0] || EDT.clips[0] || {}).id || null;
+  EDT.uniTpl = '';
+  EDT.brandTpl = '';
+  try {
+    const fo = JSON.parse((ref && ref.format_options) || '{}');
+    const cur = fo[EDT.format] || {};
+    EDT.uniTpl = cur.uni_template || '';
+    EDT.brandTpl = cur.template_id || '';
+  } catch { /* abaikan */ }
+  if (!STYLES.length) await loadStyles();
+  $('edt-title').textContent = s.title || s.source_url || 'Edit klip';
+  $('edt-title').title = s.title || s.source_url || '';
+  $('edt-meta').textContent = [
+    `${done.length} klip siap`, s.width && `${s.width}×${s.height}`,
+    s.result_dir ? '' : null].filter(Boolean).join(' · ');
+  $('edt-folder').dataset.path = s.result_dir || '';
+  show('edit');
+  renderEditStrip();
+  edtControlsSync();
+}
+
+function renderEditStrip() {
+  const box = $('edt-strip');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!EDT.clips.length) {
+    box.append(el('p', { class: 'hint' }, 'Proyek ini belum punya klip.'));
+    return;
+  }
+  for (const c of EDT.clips) {
+    const card = el('div', {
+      class: `edt-clip${EDT.active === c.id ? ' on' : ''}${c.status === 'done' ? '' : ' off'}`,
+      role: 'button', tabindex: '0', title: c.hook_title || '',
+      onclick: () => { EDT.active = c.id; renderEditStrip(); },
+      onkeydown: (ev) => { if (ev.key === 'Enter') { EDT.active = c.id; renderEditStrip(); } },
+    });
+    if (c.status === 'done') {
+      const v = el('video', {
+        src: `${media(`/clips/${c.id}/video`)}&v=${encodeURIComponent(c.updated_at || '')}`,
+        controls: true, preload: 'metadata', playsinline: true,
+      });
+      v.addEventListener('play', () => {
+        box.querySelectorAll('video').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
+      });
+      card.append(v);
+    } else {
+      card.append(el('div', { class: 'edt-clip-ph' },
+        { failed: 'Render gagal', rendering: 'Sedang render…', tracking: 'Analisis…', cancelled: 'Dibatalkan' }[c.status] || 'Belum siap'));
+    }
+    card.append(
+      el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
+      el('span', { class: 'edt-clip-title' }, c.hook_title || ''));
+    box.append(card);
+  }
+}
+
+const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtTplRender(); });
+$('edt-face').addEventListener('change', () => { EDT.face = $('edt-face').checked; });
+$('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; });
+$('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
+$('edt-sub-lang').disabled = true;
+
+function edtTplBtn(id, name, img) {
+  const b = el('button', { class: 'edt-tpl', type: 'button', role: 'radio', 'aria-checked': 'false', title: name || id || 'Tanpa template' });
+  b.dataset.tpl = id || '';
+  if (img) b.append(el('img', { src: img, alt: name || '', loading: 'lazy' }));
+  b.append(el('span', {}, (name || 'Tanpa').slice(0, 14)));
+  b.onclick = () => { EDT.uniTpl = id || ''; edtTplRender(); };
+  return b;
+}
+
+async function edtTplRender() {
+  const grid = $('edt-tpl-grid');
+  const hint = $('edt-tpl-hint');
+  const brandRow = $('edt-tpl-brand-row');
+  if (!grid) return;
+  grid.innerHTML = '';
+  brandRow.classList.add('hidden');
+  if (EDT.format === 'template916' || EDT.format === 'square') {
+    if (!EDT.uniTpls.length) {
+      try { EDT.uniTpls = (await api('/templates/universal')).templates || []; } catch { EDT.uniTpls = []; }
+    }
+    grid.append(edtTplBtn('', 'Tanpa template'));
+    EDT.uniTpls.forEach((t) =>
+      grid.append(edtTplBtn(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`))));
+    hint.textContent = EDT.format === 'template916'
+      ? 'Template Universal + background 9:16 di bawah.'
+      : 'Template Universal untuk format Square.';
+    // tandai pilihan universal yang aktif
+    [...grid.children].forEach((c) => {
+      const on = (c.dataset.tpl || '') === EDT.uniTpl;
+      c.classList.toggle('on', on);
+      c.setAttribute('aria-checked', String(on));
+    });
+  } else {
+    hint.textContent = 'Format ini tidak memakai template thumbnail.';
+    return;
+  }
+  if (EDT.format === 'template916') {
+    // baris kedua: koleksi template background 9:16 (brand)
+    brandRow.classList.remove('hidden');
+    const sel = $('edt-tpl-brand');
+    if (!EDT.brandTpls.length) {
+      try { EDT.brandTpls = (await api('/brand/templates')).templates || []; } catch { EDT.brandTpls = []; }
+    }
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">— Tanpa background —</option>';
+    EDT.brandTpls.forEach((t) => sel.append(el('option', { value: t.id, selected: t.id === cur }, t.name || t.id)));
+    sel.value = EDT.brandTpl || cur || '';
+    sel.onchange = () => { EDT.brandTpl = sel.value; };
+    EDT.brandTpl = sel.value || EDT.brandTpl;
+  }
+}
+
+function edtPresetsRender() {
+  const box = $('edt-presets');
+  if (!box) return;
+  box.innerHTML = '';
+  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
+    box.append(presetButton(st, st.id === EDT.styleId, () => {
+      EDT.styleId = st.id;
+      EDT.customStyleId = null;
+      edtSubOptsSync(st);
+      edtPresetsRender();
+    }));
+  }
+}
+
+function edtSubOptsSync(st) {
+  const font = $('edt-sub-font');
+  if (font && st) {
+    const cur = font.value;
+    font.innerHTML = '<option value="">— Font preset —</option>';
+    FONTS.forEach((n) => font.append(el('option', { value: n }, n)));
+    font.value = cur || '';
+  }
+  if (st) {
+    $('edt-sub-size').placeholder = `Preset: ${st.font_size}`;
+    $('edt-sub-color').value = String(st.color || '#FFFFFF').toLowerCase();
+  }
+}
+
+function edtControlsSync() {
+  if (!EDT.sid) return;
+  edtFmt.set(EDT.format);
+  $('edt-face').checked = EDT.face;
+  $('edt-subs').checked = EDT.subs;
+  edtPresetsRender();
+  edtSubOptsSync(STYLES.find((x) => x.id === EDT.styleId) || STYLES[0]);
+  $('edt-sub-lang').value = '';
+  edtTplRender();
+}
+
+$('edt-folder').onclick = () => { if ($('edt-folder').dataset.path) K.openPath($('edt-folder').dataset.path); };
+
+async function edtResolveStyleId() {
+  // Bila font/ukuran/warna diubah dari preset → buat preset kustom sekali pakai.
+  const st = STYLES.find((x) => x.id === EDT.styleId);
+  const f = $('edt-sub-font').value;
+  const s = parseInt($('edt-sub-size').value, 10);
+  const c = ($('edt-sub-color').value || '').toLowerCase();
+  const base = st || STYLES[0];
+  const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
+    (c && c !== String(base.color).toLowerCase());
+  if (!dirty) return base ? base.id : null;
+  if (EDT.customStyleId) return EDT.customStyleId;
+  const r = await api('/caption-styles', {
+    method: 'POST',
+    body: {
+      name: `Edit ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`,
+      font_family: f || base.font_family,
+      font_size: s || base.font_size,
+      color: c || base.color,
+      highlight_color: base.highlight_color,
+      outline_color: base.outline_color,
+      outline_px: base.outline_px,
+      bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
+      words_per_line: base.words_per_line || 3, position_y: base.position_y ?? 0.7,
+      template: base.template || '',
+    },
+  });
+  EDT.customStyleId = r.id;
+  await loadStyles();
+  return r.id;
+}
+
+async function edtSave(render) {
+  if (!EDT.sid) return;
+  const clips = EDT.clips.filter((c) => c.status === 'done');
+  if (!clips.length) return toast('Tidak ada klip selesai untuk disimpan.', true);
+  const styleId = await edtResolveStyleId().catch((e) => { toast(e.message, true); return null; });
+  if (!styleId) return;
+  const fmt = EDT.format;
+  const is916 = fmt === 'template916';
+  let ok = 0;
+  for (const c of clips) {
+    let fo = {};
+    try { fo = JSON.parse(c.format_options || '{}'); } catch { fo = {}; }
+    const cur = { ...(fo[fmt] || {}) };
+    if (is916) {
+      cur.template_id = EDT.brandTpl || null;
+      cur.preset_id = null;
+      delete cur.uni_template;
+    } else if (fmt === 'square') {
+      if (EDT.uniTpl) cur.uni_template = EDT.uniTpl; else delete cur.uni_template;
+      delete cur.template_id; delete cur.preset_id;
+    }
+    fo[fmt] = cur;
+    try {
+      await api(`/clips/${c.id}`, {
+        method: 'PATCH',
+        body: { format: fmt, face_tracking: EDT.face, subtitle_on: EDT.subs,
+                caption_style_id: styleId, format_options: fo },
+      });
+      ok++;
+    } catch (e) { toast(`Klip #${c.rank}: ${e.message}`, true); }
+  }
+  toast(`${ok} klip diperbarui.`);
+  const lang = $('edt-tr-on').checked ? ($('edt-sub-lang').value || '') : '';
+  if (lang) {
+    for (const c of clips) {
+      try { await api(`/clips/${c.id}/translate`, { method: 'POST', body: { target_lang: lang, translate_title: true } }); }
+      catch { /* lanjut */ }
+    }
+    toast(`Subtitle diterjemahkan ke ${lang}.`);
+  }
+  if (render) {
+    try {
+      await api(`/sessions/${EDT.sid}/render-all`, { method: 'POST' });
+      toast('Semua klip masuk antrian render ulang.');
+      pollActive();
+    } catch (e) { toast(e.message, true); }
+  }
+  loadHistory();
+  openEdit(EDT.sid);
+}
+$('edt-save').onclick = () => edtSave(false);
+$('edt-render').onclick = () => edtSave(true);
 
 // ---------- pengaturan ----------
 
