@@ -741,6 +741,7 @@ def get_session(sid: str):
                 "facecam": bool(a.get("facecam")),
             }
     s["result_dir"] = str(pipeline.result_dir(s))
+    s["progress"] = pipeline.last_progress(sid)
     return s
 
 

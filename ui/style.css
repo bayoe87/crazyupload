@@ -1973,6 +1973,9 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .proc-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); }
 .proc-card .pc-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 .proc-card .pc-title { font-weight: 700; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-card .pc-prog { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.proc-card .pc-prog-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-card .pc-prog-p { flex: none; font-weight: 700; color: var(--accent); }
 .proc-card .pc-clip { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
 .proc-card .pc-clip .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .st-chip { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .4px; }

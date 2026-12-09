@@ -175,11 +175,13 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
         "noprogress": True,
         "progress_hooks": [hook],
         "socket_timeout": 45,
-        "retries": 10,
-        "fragment_retries": 10,
-        "file_access_retries": 5,
+        "retries": 15,
+        "fragment_retries": 15,
+        "file_access_retries": 8,
         "concurrent_fragment_downloads": 4,
         "continuedl": True,
+        "buffersize": 1024 * 1024,   # batasi buffer memori untuk file GB-an
+        "http_chunk_size": 10 * 1024 * 1024,
         "overwrites": False,
     }
     legacy_cookies = work.parent.parent / "cookies.txt"

@@ -1,7 +1,9 @@
 """Tahap transkrip. Dua mode: Groq Whisper (online) dan offline (faster-whisper).
 
-Audio diekstrak ke MP3 16 kHz mono 32 kbps (sekitar 14 MB per jam) lalu dipecah
-per 20 menit supaya aman di bawah batas ukuran request per file.
+Audio diekstrak streaming per segmen ke MP3 16 kHz mono 48 kbps (~21 MB per jam)
+lewat ffmpeg -ss/-t sebelum -i (fast seek, tanpa baca seluruh file ke RAM).
+Video panjang (audio > 20 MB) otomatis dipecah per 15 menit supaya tiap request
+ke Groq aman dari error 413 Payload Too Large / timeout.
 """
 import time
 from pathlib import Path
@@ -11,6 +13,14 @@ import httpx
 from config import FFMPEG, GROQ_STT_MODEL, PROVIDERS
 
 CHUNK_S = 20 * 60
+CHUNK_S_LONG = 15 * 60
+AUDIO_BYTES_PER_SEC = 6000          # 48 kbps mono
+AUDIO_CHUNK_LIMIT = 20 * 1024 * 1024
+
+
+def _chunk_seconds(duration: float) -> float:
+    """Durasi segmen audio: 15 menit bila total audio diperkirakan > 20 MB."""
+    return CHUNK_S_LONG if duration * AUDIO_BYTES_PER_SEC > AUDIO_CHUNK_LIMIT else CHUNK_S
 
 # Prompt konteks STT: bahasa gaul Indonesia yang sering dicampur istilah Inggris.
 ID_SLANG_PROMPT = (
@@ -30,7 +40,7 @@ EN_SLANG_PROMPT = (
 def extract_audio(src: Path, out: Path, start: float, dur: float, job):
     job.run([
         FFMPEG, "-hide_banner", "-y", "-ss", f"{start:.3f}", "-t", f"{dur:.3f}", "-i", src,
-        "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "32k", out,
+        "-map", "0:a:0", "-vn", "-ac", "1", "-ar", "16000", "-c:a", "libmp3lame", "-b:a", "48k", out,
     ])
 
 
@@ -72,10 +82,11 @@ def groq_chunk(path: Path, key: str, language, job) -> dict:
 def _chunk_loop(src: Path, duration: float, work: Path, language, job, emit,
                 chunk_fn, engine: str, label: str) -> dict:
     words, segments, lang = [], [], None
-    n = max(1, int((duration + CHUNK_S - 1) // CHUNK_S))
+    cs = _chunk_seconds(duration)
+    n = max(1, int((duration + cs - 1) // cs))
     for i in range(n):
-        start = i * CHUNK_S
-        dur = min(CHUNK_S, duration - start)
+        start = i * cs
+        dur = min(cs, duration - start)
         if dur <= 0.5:
             break
         mp3 = work / f"audio_{i:02d}.mp3"

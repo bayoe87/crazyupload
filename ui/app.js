@@ -187,8 +187,15 @@ async function loadProcess() {
         el('span', { class: `st-chip st-${d.status || 'queued'}` }, PROC_STAGE_LABEL[d.status] || d.status || '?'),
       );
       card.append(head);
+      const prog = d.progress;
+      if (running && prog && prog.detail) {
+        card.append(el('div', { class: 'pc-prog' },
+          el('span', { class: 'pc-prog-t' }, prog.detail),
+          el('span', { class: 'pc-prog-p' }, `${Math.floor(prog.pct || 0)}%`)));
+      }
       if (running) {
-        const bar = el('div', { class: 'meter big mt-s' }, el('span', { id: `pb-${d.id}` }));
+        const bar = el('div', { class: 'meter big mt-s' },
+          el('span', { id: `pb-${d.id}`, style: prog ? `width:${Math.min(100, prog.pct || 0)}%` : '' }));
         card.append(bar);
       }
       for (const c of clips) {
@@ -244,8 +251,8 @@ function updateMultilinkUi() {
     badge.classList.toggle('hidden', !multi);
     if (multi) {
       badge.textContent = links.length > 10
-        ? `⚠ ${links.length} link terdeteksi (maksimal 10 link per sesi)`
-        : `🔗 ${links.length} link terdeteksi · momen terbaik tiap video akan digabung otomatis jadi 1 klip`;
+        ? `⚠ ${links.length} / 10 link — maksimal 10 link per sesi, kelebihan akan ditolak`
+        : `🔗 ${links.length} / 10 link siap diproses · momen terbaik tiap video digabung jadi 1 klip`;
     }
   }
   updateMoreSummary();
@@ -275,10 +282,18 @@ $('paste').onclick = async () => {
   }
   text = (text || '').trim();
   if (!text) { toast('Clipboard kosong atau tidak bisa diakses.'); return; }
-  const cur = $('url').value.trim();
-  $('url').value = cur ? cur + '\n' + text : text;
+  // gabung baris lama + baru, buang baris kosong & duplikat, jaga urutan
+  const seen = new Set();
+  const lines = [];
+  for (const raw of ($('url').value + '\n' + text).split(/\r?\n/)) {
+    const s = raw.trim();
+    if (s && !seen.has(s)) { seen.add(s); lines.push(s); }
+  }
+  $('url').value = lines.join('\n');
   $('url').dispatchEvent(new Event('input', { bubbles: true }));
-  toast('Link ditempel dari clipboard.');
+  toast(lines.length > 10
+    ? `Link ditempel — ${lines.length} link terdeteksi (maksimal 10 per sesi).`
+    : 'Link ditempel dari clipboard.');
 };
 
 // Tombol Clear kecil: kosongkan kotak link

@@ -57,6 +57,16 @@ def progress(session_id, stage, pct, detail=None, force=False):
     emit(session_id, "progress", stage=stage, pct=round(max(0.0, min(100.0, pct)), 1), detail=detail)
 
 
+def last_progress(session_id):
+    """Event progress terakhir sesi (untuk halaman Proses / monitor antrean)."""
+    lst = _events.get(session_id) or []
+    for e in reversed(lst):
+        if e.get("kind") == "progress":
+            return {"stage": e.get("stage"), "pct": e.get("pct", 0),
+                    "detail": e.get("detail") or ""}
+    return None
+
+
 def events_since(session_id, seq, timeout=15.0):
     with _cond:
         lst = _events.get(session_id, [])
