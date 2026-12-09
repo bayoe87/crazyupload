@@ -374,6 +374,82 @@ def _clean_name(raw: str, platform: str) -> str:
     return n[:80]
 
 
+
+
+def _chrome_user_data_dirs() -> list:
+    import os
+    local = os.environ.get("LOCALAPPDATA", "")
+    out = []
+    for base in (
+        Path(local) / "Google" / "Chrome" / "User Data",
+        Path(local) / "Microsoft" / "Edge" / "User Data",
+    ):
+        if base.is_dir():
+            out.append(base)
+    return out
+
+
+def _name_from_local_state() -> str:
+    """Baca gaia_name/name dari Local State -> profile.info_cache (tanpa kunci DB)."""
+    for base in _chrome_user_data_dirs():
+        f = base / "Local State"
+        try:
+            if not f.is_file():
+                continue
+            data = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
+            cache = (data.get("profile") or {}).get("info_cache") or {}
+            # prioritaskan profil yang sedang aktif/terakhir dipakai
+            order = sorted(cache.items(), key=lambda kv: -(kv[1].get("active_time") or 0))
+            for _key, info in order:
+                name = str(info.get("gaia_name") or info.get("name") or "").strip()
+                if name:
+                    return name[:80]
+        except Exception:  # noqa: BLE001
+            continue
+    return ""
+
+
+def _facebook_name_from_history() -> str:
+    """Salin History SQLite Chrome utama ke temp (hindari lock) lalu cari URL profil FB."""
+    import shutil, sqlite3, tempfile
+    for base in _chrome_user_data_dirs():
+        for prof in ("Default", "Profile 1", "Profile 2"):
+            hist = base / prof / "History"
+            if not hist.is_file():
+                continue
+            tmp = Path(tempfile.gettempdir()) / f"cu-hist-{prof.replace(' ', '_')}.db"
+            try:
+                shutil.copy2(hist, tmp)
+                con = sqlite3.connect(str(tmp))
+                try:
+                    rows = con.execute(
+                        "SELECT url, title FROM urls WHERE url LIKE 'https://www.facebook.com/%' "
+                        "OR url LIKE 'https://facebook.com/%' ORDER BY last_visit_time DESC LIMIT 400"
+                    ).fetchall()
+                finally:
+                    con.close()
+                for url, title in rows:
+                    m = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
+                    seg = (m.group(1) if m else "").lower()
+                    if not seg or seg in ("me", "login", "watch", "groups", "events",
+                                          "marketplace", "gaming", "help", "policies",
+                                          "privacy", "terms", "settings", "profile.php"):
+                        continue
+                    # nama dari title halaman profil (format: "Nama - Facebook" / "Nama | Facebook")
+                    t = re.sub(r"\s+", " ", (title or "")).strip()
+                    t = re.sub(r"\s*[-|–—]\s*(Facebook|Facebook \(\d+\))\s*$", "", t).strip()
+                    if t and t.lower() not in ("facebook", "log in", "masuk"):
+                        return t[:80]
+                    return seg[:80]
+            except Exception:  # noqa: BLE001
+                continue
+            finally:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except Exception:  # noqa: BLE001
+                    pass
+    return ""
+
 def detect_account_display_name(platform: str, profile_dir) -> str:
     """Deteksi nama channel/profil asli; fallback '' bila gagal."""
     plat = (platform or "").lower()
@@ -384,6 +460,15 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     name = _name_from_preferences(profile)
     if name:
         return name
+    # 1b) Local State Chrome utama — gaia_name tanpa perlu buka kunci Cookies
+    name = _name_from_local_state()
+    if name:
+        return name
+    # 1c) Facebook: nama profil dari History Chrome utama
+    if (platform or "").lower() == "facebook":
+        name = _facebook_name_from_history()
+        if name:
+            return name
     # 2) DOM headless per platform — profil efektif (akun atau Chrome default)
     eff = _effective_profile(profile)
     urls = {

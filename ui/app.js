@@ -4726,6 +4726,8 @@ function upEditAccount(a) {
   UP.editing = a.id;
   $('upa-title').textContent = 'Edit Akun: ' + (a.name || '');
   $('up-acc-form').classList.remove('hidden');
+  $('upa-name').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => $('upa-name').focus(), 80);
   $('upa-platform').value = a.platform;
   $('upa-name').value = a.name;
   $('upa-quota').value = a.daily_quota;
