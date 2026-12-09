@@ -2849,3 +2849,33 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   .edit-strip { min-height: 220px; }
 }
 .edt-tpl-sep { display: none; }
+
+/* ---------- Edit: simulasi format real-time ---------- */
+.edt-clip.f-square { width: 260px; }
+.edt-clip.f-land { width: 380px; }
+.edt-clip.f-face .edt-clip-media video { transform: scale(1.85); }
+.edt-tpl-bg.blur-bg { filter: blur(14px); transform: scale(1.25); }
+.edt-clip.f-tpl .edt-clip-media video,
+.edt-clip.f-blur .edt-clip-media video {
+  left: 18%; right: 18%; top: 24%; bottom: auto; height: 52%;
+  border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.55);
+}
+.edt-clip.f-gaming .edt-clip-media video {
+  top: 0; bottom: auto; height: 52%;
+}
+.edt-clip.f-gaming .edt-clip-media::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 52%; bottom: 0;
+  background: linear-gradient(180deg, rgba(2,6,23,.15), rgba(2,6,23,.72));
+  z-index: 2; pointer-events: none;
+}
+.edt-clip.f-gaming .edt-clip-media::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 2px;
+  background: rgba(255,255,255,.55); z-index: 2; pointer-events: none;
+}
+.edt-game-bot {
+  position: absolute; left: 50%; bottom: 6%; transform: translateX(-50%); z-index: 3;
+  background: rgba(0,0,0,0.66); color: #86efac; font-size: 9px; font-weight: 800;
+  letter-spacing: 1px; padding: 2px 8px; border-radius: 4px;
+}
+.edt-clip.f-tpl .edt-clip-media,
+.edt-clip.f-blur .edt-clip-media { background: #0b0f19; }

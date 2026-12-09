@@ -1354,6 +1354,7 @@ function renderEditStrip() {
       v.addEventListener('pause', () => {
         box.querySelectorAll('video').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
       });
+      card.dataset.thumb = media(`/clips/${c.id}/thumb`);
       mbox.append(v);
     } else {
       mbox.append(el('div', { class: 'edt-clip-ph' },
@@ -1363,6 +1364,7 @@ function renderEditStrip() {
       el('img', { class: 'edt-tpl-bg hidden', alt: '' }),
       el('span', { class: 'edt-mode-tag hidden' }),
       el('span', { class: 'edt-gaming-tag hidden' }, 'FACECAM'),
+      el('span', { class: 'edt-game-bot hidden' }, 'GAMEPLAY'),
       el('span', { class: 'edt-sub-prev hidden' }));
     card.append(mbox);
     card.append(
@@ -1374,7 +1376,7 @@ function renderEditStrip() {
 }
 
 const EDT_FMT_CLS = {
-  face916: 'f-916', template916: 'f-916', gaming916: 'f-gaming',
+  face916: 'f-face', template916: 'f-tpl', gaming916: 'f-gaming',
   blurbg916: 'f-blur', square: 'f-square', landscape: 'f-land',
 };
 const EDT_FMT_TAG = {
@@ -1385,27 +1387,33 @@ const EDT_FMT_TAG = {
 function edtPreviewSync() {
   const box = $('edt-strip');
   if (!box || !EDT.sid) return;
-  const cls = EDT_FMT_CLS[EDT.format] || 'f-916';
+  const cls = EDT_FMT_CLS[EDT.format] || 'f-face';
   const st = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0];
   const fOverride = $('edt-sub-font') && $('edt-sub-font').value;
   const sOverride = $('edt-sub-size') && parseInt($('edt-sub-size').value, 10);
   const cOverride = $('edt-sub-color') && $('edt-sub-color').value;
   box.querySelectorAll('.edt-clip').forEach((card) => {
-    card.classList.remove('f-916', 'f-square', 'f-land', 'f-blur', 'f-gaming');
+    card.classList.remove('f-face', 'f-tpl', 'f-square', 'f-land', 'f-blur', 'f-gaming');
     card.classList.add(cls);
+    // latar blur BG = thumbnail klip itu sendiri (sudah ada di disk)
+    const blurUrl = EDT.format === 'blurbg916' ? (card.dataset.thumb || '') : '';
     const uniUrl = (EDT.uniTpl && (EDT.format === 'template916' || EDT.format === 'square'))
       ? media(`/templates/universal/${encodeURIComponent(EDT.uniTpl)}/file`) : '';
     const brandUrl = (EDT.brandTpl && EDT.format === 'template916')
       ? media(`/brand/templates/${EDT.brandTpl}/file`) : '';
     const uniBg = card.querySelector('.edt-tpl-bg');
     if (uniBg) {
-      uniBg.classList.toggle('hidden', !uniUrl);
-      if (uniUrl && uniBg.dataset.src !== uniUrl) { uniBg.src = uniUrl; uniBg.dataset.src = uniUrl; }
+      const src = blurUrl || uniUrl;
+      uniBg.classList.toggle('hidden', !src);
+      uniBg.classList.toggle('blur-bg', !!blurUrl);
+      if (src && uniBg.dataset.src !== src) { uniBg.src = src; uniBg.dataset.src = src; }
+      if (!src) uniBg.removeAttribute('src');
     }
     const brandBg = card.querySelector('.edt-brand-bg');
     if (brandBg) {
       brandBg.classList.toggle('hidden', !brandUrl);
       if (brandUrl && brandBg.dataset.src !== brandUrl) { brandBg.src = brandUrl; brandBg.dataset.src = brandUrl; }
+      if (!brandUrl) brandBg.removeAttribute('src');
     }
     const tag = card.querySelector('.edt-mode-tag');
     if (tag) {
@@ -1415,6 +1423,8 @@ function edtPreviewSync() {
     }
     const gt = card.querySelector('.edt-gaming-tag');
     if (gt) gt.classList.toggle('hidden', EDT.format !== 'gaming916');
+    const gb = card.querySelector('.edt-game-bot');
+    if (gb) gb.classList.toggle('hidden', EDT.format !== 'gaming916');
     const sub = card.querySelector('.edt-sub-prev');
     if (sub) {
       sub.classList.toggle('hidden', !EDT.subs);
