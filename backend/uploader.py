@@ -509,7 +509,8 @@ def _facebook_name_from_history() -> str:
                     con.close()
                 bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
                        "help", "policies", "privacy", "terms", "settings", "notifications",
-                       "reel", "reels", "photo", "photo.php", "hashtag", "pages", "story.php"}
+                       "reel", "reels", "photo", "photo.php", "hashtag", "pages",
+                       "friends", "business", "feed", "home.php", "bookmarks", "saved"}
                 for url, title in rows:
                     t = re.sub(r"\s+", " ", (title or "")).strip()
                     t = re.sub(r"^\(\d+\)\s*", "", t)
@@ -549,19 +550,21 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
         name = _name_from_preferences(profile)
         if name:
             return name
-    # 1b) Local State Chrome utama — gaia_name tanpa perlu buka kunci Cookies
-    name = _name_from_local_state()
-    if name:
-        return name
     # 1c) Judul jendela Chrome aktif (paling cepat & akurat saat FB terbuka)
     name = _name_from_window_titles(platform)
     if name:
         return name
-    # 1d) Facebook: nama profil dari History Chrome utama
+    # 1d) Facebook: nama Fanspage/Halaman dari History Chrome utama
+    #     (title "Kocak Iya Lagi | Facebook" atau slug URL "kocakiyalagi")
+    #     didahulukan SEBELUM gaia_name profil Google Chrome.
     if (platform or "").lower() == "facebook":
         name = _facebook_name_from_history()
         if name:
             return name
+    # 1e) Local State Chrome utama — gaia_name (fallback terakhir non-DOM)
+    name = _name_from_local_state()
+    if name:
+        return name
     # 2) DOM headless per platform — profil efektif (akun atau Chrome default)
     eff = _effective_profile(profile)
     urls = {
