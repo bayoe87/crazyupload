@@ -400,7 +400,7 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
     y = max(0.0, min(1.0, y))
     vh = _tpl_video_h(src_w, src_h, W, H)
     title = (opts.get("title") or clip.get("hook_title") or "").strip()
-    tsize = title_size_px or round(min(76, max(44, vh * 0.115)))
+    tsize = title_size_px or round(min(162, max(44, vh * 0.30)))
     bm = pngbox.box_metrics(title, W, tsize) if title else None
     box_h = bm["box_h"] if bm else 0
     gap = round(H * 0.03)
@@ -434,7 +434,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
         except (TypeError, ValueError):
             usz = 0
         tsize = (max(20, min(260, int(round(usz * sy)))) if usz
-                 else max(28, int(round(box["box_h"] * 0.36))))
+                 else min(162, int(round(box["box_h"] * 0.72))))
         # auto-fit: perkecil font agar teks tidak keluar kotak putih (±2 baris)
         bw_box = box.get("box_w") or W
         while tsize > 20:
@@ -952,7 +952,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std"):
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):
             usz = 0
-        tsize = max(40, min(260, int(round((usz or 96) * fy))))
+        tsize = max(40, min(260, int(round((usz or 162) * fy))))
         # posisi & lebar judul per mode (koordinat desain)
         if land:
             ty, bw_d = 0.57 * dh, 1500            # area 42%-72% -> pusat 57%
@@ -1093,9 +1093,9 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         logo = str(_fmt_opts.get("creator_logo") or "").strip()
         if logo and Path(logo).is_file():
             try:
-                lsize = float(_fmt_opts.get("logo_size") or 0.12)
+                lsize = float(_fmt_opts.get("logo_size") or 0.60)
             except (TypeError, ValueError):
-                lsize = 0.12
+                lsize = 0.60
             # slider % → px kanvas 1080: 100% = 480px → lw = W * lsize * (480/1080)
             lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
@@ -1175,9 +1175,9 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         logo = str(_fmt_opts.get("creator_logo") or "").strip()
         if logo and Path(logo).is_file():
             try:
-                lsize = float(_fmt_opts.get("logo_size") or 0.12)
+                lsize = float(_fmt_opts.get("logo_size") or 0.60)
             except (TypeError, ValueError):
-                lsize = 0.12
+                lsize = 0.60
             lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
             lpad = max(2, int(round(48 * (W / (1920 if vmode == "land" else 1080.0)))))
             tpad = max(2, int(round((44 if vmode == "blur" else 36 if vmode == "land" else 40)

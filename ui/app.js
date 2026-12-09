@@ -609,7 +609,7 @@ $('run').onclick = async () => {
       uni_template: UNI.template || null,
       title_fx: UNI.fx || 'normal',
       creator_logo: UNI.logoPath || null,
-      logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 12) / 100) : null,
+      logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 60) / 100) : null,
       channel_names: uniChannelNames(),
       resolution: $('res').value,
       language: $('lang').value || null,
@@ -1434,7 +1434,7 @@ function drawUniPreview() {
   const tt = $('uni-titletext');
   const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'Judul video sumber';
   const font = ($('tpl-font') && $('tpl-font').value) || '';
-  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
+  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 162;
   const color = ($('tpl-color') && $('tpl-color').value) || '#111111';
   if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
   else tt.style.fontFamily = '';
@@ -1465,7 +1465,7 @@ function drawUniPreview() {
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
     // slider % → px kanvas 1080 (100% = 480px → 1% = 4.8px)
-    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 4.8).toFixed(1)}px`;
+    lg.style.width = `${((Number($('uni-logo-size').value || 60)) * 4.8).toFixed(1)}px`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
@@ -1534,7 +1534,7 @@ function drawViralPreview() {
   const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
   tt.textContent = ttText;
   const font = ($('tpl-font') && $('tpl-font').value) || '';
-  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 92;
+  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 162;
   if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
   else tt.style.fontFamily = '';
   let col = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
@@ -1554,7 +1554,7 @@ function drawViralPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 4.8).toFixed(1)}px`;
+    lg.style.width = `${((Number($('uni-logo-size').value || 60)) * 4.8).toFixed(1)}px`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
