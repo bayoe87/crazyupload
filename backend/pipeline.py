@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import queue
+import re
 import shutil
 import threading
 import time
@@ -878,6 +879,21 @@ def _run_render(sid, clip_ids, job: Job, info=None):
     _dedupe_failed_sessions(sid)
 
 
+def yt_video_id(url) -> str:
+    """Ekstrak ID video YouTube 11 karakter dari berbagai format URL."""
+    u = str(url or "")
+    pats = [
+        r"(?:youtube\.com/(?:watch\?[^#]*v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})",
+        r"youtube\.com/watch\?v=([\w-]{11})",
+        r"studio\.youtube\.com/video/([\w-]{11})",
+    ]
+    for p in pats:
+        m = re.search(p, u)
+        if m:
+            return m.group(1)
+    return ""
+
+
 def _norm_source(u) -> str:
     """Normalisasi URL sumber untuk dedup riwayat (buang query/fragment)."""
     u = str(u or "").strip().lower()
@@ -893,17 +909,22 @@ def _norm_source(u) -> str:
 def _dedupe_failed_sessions(sid: str) -> None:
     """Setelah sesi berhasil, hapus entri Gagal/Dibatalkan lama untuk sumber
     yang sama (mis. hasil Coba Lagi) supaya tidak menumpuk di tab Gagal."""
-    s = db.one("SELECT source_url, source_path FROM sessions WHERE id=?", (sid,))
+    s = db.one("SELECT source_url, source_path, title FROM sessions WHERE id=?", (sid,))
     if not s:
         return
     key_url = _norm_source(s.get("source_url"))
     key_path = str(s.get("source_path") or "")
-    rows = db.all_("SELECT id, source_url, source_path FROM sessions "
+    key_vid = yt_video_id(s.get("source_url"))
+    key_title = str(s.get("title") or "").strip().lower()
+    rows = db.all_("SELECT id, source_url, source_path, title FROM sessions "
                    "WHERE stage IN ('error','cancelled') AND id != ?", (sid,))
     for r in rows:
         same_url = key_url and _norm_source(r.get("source_url")) == key_url
         same_path = key_path and str(r.get("source_path") or "") == key_path
-        if same_url or same_path:
+        same_vid = key_vid and yt_video_id(r.get("source_url")) == key_vid
+        rt = str(r.get("title") or "").strip().lower()
+        same_title = len(key_title) >= 10 and rt == key_title
+        if same_url or same_path or same_vid or same_title:
             try:
                 db.exec_("DELETE FROM sessions WHERE id=?", (r["id"],))
                 log_line(sid, f"Riwayat gagal duplikat dihapus ({str(r['id'])[:8]}).")

@@ -1143,6 +1143,9 @@ async function pollActive() {
       : `${pct}% Selesai`;
     box.onclick = () => show('process');
     activeTimer = setTimeout(pollActive, 1000);
+  } else if (document.querySelector('#view-history.on')) {
+    // batch selesai -> segarkan tab Berhasil/Gagal (dedupe backend sudah jalan)
+    loadHistory();
   }
 }
 

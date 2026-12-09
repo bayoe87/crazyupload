@@ -727,8 +727,39 @@ def recent_video_links(limit: int = 15):
     return {"links": out}
 
 
+def _cleanup_failed_duplicates() -> int:
+    """Hapus otomatis item Gagal/Dibatalkan yang sumbernya (Video ID YouTube
+    atau judul) sudah punya versi Selesai — membersihkan tumpukan lama."""
+    try:
+        rows = db.all_("SELECT id, stage, source_url, source_path, title FROM sessions")
+        vids: set = set()
+        titles: set = set()
+        for s in rows:
+            if s["stage"] != "done":
+                continue
+            v = pipeline.yt_video_id(s.get("source_url"))
+            if v:
+                vids.add(v)
+            t = str(s.get("title") or "").strip().lower()
+            if len(t) >= 10:
+                titles.add(t)
+        removed = 0
+        for s in rows:
+            if s["stage"] not in ("error", "cancelled"):
+                continue
+            v = pipeline.yt_video_id(s.get("source_url"))
+            t = str(s.get("title") or "").strip().lower()
+            if (v and v in vids) or (len(t) >= 10 and t in titles):
+                db.exec_("DELETE FROM sessions WHERE id=?", (s["id"],))
+                removed += 1
+        return removed
+    except Exception:  # noqa: BLE001
+        return 0
+
+
 @app.get("/sessions")
 def list_sessions(limit: int = 50, offset: int = 0):
+    _cleanup_failed_duplicates()
     rows = db.all_(
         "SELECT s.*, (SELECT COUNT(*) FROM clips c WHERE c.session_id=s.id AND c.status='done') AS done_count, "
         "(SELECT c.id FROM clips c WHERE c.session_id=s.id AND c.thumb_path IS NOT NULL ORDER BY c.rank LIMIT 1) AS cover_clip "
