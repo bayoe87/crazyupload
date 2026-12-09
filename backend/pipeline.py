@@ -790,6 +790,46 @@ def _run_pipeline(sid, opts, job: Job):
     _run_render(sid, None, job, info)
 
 
+def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):
+    """Tempel cover thumbnail ke video: 0.15 dtk frame pembuka + attached_pic."""
+    cover = None
+    custom = out.parent / f"thumb_custom_{clip['id']}.jpg"
+    if custom.exists():
+        cover = custom
+    elif auto_thumb and Path(auto_thumb).exists():
+        cover = Path(auto_thumb)
+    if cover is None:
+        return
+    try:
+        info = probe(out)
+    except Exception:  # noqa: BLE001
+        return
+    W, H = info["width"], info["height"]
+    tmp = out.with_name(out.stem + ".cover.mp4")
+    fc = (
+        f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
+        f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,settb=AVTB,trim=0.15[v0];"
+        f"[2:v]setsar=1,fps=30,settb=AVTB[v1];"
+        f"[v0][v1]concat=n=2:v=1:a=0[vout];"
+        f"[1:a][2:a]concat=n=2:v=0:a=1[aout]"
+    )
+    args = [
+        FFMPEG, "-hide_banner", "-y",
+        "-loop", "1", "-framerate", "30", "-t", "0.15", "-i", str(cover),
+        "-f", "lavfi", "-t", "0.15", "-i", "anullsrc=r=48000:cl=stereo",
+        "-i", str(out),
+        "-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover),
+        "-filter_complex", fc,
+        "-map", "[vout]", "-map", "[aout]", "-map", "3:v",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-c:a", "aac", "-b:a", "160k",
+        "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic",
+        "-movflags", "+faststart", str(tmp),
+    ]
+    job.run(args, timeout=600)
+    os.replace(tmp, out)
+
+
 def _run_render(sid, clip_ids, job: Job, info=None):
     s = db.one("SELECT * FROM sessions WHERE id=?", (sid,))
     tr = db.one("SELECT words FROM transcripts WHERE session_id=?", (sid,))
@@ -853,7 +893,15 @@ def _run_render(sid, clip_ids, job: Job, info=None):
                                 source_dur=s.get("duration_s"))
             if old and old != str(out) and Path(old).exists():
                 Path(old).unlink(missing_ok=True)
-            db.update("clips", c["id"], {"status": "done", "output_path": str(out), "thumb_path": str(thumb)})
+            try:
+                _embed_cover(out, c, thumb, job)
+                custom = out.parent / f"thumb_custom_{c['id']}.jpg"
+                db.update("clips", c["id"], {
+                    "status": "done", "output_path": str(out),
+                    "thumb_path": str(custom) if custom.exists() else str(thumb)})
+            except Exception as e:  # noqa: BLE001  cover gagal tidak membatalkan klip
+                db.update("clips", c["id"], {"status": "done", "output_path": str(out), "thumb_path": str(thumb)})
+                log_line(sid, f"Klip {c['rank']}: cover thumbnail dilewati ({str(e)[:120]})")
             emit(sid, "clip", id=c["id"], status="done")
             log_line(sid, f"Klip {c['rank']} selesai ({time.time() - t0:.0f} dtk): {out.name}")
         except Cancelled:
