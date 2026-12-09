@@ -1198,7 +1198,10 @@ function fillFontSelects() {
 
 ['tpl-font', 'tpl-size', 'tpl-color'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('input', drawUniPreview);
+  if (n) n.addEventListener('input', () => {
+    if (id === 'tpl-size' && $('tpl-size-val')) $('tpl-size-val').textContent = `${n.value}px`;
+    drawUniPreview();
+  });
 });
 
 // ---------- Template Universal: pratinjau 9:16 & pengaturan ----------

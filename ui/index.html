@@ -145,7 +145,7 @@
 
       <div class="panel">
         <div class="row between wrap">
-          <h2><span class="num">4</span>Template &amp; Pratinjau Instan</h2>
+          <h2><span class="num">4</span>Template Tumbnail</h2>
           <div class="row gap-s wrap">
             <label class="switch" title="Taruh judul hook di 3 detik pertama klip"><input id="title-ov" type="checkbox"><span class="sw"></span>Judul hook di 3 detik awal</label>
             <label class="switch" title="Taruh 5 detik momen viral/Most Replayed di awal klip, lalu lanjut ke cerita sebelum momen itu terjadi"><input id="hook-clip" type="checkbox"><span class="sw"></span>Hook video 5 detik di depan</label>
@@ -186,6 +186,16 @@
               <label class="lbl" for="uni-logo-size">Ukuran logo <b id="uni-logo-size-val">12%</b></label>
               <input id="uni-logo-size" type="range" min="4" max="40" step="1" value="12">
             </div>
+            <div class="style-grid">
+              <label class="lbl" for="tpl-font">Font judul
+                <select id="tpl-font"><option value="">— Default —</option></select>
+              </label>
+              <label class="lbl" for="tpl-size">Ukuran font <b id="tpl-size-val">76px</b></label>
+              <input id="tpl-size" type="range" min="36" max="130" step="1" value="76">
+              <label class="lbl" for="tpl-color">Warna font
+                <input id="tpl-color" type="color" value="#111111">
+              </label>
+            </div>
             <div>
               <span class="lbl">Nama channel kreator</span>
               <label class="uni-chan-field">
@@ -209,17 +219,6 @@
                 <datalist id="uni-dl-tiktok"></datalist>
               </label>
               <button class="ghost sm" id="uni-chan-save" type="button">Simpan profil channel</button>
-            </div>
-            <div class="style-grid">
-              <label class="lbl" for="tpl-font">Font judul
-                <select id="tpl-font"><option value="">— Default —</option></select>
-              </label>
-              <label class="lbl" for="tpl-size">Ukuran font
-                <input id="tpl-size" type="number" min="24" max="220" step="2" placeholder="76">
-              </label>
-              <label class="lbl" for="tpl-color">Warna font
-                <input id="tpl-color" type="color" value="#111111">
-              </label>
             </div>
           </div>
         </div>
