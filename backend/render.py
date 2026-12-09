@@ -432,7 +432,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):
             usz = 0
-        tsize = (max(20, min(200, int(round(usz * sy)))) if usz
+        tsize = (max(20, min(260, int(round(usz * sy)))) if usz
                  else max(28, int(round(box["box_h"] * 0.36))))
         # auto-fit: perkecil font agar teks tidak keluar kotak putih (±2 baris)
         bw_box = box.get("box_w") or W
@@ -588,7 +588,7 @@ def _viral_brand_items(opts, clip, W, H):
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):
             usz = 0
-        tsize = max(40, min(160, int(round((usz or 96) * sy))))
+        tsize = max(40, min(260, int(round((usz or 96) * sy))))
         bw = 960 * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
@@ -707,7 +707,8 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                 lsize = float(_fmt_opts.get("logo_size") or 0.12)
             except (TypeError, ValueError):
                 lsize = 0.12
-            lw = max(2, even(round(W * max(0.03, min(0.6, lsize)))))
+            # slider % → px kanvas 1080: 100% = 480px → lw = W * lsize * (480/1080)
+            lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
             parts.append(f"[{idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[ulo]")
             # margin 24px desain di dalam bingkai video (tanpa background)
@@ -786,7 +787,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                 lsize = float(_fmt_opts.get("logo_size") or 0.12)
             except (TypeError, ValueError):
                 lsize = 0.12
-            lw = max(2, even(round(W * max(0.03, min(0.6, lsize)))))
+            lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
             lpad = max(2, int(round(48 * (W / 1080.0))))
             tpad = max(2, int(round(40 * (H / 1920.0))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]

@@ -1417,8 +1417,8 @@ function drawUniPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    // slider % → px kanvas 1080 (1% = 10.8px)
-    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 10.8).toFixed(1)}px`;
+    // slider % → px kanvas 1080 (100% = 480px → 1% = 4.8px)
+    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 4.8).toFixed(1)}px`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
@@ -1461,7 +1461,7 @@ function drawViralPreview() {
   let col = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
   if (col === '#111111') col = '#FFFFFF'; // judul viral di atas video → jangan gelap
   tt.style.color = col;
-  let px = Math.min(120, size);
+  let px = Math.min(260, size);
   tt.style.fontSize = `${px}px`;
   for (let i = 0; i < 30 && tt.scrollHeight > tt.clientHeight - 12 && px > 40; i++) {
     px -= 3;
@@ -1473,7 +1473,7 @@ function drawViralPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 10.8).toFixed(1)}px`;
+    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 4.8).toFixed(1)}px`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;

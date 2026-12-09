@@ -2031,9 +2031,8 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 }
 .uni-titlebox span {
   font-size: 76px; font-weight: 800; color: #111; text-align: center;
-  line-height: 1.12; overflow: hidden; display: -webkit-box;
-  -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;
-  max-width: 100%;
+  line-height: 1.05; word-break: break-word; overflow: hidden; display: -webkit-box;
+  -webkit-line-clamp: 3; -webkit-box-orient: vertical; max-width: 100%;
 }
 .uni-video {
   position: absolute; left: 0; top: 560px; width: 1080px; height: 608px;
@@ -2102,11 +2101,12 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   font-size: 30px; font-weight: 800; text-transform: uppercase; color: #fff; letter-spacing: .5px;
   text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 4px rgba(0,0,0,.6);
 }
-#vf-logo { position: absolute; right: 48px; top: 40px; height: 120px; width: auto; object-fit: contain; }
+#vf-logo { position: absolute; right: 48px; top: 40px; width: 130px; height: auto; object-fit: contain; }
 .vf-title {
   position: absolute; left: 60px; top: 580px; width: 960px; height: 670px;
   display: flex; align-items: center; justify-content: center; text-align: center;
   font-size: 92px; font-weight: 900; text-transform: uppercase; line-height: 1.05;
+  word-break: break-word;
   color: #fff;
   -webkit-text-stroke: 9px #000; paint-order: stroke fill;
   text-shadow: 0 8px 24px rgba(0,0,0,.65);

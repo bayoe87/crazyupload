@@ -261,7 +261,7 @@ def create_session(params: dict) -> dict:
         title_style["font"] = str(params["title_font"])[:60]
     if params.get("title_size"):
         try:
-            title_style["size"] = max(24, min(220, int(params["title_size"])))
+            title_style["size"] = max(24, min(260, int(params["title_size"])))
         except (TypeError, ValueError):
             pass
     if params.get("title_color") and str(params["title_color"]).startswith("#"):
@@ -277,7 +277,7 @@ def create_session(params: dict) -> dict:
             title_style["creator_logo"] = lp
     if params.get("logo_size") is not None:
         try:
-            title_style["logo_size"] = max(0.03, min(0.6, float(params["logo_size"])))
+            title_style["logo_size"] = max(0.05, min(1.0, float(params["logo_size"])))
         except (TypeError, ValueError):
             pass
     cn = params.get("channel_names")

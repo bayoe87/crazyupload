@@ -873,7 +873,7 @@ class FramingIn(BaseModel):
     source: Annotated[str, Field(max_length=100)] | None = None
     title_font: Annotated[str, Field(max_length=60)] | None = None
     title_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
-    title_size: Annotated[int, Field(ge=20, le=220)] | None = None
+    title_size: Annotated[int, Field(ge=20, le=260)] | None = None
     box_color: Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")] | None = None
 
 
