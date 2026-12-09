@@ -106,42 +106,49 @@ html[data-theme="liquid"] {
 /* Liquid Glass iOS — latar aurora mesh bercahaya (wajib agar kaca tembus) */
 html[data-theme="liquid"] body {
   background:
-    radial-gradient(circle at 15% 15%, #bae6fd 0%, transparent 45%),
-    radial-gradient(circle at 85% 20%, #ddd6fe 0%, transparent 45%),
-    radial-gradient(circle at 50% 85%, #fbcfe8 0%, transparent 50%),
-    linear-gradient(135deg, #e0f2fe 0%, #f1f5f9 50%, #ede9fe 100%) !important;
+    radial-gradient(circle at 20% 25%, rgba(56, 189, 248, 0.55) 0%, transparent 42%),
+    radial-gradient(circle at 80% 30%, rgba(168, 85, 247, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 45% 75%, rgba(244, 114, 182, 0.45) 0%, transparent 45%),
+    radial-gradient(circle at 85% 85%, rgba(34, 211, 238, 0.5) 0%, transparent 40%),
+    linear-gradient(135deg, #dbeafe 0%, #f3e8ff 50%, #e0f2fe 100%) !important;
   background-attachment: fixed;
 }
-/* Material kaca tebal ala iOS untuk sidebar, kartu, modal */
+html[data-theme="liquid"] main,
+html[data-theme="liquid"] .main,
+html[data-theme="liquid"] .content,
+html[data-theme="liquid"] .view {
+  background: transparent !important;
+}
+/* Material kaca bening 3D ala iOS untuk sidebar, kartu, modal */
 html[data-theme="liquid"] .side,
 html[data-theme="liquid"] .panel,
 html[data-theme="liquid"] .card,
 html[data-theme="liquid"] .section-card,
 html[data-theme="liquid"] .modal-card,
 html[data-theme="liquid"] .tl-dock {
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.24) 100%) !important;
-  backdrop-filter: blur(26px) saturate(200%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(200%) !important;
-  border: 1.5px solid rgba(255, 255, 255, 0.75) !important;
-  border-radius: 22px !important;
-  box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 2px rgba(255, 255, 255, 0.35), 0 14px 34px rgba(15, 23, 42, 0.09) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.14) 100%) !important;
+  backdrop-filter: blur(22px) saturate(210%) brightness(1.05) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(210%) brightness(1.05) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.8) !important;
+  border-radius: 24px !important;
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.95), inset 0 -2px 6px rgba(56, 189, 248, 0.18), 0 16px 36px rgba(15, 23, 42, 0.12) !important;
 }
 html[data-theme="liquid"] .side {
-  border-right: 1.5px solid rgba(255, 255, 255, 0.75) !important;
+  border-right: 1.5px solid rgba(255, 255, 255, 0.8) !important;
   border-radius: 0 !important;
 }
-/* Input & chip kaca kapsul */
+/* Input & chip kaca lebih tipis, teks gelap pekat */
 html[data-theme="liquid"] input,
 html[data-theme="liquid"] textarea,
 html[data-theme="liquid"] select,
 html[data-theme="liquid"] .chip,
 html[data-theme="liquid"] .inline-opt {
-  background: rgba(255, 255, 255, 0.45) !important;
-  border: 1px solid rgba(255, 255, 255, 0.7) !important;
+  background: rgba(255, 255, 255, 0.28) !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
   border-radius: 14px !important;
-  color: #0f172a;
-  backdrop-filter: blur(20px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+  color: #090d16;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
 }
 html[data-theme="liquid"] button:not(.nav):not(.theme-bar button):not(.theme-card):not(.seg button):not(.tab-btn):not(.preset):not(.tpl):not(.fmt-card):not(.model-chips button):not(.formats button):not(.editor-btn):not(.tp-chip):not(.sess-card):not(.pv-card):not(.kc-chip):not(.rw-item):not(.proc-card):not(.hist-item):not(.sched-item):not(.th-opt):not(.th-preset):not(.sub-preset):not(.cs-card):not(.cover-pick):not(.el-btn):not(.step-btn):not(.step-tab):not(.dup-btn):not(.link-item):not(.kw-chip):not(.var-chip):not(.mono-btn):not(.wm-card):not(.neg-chip):not(.usage-chip):not(.ym-chip):not(.model-chip):not(.tpl-chip):not(.fmt-chip):not(.lang-chip):not(.size-chip):not(.src-chip):not(.plat-chip):not(.net-chip):not(.acct-chip):not(.batch-chip):not(.queue-chip):not(.status-chip):not(.badge-chip):not(.tag-chip):not(.flag-chip):not(.mode-chip):not(.opt-chip):not(.nav-chip):not(.pill-chip):not(.mini-chip):not(.micro-chip) {
   border-radius: 999px;
