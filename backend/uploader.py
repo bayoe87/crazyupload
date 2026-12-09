@@ -373,6 +373,8 @@ def _clean_name(raw: str, platform: str) -> str:
     generic = {"youtube", "studio", "facebook", "instagram", "tiktok",
                "youtube studio", "dasbor channel", "channel dashboard",
                "konten channel", "channel content", "beranda youtube",
+               "youtube creator studio", "creator studio",
+               "before you continue to youtube", "before you continue",
                "(20+) facebook", "facebook - log in or sign up"}
     if low in generic or low.startswith("log in") or low.startswith("masuk"):
         return ""
@@ -545,6 +547,52 @@ def _facebook_name_from_history() -> str:
     return ""
 
 
+def _yt_channel_name(channel_id: str) -> str:
+    """Nama channel asli dari channel_id: RSS feed resmi -> channel page JSON."""
+    import urllib.request
+    ua = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                        "AppleWebKit/537.36 Chrome/124 Safari/537.36",
+          "Accept-Language": "en-US,en;q=0.9"}
+    # 1) RSS feed resmi — tanpa cookie wall, selalu ada <author><name>
+    try:
+        req = urllib.request.Request(
+            f"https://www.youtube.com/feeds/videos.xml?channel_id={channel_id}",
+            headers=ua)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            xml = r.read(200_000).decode("utf-8", "ignore")
+        m = re.search(r"<author>\s*<name>([^<]{2,100})</name>", xml)
+        if m:
+            t = _clean_name(m.group(1).strip(), "youtube")
+            if t:
+                return t
+        m = re.search(r"<title>([^<]{2,100})</title>", xml)
+        if m:
+            t = _clean_name(re.sub(r"\s*-\s*YouTube\s*$", "", m.group(1)).strip(), "youtube")
+            if t:
+                return t
+    except Exception:  # noqa: BLE001
+        pass
+    # 2) Halaman channel dengan CONSENT cookie -> channelMetadataRenderer
+    try:
+        req = urllib.request.Request(
+            f"https://www.youtube.com/channel/{channel_id}?hl=id",
+            headers={**ua, "Cookie": "CONSENT=YES+1"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            html = r.read(500_000).decode("utf-8", "ignore")
+        for pat in (r'"channelMetadataRenderer"\s*:\s*\{[^}]*"title"\s*:\s*"([^"]{2,100})"',
+                    r'"ownerChannelName"\s*:\s*"([^"]{2,100})"',
+                    r'property="og:title"\s+content="([^"]{2,100})"',
+                    r"<title>([^<]{2,100})</title>"):
+            m = re.search(pat, html)
+            if m:
+                t = _clean_name(m.group(1), "youtube")
+                if t:
+                    return t
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def _yt_public_name(url: str) -> str:
     """Ambil nama channel dari halaman publik YouTube via og:title/<title>."""
     try:
@@ -601,7 +649,7 @@ def _youtube_name_from_history() -> str:
                     # 1) channel_id UCxxxx -> halaman publik
                     m = re.search(r"(?:studio\.)?youtube\.com/channel/(UC[\w-]{10,60})", url)
                     if m:
-                        name = _yt_public_name(
+                        name = _yt_channel_name(m.group(1)) or _yt_public_name(
                             f"https://www.youtube.com/channel/{m.group(1)}")
                         if name:
                             return name
