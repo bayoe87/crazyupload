@@ -2203,6 +2203,150 @@ def social_delete(aid: str):
     _sync_upload_json()
     return {"ok": True}
 
+
+# ---------------- Browser connect session (Playwright persistent) ----------------
+
+_PW_CTX = {}   # account_id -> {"ctx": BrowserContext, "thread": Thread, "stop": Event}
+_CONNECT_URLS = {
+    "youtube": "https://studio.youtube.com",
+    "facebook": "https://www.facebook.com",
+    "instagram": "https://www.instagram.com",
+    "tiktok": "https://www.tiktok.com/tiktokstudio/upload",
+}
+
+
+class ConnectIn(BaseModel):
+    platform: str
+    label: str = ""
+    account_id: str = ""
+
+
+@app.post("/api/social-accounts/connect-browser")
+def connect_browser(b: ConnectIn):
+    """Buka browser persisten Playwright untuk login platform; akun dibuat status pending."""
+    plat = (b.platform or "").strip().lower()
+    if plat not in _CONNECT_URLS:
+        raise HTTPException(400, "Platform tidak dikenal.")
+    rows = _load_social()
+    aid = (b.account_id or "").strip()
+    row = next((a for a in rows if a.get("id") == aid), None) if aid else None
+    if row is None:
+        aid = db.new_id()
+        row = {"id": aid, "platform": plat,
+               "name": (b.label or plat).strip()[:80] or plat,
+               "credentials": {"browser_session": "1"},
+               "daily_quota": 20, "enabled": True,
+               "connected": False, "created_at": db.now()}
+        rows.append(row)
+        _save_social(rows)
+        _sync_upload_json()
+    else:
+        row["platform"] = plat
+        if b.label.strip():
+            row["name"] = b.label.strip()[:80]
+        creds = row.get("credentials") or {}
+        if isinstance(creds, str):
+            try:
+                creds = json.loads(creds)
+            except Exception:  # noqa: BLE001
+                creds = {}
+        creds["browser_session"] = "1"
+        row["credentials"] = creds
+        row["connected"] = False
+        _save_social(rows)
+        _sync_upload_json()
+    aid = row["id"]
+
+    # hentikan sesi lama untuk akun yang sama bila masih hidup
+    old = _PW_CTX.pop(aid, None)
+    if old:
+        try:
+            old["stop"].set()
+        except Exception:  # noqa: BLE001
+            pass
+
+    import threading as _th
+    stop = threading.Event()
+
+    def _run():
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            scheduler.log(None, "error", "Playwright belum terpasang: pip install playwright && playwright install chromium")
+            _PW_CTX.pop(aid, None)
+            return
+        profile = config.DATA / "browser_profiles" / aid
+        profile.mkdir(parents=True, exist_ok=True)
+        try:
+            with sync_playwright() as pw:
+                ctx = pw.chromium.launch_persistent_context(str(profile), headless=False)
+                _PW_CTX[aid] = {"ctx": ctx, "stop": stop}
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                page.goto(_CONNECT_URLS[plat], wait_until="domcontentloaded", timeout=60000)
+                # tunggu sampai confirm-connect memanggil ctx.close() atau timeout 10 mnt
+                deadline = time.time() + 600
+                while time.time() < deadline and not stop.is_set():
+                    if not ctx.pages:
+                        break
+                    time.sleep(1)
+                try:
+                    ctx.close()
+                except Exception:  # noqa: BLE001
+                    pass
+        except Exception as exc:  # noqa: BLE001
+            scheduler.log(None, "error", f"Browser connect {plat} gagal: {exc}")
+        finally:
+            _PW_CTX.pop(aid, None)
+
+    t = _th.Thread(target=_run, daemon=True, name=f"pw-connect-{aid}")
+    _PW_CTX[aid] = {"ctx": None, "stop": stop, "thread": t}
+    t.start()
+    return {"ok": True, "account_id": aid, "platform": plat, "name": row.get("name")}
+
+
+class ConfirmIn(BaseModel):
+    account_id: str
+    label: str = ""
+
+
+@app.post("/api/social-accounts/confirm-connect")
+def confirm_connect(b: ConfirmIn):
+    """Tutup sesi browser dengan rapi lalu tandai akun Terhubung."""
+    aid = b.account_id
+    sess = _PW_CTX.get(aid)
+    if sess:
+        try:
+            sess["stop"].set()
+            ctx = sess.get("ctx")
+            if ctx is not None:
+                ctx.close()
+        except Exception:  # noqa: BLE001
+            pass
+        _PW_CTX.pop(aid, None)
+    rows = _load_social()
+    found = False
+    for a in rows:
+        if a.get("id") == aid:
+            if b.label.strip():
+                a["name"] = b.label.strip()[:80]
+            creds = a.get("credentials") or {}
+            if isinstance(creds, str):
+                try:
+                    creds = json.loads(creds)
+                except Exception:  # noqa: BLE001
+                    creds = {}
+            creds["browser_session"] = "1"
+            a["credentials"] = creds
+            a["connected"] = True
+            found = True
+            break
+    if not found:
+        raise HTTPException(404, "akun tidak ada")
+    _save_social(rows)
+    _sync_upload_json()
+    scheduler.log(None, "info", f"Akun {a.get('platform')} '{a.get('name')}' berhasil dihubungkan.")
+    return {"ok": True, "account": a}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)

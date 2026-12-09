@@ -4933,6 +4933,7 @@ let UP_CM = { platform: null };
 
 function upCmOpen() {
   UP_CM.platform = null;
+  UP_CM.accountId = null;
   $('upcm-stage1').classList.remove('hidden');
   $('upcm-stage2').classList.add('hidden');
   $('upcm-name').value = '';
@@ -4947,16 +4948,24 @@ function upCmOpen() {
   $('up-connect-modal').classList.remove('hidden');
 }
 
-function upCmPick(platform) {
+async function upCmPick(platform) {
   UP_CM.platform = platform;
+  UP_CM.accountId = null;
   const p = UP_CONNECT[platform];
-  // buka browser default PC via Electron shell.openExternal
-  const url = p.url;
-  if (window.klipku && K.openExternal) K.openExternal(url).catch(() => {});
-  else window.open(url, '_blank');
+  // buka browser persisten Playwright via backend (bukan browser eksternal biasa)
+  try {
+    const r = await api('/api/social-accounts/connect-browser', {
+      method: 'POST',
+      body: { platform, label: $('upcm-name').value.trim() || p.label, account_id: '' },
+    });
+    UP_CM.accountId = r.account_id;
+  } catch (e) {
+    toast('Gagal membuka browser: ' + e.message, true);
+    return;
+  }
   $('upcm-confirm').innerHTML =
-    `Browser telah dibuka untuk menghubungkan akun <b>${p.label}</b>. ` +
-    'Setelah selesai login di browser, pastikan nama akun/channel sudah diisi lalu klik <b>Hubungkan &amp; Simpan</b>.';
+    `Jendela browser <b>${p.label}</b> telah dibuka. Silakan login ke akun/channel Anda di browser tersebut, ` +
+    'lalu klik tombol di bawah ini untuk menghubungkan ke CRAZY UPLOAD.';
   $('upcm-stage1').classList.add('hidden');
   $('upcm-stage2').classList.remove('hidden');
 }
@@ -4965,18 +4974,36 @@ async function upCmSave() {
   const platform = UP_CM.platform;
   const name = $('upcm-name').value.trim();
   if (!name) return toast('Isi Nama / Label Akun dulu.', true);
-  const body = { platform, name, credentials: {}, daily_quota: 20, enabled: true };
+  const p = UP_CONNECT[platform];
   try {
-    const r = await api('/api/social-accounts', { method: 'POST', body });
-    const rows = upLsRead().filter((x) => x.id !== (r && r.id));
-    rows.push({ ...(r || {}), used_today: 0, connected: true });
-    upLsWrite(rows);
-    UP.accounts = rows;
-    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
-    $('up-connect-modal').classList.add('hidden');
-    toast('Akun berhasil disimpan!', false);
+    if (UP_CM.accountId) {
+      // tutup sesi browser persisten & tandai Terhubung
+      const r = await api('/api/social-accounts/confirm-connect', {
+        method: 'POST', body: { account_id: UP_CM.accountId, label: name },
+      });
+      const acc = r.account || {};
+      const rows = upLsRead().filter((x) => x.id !== acc.id);
+      rows.push({ ...acc, used_today: 0, connected: true });
+      upLsWrite(rows);
+      UP.accounts = rows;
+      renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+      $('up-connect-modal').classList.add('hidden');
+      toast(`Akun ${p.label} berhasil dihubungkan!`, false);
+    } else {
+      // fallback: belum ada sesi browser, simpan akun biasa
+      const r = await api('/api/social-accounts', {
+        method: 'POST', body: { platform, name, credentials: {}, daily_quota: 20, enabled: true },
+      });
+      const rows = upLsRead().filter((x) => x.id !== (r && r.id));
+      rows.push({ ...(r || {}), used_today: 0, connected: true });
+      upLsWrite(rows);
+      UP.accounts = rows;
+      renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+      $('up-connect-modal').classList.add('hidden');
+      toast('Akun berhasil disimpan!', false);
+    }
     upLoadAccounts();
-  } catch (e) { toast('Gagal menyimpan akun: ' + e.message, true); }
+  } catch (e) { toast('Gagal menghubungkan akun: ' + e.message, true); }
 }
 
 $('upcm-save').onclick = upCmSave;
