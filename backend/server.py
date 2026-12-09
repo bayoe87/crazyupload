@@ -1113,6 +1113,9 @@ class ClipPatch(BaseModel):
     format_options: dict[Format, FramingIn] | None = None
     start_s: float | None = None
     end_s: float | None = None
+    hook_seconds: float | None = None
+    hook_transition: str | None = None
+    hook_sound: str | None = None
 
 
 @app.patch("/clips/{cid}")
@@ -1145,6 +1148,17 @@ def patch_clip(cid: str, body: ClipPatch):
         if max_dur and max_dur > 0:
             pk = min(pk, max_dur)
         data["peak_s"] = pk
+    if "hook_seconds" in data:
+        hs = data["hook_seconds"]
+        if hs is None or not math.isfinite(float(hs)):
+            raise HTTPException(400, "Durasi hook tidak valid")
+        data["hook_seconds"] = round(min(max(0.0, float(hs)), 10.0), 2)
+    if "hook_transition" in data:
+        t = str(data["hook_transition"] or "fade").lower()
+        data["hook_transition"] = t if t in pipeline.HOOK_TRANSITIONS else "fade"
+    if "hook_sound" in data:
+        d = str(data["hook_sound"] or "none").lower()
+        data["hook_sound"] = d if d in pipeline.HOOK_SOUNDS else "none"
     if "format_options" in data:
         data["format_options"] = json.dumps(data["format_options"] or {})
     if "gaming_crop" in data:

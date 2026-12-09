@@ -85,6 +85,12 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN hook_clip_on INTEGER NOT NULL DEFAULT 0 CHECK (hook_clip_on IN (0,1))")
     if "peak_s" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN peak_s REAL")
+    if "hook_seconds" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN hook_seconds REAL NOT NULL DEFAULT 0")
+    if "hook_transition" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN hook_transition TEXT NOT NULL DEFAULT 'fade'")
+    if "hook_sound" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN hook_sound TEXT NOT NULL DEFAULT 'none'")
     if "heat_score" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN heat_score INTEGER NOT NULL DEFAULT 0 CHECK (heat_score BETWEEN 0 AND 100)")
     if "segments" not in cols:
@@ -148,6 +154,9 @@ def _migrate_clips_format(c):
               title_overlay INTEGER NOT NULL DEFAULT 0 CHECK (title_overlay IN (0,1)),
               hook_clip_on  INTEGER NOT NULL DEFAULT 0 CHECK (hook_clip_on IN (0,1)),
               peak_s        REAL,
+              hook_seconds  REAL NOT NULL DEFAULT 0,
+              hook_transition TEXT NOT NULL DEFAULT 'fade',
+              hook_sound    TEXT NOT NULL DEFAULT 'none',
               segments      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments)),
               caption_style_id TEXT REFERENCES caption_styles(id) ON DELETE SET NULL,
               caption_overrides TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(caption_overrides)),

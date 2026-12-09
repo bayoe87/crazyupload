@@ -444,7 +444,7 @@
     <div class="gallery" id="gallery"></div>
   </section>
 
-  <!-- Edit: studio 3 zona — strip pemilih, preview utama, panel kontrol + thumbnail -->
+  <!-- Edit: studio 3 zona — preview utama, daftar klip, kanvas thumbnail, hook, render, hasil -->
   <section id="view-edit" class="view">
     <div class="row between wrap edv-head">
       <div class="min0">
@@ -458,77 +458,147 @@
       </div>
     </div>
 
-    <div class="edt-strip" id="edt-strip"></div>
-
-    <div class="edt-studio">
-      <div class="edt-stage-col">
-        <div class="edt-frame f-face" id="edt-frame">
-          <img id="edt-bg-blur" class="edt-bg hidden" alt="">
-          <img id="edt-bg-tpl" class="edt-bg hidden" alt="">
-          <img id="edt-bg-brand" class="edt-bg hidden" alt="">
-          <video id="edt-video" controls playsinline preload="metadata"></video>
-          <div id="edt-frame-title" class="edt-frame-title hidden"></div>
-          <span id="edt-tag" class="edt-mode-tag hidden"></span>
-          <span id="edt-fc" class="edt-gaming-tag hidden">FACECAM</span>
-          <span id="edt-gp" class="edt-game-bot hidden">GAMEPLAY</span>
-          <span id="edt-sub" class="edt-sub-prev hidden"></span>
+    <div class="ez-top">
+      <div class="ez-col ez-main">
+        <div class="ez-src-title" id="edt-src-title" title=""></div>
+        <div class="edt-frame-wrap">
+          <div class="edt-frame f-face" id="edt-frame">
+            <img id="edt-bg-blur" class="edt-bg hidden" alt="">
+            <img id="edt-bg-tpl" class="edt-bg hidden" alt="">
+            <img id="edt-bg-brand" class="edt-bg hidden" alt="">
+            <video id="edt-video" controls playsinline preload="metadata"></video>
+            <div id="edt-frame-title" class="edt-frame-title hidden"></div>
+            <span id="edt-tag" class="edt-mode-tag hidden"></span>
+            <span id="edt-fc" class="edt-gaming-tag hidden">FACECAM</span>
+            <span id="edt-gp" class="edt-game-bot hidden">GAMEPLAY</span>
+            <span id="edt-sub" class="edt-sub-prev hidden"></span>
+          </div>
         </div>
-        <p class="hint" id="edt-stage-hint">Pilih klip di atas untuk memuat preview.</p>
+        <p class="hint" id="edt-stage-hint">Pilih klip di kolom Klips untuk memuat preview.</p>
       </div>
 
-      <div class="edt-panel">
-        <div class="panel edt-sec">
-          <h2><span class="num">1</span>Format Output</h2>
-          <div class="seg wrap edt-seg" id="edt-format" role="radiogroup" aria-label="Format output">
-            <button type="button" data-v="face916">Face 9:16</button>
-            <button type="button" data-v="gaming916">Gaming</button>
-            <button type="button" data-v="blurbg916">Blur BG</button>
-            <button type="button" data-v="template916" class="on">Template Frame</button>
-            <button type="button" data-v="square">Square</button>
-            <button type="button" data-v="landscape">Landscape</button>
+      <div class="ez-col ez-list">
+        <div class="ez-col-h">Klips</div>
+        <div class="edt-strip" id="edt-strip"></div>
+      </div>
+
+      <div class="ez-col ez-thumbcol">
+        <div class="ez-col-h">Thumbnail</div>
+        <div class="ez-thumb-box"><canvas id="edt-th-canvas" width="540" height="960"></canvas></div>
+        <p class="hint">Hook 9:16 — frame adegan utuh atas/bawah + pita judul tengah.</p>
+      </div>
+
+      <div class="ez-col ez-opts">
+        <div class="panel edt-sec ez-optsec">
+          <h2><span class="num">⚡</span>Hook &amp; Thumbnail</h2>
+          <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
+               title="Klik untuk memakai judul AI di kanvas">—</div>
+          <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
+          <div class="ez-face-slots">
+            <div class="ez-face-slot" id="edt-slot-top">
+              <span class="ez-slot-lbl">Wajah Atas</span>
+              <div class="ez-slot-img"><img id="edt-slot-top-img" alt=""></div>
+              <button class="ghost sm hidden" id="edt-slot-top-x" type="button">Hapus</button>
+            </div>
+            <div class="ez-face-slot" id="edt-slot-bot">
+              <span class="ez-slot-lbl">Wajah Bawah</span>
+              <div class="ez-slot-img"><img id="edt-slot-bot-img" alt=""></div>
+              <button class="ghost sm hidden" id="edt-slot-bot-x" type="button">Hapus</button>
+            </div>
           </div>
-          <div class="row gap-l mt wrap">
-            <label class="switch"><input type="checkbox" id="edt-face" checked><span class="sw"></span>Ikuti wajah</label>
-            <label class="switch"><input type="checkbox" id="edt-subs" checked><span class="sw"></span>Subtitle</label>
+          <div class="ez-grid2">
+            <label class="lbl">Hook thumbnail
+              <select id="edt-hook-sec">
+                <option value="0">Nonaktif</option>
+                <option value="1">1 detik</option>
+                <option value="2">2 detik</option>
+                <option value="3" selected>3 detik</option>
+                <option value="5">5 detik</option>
+              </select>
+            </label>
+            <label class="lbl">Efek transisi
+              <select id="edt-trans">
+                <option value="fade" selected>Fade</option>
+                <option value="none">Potong langsung</option>
+                <option value="wipeleft">Wipe</option>
+                <option value="slideup">Slide atas</option>
+                <option value="zoomin">Zoom in</option>
+              </select>
+            </label>
+            <label class="lbl">Suara transisi
+              <select id="edt-sound">
+                <option value="none" selected>Tanpa suara</option>
+                <option value="pop">Pop</option>
+                <option value="ding">Ding</option>
+                <option value="whoosh">Whoosh</option>
+                <option value="riser">Riser</option>
+              </select>
+            </label>
           </div>
         </div>
+      </div>
 
-        <div class="panel edt-sec">
-          <h2><span class="num">2</span>Template</h2>
-          <div class="edt-tpl-scroll" id="edt-tpl-grid"></div>
+      <div class="ez-col ez-rendercol">
+        <button class="primary ez-render-btn" id="edt-render2" type="button">RENDER<br>GABUNGAN</button>
+      </div>
+
+      <div class="ez-col ez-resultcol">
+        <div class="ez-col-h">Hasil Gabungan</div>
+        <div class="ez-result-box">
+          <video id="edt-result" controls playsinline preload="metadata"></video>
         </div>
+        <p class="hint" id="edt-result-hint">Hasil render gabungan (hook + transisi + format + subtitle) muncul di sini.</p>
+      </div>
+    </div>
 
-        <div class="panel edt-sec">
-          <div class="row between wrap">
-            <h2><span class="num">3</span>Subtitle</h2>
-            <label class="switch"><input type="checkbox" id="edt-tr-on"><span class="sw"></span>Terjemahan AI</label>
-          </div>
-          <div class="presets compact edt-presets" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
-          <div class="edt-sub-opts">
-            <select id="edt-sub-font" title="Font subtitle"><option value="">— Font preset —</option></select>
-            <input id="edt-sub-size" type="number" min="20" max="220" step="2" placeholder="Ukuran" title="Ukuran font">
-            <input id="edt-sub-color" type="color" value="#FFFFFF" title="Warna teks">
-            <select id="edt-sub-lang" title="Bahasa terjemahan">
-              <option value="" selected>Bahasa asli</option>
-              <option value="id">→ Indonesia</option>
-              <option value="en">→ Inggris</option>
-              <option value="ms">→ Melayu</option>
-              <option value="ja">→ Jepang</option>
-              <option value="ko">→ Korea</option>
-            </select>
-          </div>
+    <div class="ez-mid">
+      <div class="ez-mid-head">
+        <span class="ez-col-h">Artis terdeteksi dalam hasil video</span>
+        <button class="ghost sm" id="edt-th-now" type="button">Ambil frame saat ini</button>
+      </div>
+      <div class="edt-faces" id="edt-faces"></div>
+    </div>
+
+    <div class="ez-bottom">
+      <div class="panel edt-sec">
+        <h2><span class="num">1</span>Format Output</h2>
+        <div class="seg wrap edt-seg" id="edt-format" role="radiogroup" aria-label="Format output">
+          <button type="button" data-v="face916">Face 9:16</button>
+          <button type="button" data-v="gaming916">Gaming</button>
+          <button type="button" data-v="blurbg916">Blur BG</button>
+          <button type="button" data-v="template916" class="on">Template Frame</button>
+          <button type="button" data-v="square">Square</button>
+          <button type="button" data-v="landscape">Landscape</button>
         </div>
+        <div class="row gap-l mt wrap">
+          <label class="switch"><input type="checkbox" id="edt-face" checked><span class="sw"></span>Ikuti wajah</label>
+          <label class="switch"><input type="checkbox" id="edt-subs" checked><span class="sw"></span>Subtitle</label>
+        </div>
+      </div>
 
-        <div class="panel edt-sec">
-          <h2><span class="num">4</span>Thumbnail Cover</h2>
-          <input id="edt-th-title" maxlength="100" placeholder="Teks judul thumbnail (opsional)">
-          <div class="edt-th-prev"><img id="edt-th-img" alt="Preview thumbnail cover"></div>
-          <div class="row wrap">
-            <button class="ghost sm" id="edt-th-capture" type="button">Ambil Frame dari Video</button>
-            <button class="ghost sm" id="edt-th-upload" type="button">Upload Gambar Thumbnail</button>
-          </div>
-          <input type="file" id="edt-th-file" accept="image/*" class="hidden">
-          <p class="hint">Cover ditempel ke awal video (0.15 dtk) + metadata cover FFmpeg saat Simpan &amp; Render.</p>
+      <div class="panel edt-sec">
+        <h2><span class="num">2</span>Template Thumbnail</h2>
+        <div class="edt-tpl-scroll" id="edt-tpl-grid"></div>
+        <div class="row wrap gap-s">
+          <label class="switch"><input type="checkbox" id="edt-tr-on"><span class="sw"></span>Terjemahan AI</label>
+          <select id="edt-sub-lang" title="Bahasa terjemahan" disabled>
+            <option value="" selected>Bahasa asli</option>
+            <option value="id">→ Indonesia</option>
+            <option value="en">→ Inggris</option>
+            <option value="ms">→ Melayu</option>
+            <option value="ja">→ Jepang</option>
+            <option value="ko">→ Korea</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="panel edt-sec">
+        <h2><span class="num">3</span>Subtitle</h2>
+        <div class="presets compact edt-presets" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
+        <div class="edt-sub-opts">
+          <select id="edt-sub-font" title="Font subtitle"><option value="">— Font preset —</option></select>
+          <input id="edt-sub-size" type="number" min="20" max="220" step="2" placeholder="Ukuran" title="Ukuran font">
+          <input id="edt-sub-color" type="color" value="#FFFFFF" title="Warna teks">
         </div>
       </div>
     </div>

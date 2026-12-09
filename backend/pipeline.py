@@ -5,13 +5,19 @@ Progres dikirim sebagai event (dibaca UI lewat SSE).
 """
 import hashlib
 import json
+import math
 import os
 import queue
+import random
 import re
 import shutil
+import struct
+import subprocess
+import tempfile
 import threading
 import time
 import traceback
+import wave
 from datetime import datetime
 from pathlib import Path
 
@@ -790,8 +796,118 @@ def _run_pipeline(sid, opts, job: Job):
     _run_render(sid, None, job, info)
 
 
+HOOK_TRANSITIONS = ("none", "fade", "wipeleft", "slideup", "zoomin")
+HOOK_SOUNDS = ("none", "pop", "ding", "whoosh", "riser")
+
+
+def _synth_sound(kind: str, path: Path, dur: float = 1.2):
+    """Buat efek suara transisi .wav 48kHz stereo sederhana (tanpa aset eksternal)."""
+    sr = 48000
+    n = int(sr * dur)
+    frames = bytearray()
+    for i in range(n):
+        t = i / sr
+        if kind == "pop":
+            f = 150 - 110 * min(1.0, t / 0.12)
+            v = math.sin(2 * math.pi * f * t) * max(0.0, 1.0 - t / 0.2) * 0.9
+        elif kind == "ding":
+            v = (math.sin(2 * math.pi * 880 * t) + 0.5 * math.sin(2 * math.pi * 1318.5 * t)) \
+                * math.exp(-t * 4.5) * 0.5
+        elif kind == "whoosh":
+            env = math.sin(math.pi * min(1.0, t / dur)) ** 2
+            v = (random.random() * 2 - 1) * env * 0.30
+        else:  # riser
+            f = 180 + 1400 * (t / dur) ** 1.5
+            v = math.sin(2 * math.pi * f * t) * (t / dur) ** 1.5 * 0.4
+        v = max(-1.0, min(1.0, v))
+        q = int(v * 32767)
+        frames += struct.pack("<hh", q, q)
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(bytes(frames))
+
+
+def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
+    """Prepend hook thumbnail (cover full-frame) hook_s detik + transisi + suara opsional."""
+    hook_s = min(max(0.5, hook_s), 10.0)
+    trans = str(clip.get("hook_transition") or "fade").lower()
+    if trans not in HOOK_TRANSITIONS:
+        trans = "fade"
+    sound = str(clip.get("hook_sound") or "none").lower()
+    if sound not in HOOK_SOUNDS:
+        sound = "none"
+    try:
+        info = probe(out)
+    except Exception:  # noqa: BLE001
+        return
+    W, H = info["width"], info["height"]
+    tmp = out.with_name(out.stem + ".hook.mp4")
+    xd = 0.4 if trans != "none" else 0.0
+    off = max(0.0, hook_s - xd)
+
+    args = [
+        FFMPEG, "-hide_banner", "-y",
+        "-loop", "1", "-framerate", "30", "-t", f"{hook_s:.2f}", "-i", str(cover),
+        "-f", "lavfi", "-t", f"{hook_s:.2f}", "-i", "anullsrc=r=48000:cl=stereo",
+        "-i", str(out),
+    ]
+    sound_path = None
+    snd_idx = None
+    if sound != "none":
+        try:
+            sound_path = Path(tempfile.gettempdir()) / f"ku_hook_{clip['id']}.{sound}.wav"
+            _synth_sound(sound, sound_path)
+            args += ["-i", str(sound_path)]
+            snd_idx = 3
+        except Exception:  # noqa: BLE001
+            sound_path = None
+    pic_idx = 4 if sound_path else 3
+    args += ["-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover)]
+
+    fc = (
+        f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
+        f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
+        f"trim=duration={hook_s:.2f},setpts=PTS-STARTPTS,settb=AVTB[vh];"
+        f"[2:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vv];"
+    )
+    if trans == "none":
+        fc += "[vh][vv]concat=n=2:v=1:a=0[vout];"
+        fc += (f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS[ha];"
+               f"[2:a]asetpts=PTS-STARTPTS[va];"
+               f"[ha][va]concat=n=2:v=0:a=1[acat];")
+    else:
+        fc += (f"[vh][vv]xfade=transition={trans}:duration={xd:.2f}:offset={off:.3f}[vout];"
+               f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS[ha];"
+               f"[2:a]asetpts=PTS-STARTPTS[va];"
+               f"[ha][va]acrossfade=d={xd:.2f}:c1=tri:c2=tri[acat];")
+    if sound_path:
+        ms = int(max(0.0, off) * 1000)
+        fc += (f"[{snd_idx}:a]adelay={ms}|{ms},volume=0.9[sd];"
+               f"[acat][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
+    else:
+        fc += "[acat]acopy[aout];"
+
+    args += [
+        "-filter_complex", fc,
+        "-map", "[vout]", "-map", "[aout]", "-map", f"{pic_idx}:v",
+        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+        "-c:a", "aac", "-b:a", "160k",
+        "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic",
+        "-movflags", "+faststart", str(tmp),
+    ]
+    try:
+        job.run(args, timeout=900)
+        os.replace(tmp, out)
+    finally:
+        if sound_path:
+            sound_path.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+
+
 def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):
-    """Tempel cover thumbnail ke video: 0.15 dtk frame pembuka + attached_pic."""
+    """Tempel cover thumbnail ke video: hook opsional + frame pembuka + attached_pic."""
     cover = None
     custom = out.parent / f"thumb_custom_{clip['id']}.jpg"
     if custom.exists():
@@ -799,6 +915,10 @@ def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):
     elif auto_thumb and Path(auto_thumb).exists():
         cover = Path(auto_thumb)
     if cover is None:
+        return
+    hook_s = float(clip.get("hook_seconds") or 0)
+    if hook_s > 0.2:
+        _embed_hook(out, clip, cover, hook_s, job)
         return
     try:
         info = probe(out)

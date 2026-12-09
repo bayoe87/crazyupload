@@ -90,6 +90,9 @@ CREATE TABLE clips (
   title_overlay INTEGER NOT NULL DEFAULT 0 CHECK (title_overlay IN (0,1)), -- judul hook tampil 3 dtk pertama
   hook_clip_on  INTEGER NOT NULL DEFAULT 0 CHECK (hook_clip_on IN (0,1)),  -- 5 dtk momen viral di depan, lalu cerita sebelumnya
   peak_s        REAL,                 -- detik awal momen klimaks/heatmap (di video sumber)
+  hook_seconds  REAL NOT NULL DEFAULT 0,      -- durasi hook thumbnail di awal video (detik)
+  hook_transition TEXT NOT NULL DEFAULT 'fade', -- efek transisi hook -> video
+  hook_sound    TEXT NOT NULL DEFAULT 'none',   -- suara transisi hook -> video
   segments      TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments)), -- potongan kompilasi [{"s":..,"e":..,"note":..}]
   caption_style_id TEXT REFERENCES caption_styles(id) ON DELETE SET NULL,
   caption_overrides TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(caption_overrides)), -- {"word_idx": "teks baru"}
