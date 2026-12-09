@@ -371,6 +371,8 @@ def _clean_name(raw: str, platform: str) -> str:
             n = n[: -len(suf)]
     low = n.lower()
     generic = {"youtube", "studio", "facebook", "instagram", "tiktok",
+               "youtube studio", "dasbor channel", "channel dashboard",
+               "konten channel", "channel content", "beranda youtube",
                "(20+) facebook", "facebook - log in or sign up"}
     if low in generic or low.startswith("log in") or low.startswith("masuk"):
         return ""
@@ -453,7 +455,9 @@ def _name_from_window_titles(platform: str) -> str:
             continue
         if plat == "facebook" and low in ("facebook", "log in", "masuk"):
             continue
-        return _clean_name(t, plat) or ""
+        c = _clean_name(t, plat)
+        if c:
+            return c
     return ""
 
 
@@ -541,6 +545,88 @@ def _facebook_name_from_history() -> str:
     return ""
 
 
+def _yt_public_name(url: str) -> str:
+    """Ambil nama channel dari halaman publik YouTube via og:title/<title>."""
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                                       "AppleWebKit/537.36 Chrome/124 Safari/537.36",
+                          "Accept-Language": "en-US,en;q=0.9"})
+        with urllib.request.urlopen(req, timeout=15) as r:
+            html = r.read(400_000).decode("utf-8", "ignore")
+        for pat in (r'property="og:title"\s+content="([^"]{2,100})"',
+                    r'"title"\s*:\s*"([^"]{2,100})"',
+                    r"<title>([^<]{2,100})</title>"):
+            m = re.search(pat, html)
+            if m:
+                t = _clean_name(m.group(1), "youtube")
+                if t:
+                    return t
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _youtube_name_from_history() -> str:
+    """Scan History Chrome (semua profil + wal/shm) untuk channel_id / @handle
+    YouTube, lalu ambil nama channel asli dari halaman publik."""
+    import shutil, sqlite3, tempfile
+    for base in _chrome_user_data_dirs():
+        profs = [d for d in base.iterdir()
+                 if d.is_dir() and (d.name == "Default" or d.name.startswith("Profile "))]
+        profs.sort(key=lambda d: d.name)
+        for prof in profs:
+            hist = prof / "History"
+            if not hist.is_file():
+                continue
+            tmp = Path(tempfile.gettempdir()) / f"cu-yt-{prof.name.replace(' ', '_')}.db"
+            try:
+                shutil.copy2(hist, tmp)
+                for ext in ("-wal", "-shm"):
+                    side = Path(str(hist) + ext)
+                    if side.is_file():
+                        shutil.copy2(side, Path(str(tmp) + ext))
+                con = sqlite3.connect(str(tmp))
+                try:
+                    rows = con.execute(
+                        "SELECT url, title FROM urls WHERE "
+                        "(url LIKE '%youtube.com/channel/%' OR url LIKE '%studio.youtube.com/channel/%' "
+                        "OR url LIKE '%youtube.com/@%' OR url LIKE '%youtube.com/c/%') "
+                        "ORDER BY last_visit_time DESC LIMIT 30").fetchall()
+                finally:
+                    con.close()
+                for url, title in rows:
+                    url = url or ""
+                    # 1) channel_id UCxxxx -> halaman publik
+                    m = re.search(r"(?:studio\.)?youtube\.com/channel/(UC[\w-]{10,60})", url)
+                    if m:
+                        name = _yt_public_name(
+                            f"https://www.youtube.com/channel/{m.group(1)}")
+                        if name:
+                            return name
+                    # 2) @handle -> halaman publik
+                    m = re.search(r"youtube\.com/@([A-Za-z0-9_.\-]{2,60})", url)
+                    if m:
+                        name = _yt_public_name(
+                            f"https://www.youtube.com/@{m.group(1)}")
+                        if name:
+                            return name
+                        return f"@{m.group(1)}"[:80]
+                    # 3) judul history non-generik
+                    t = _clean_name(re.sub(r"\s+", " ", (title or "")).strip(), "youtube")
+                    if t:
+                        return t
+            except Exception:  # noqa: BLE001
+                continue
+            finally:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except Exception:  # noqa: BLE001
+                    pass
+    return ""
+
+
 def detect_account_display_name(platform: str, profile_dir) -> str:
     """Deteksi nama channel/profil asli; fallback '' bila gagal."""
     plat = (platform or "").lower()
@@ -554,11 +640,15 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     name = _name_from_window_titles(platform)
     if name:
         return name
-    # 1d) Facebook: nama Fanspage/Halaman dari History Chrome utama
-    #     (title "Kocak Iya Lagi | Facebook" atau slug URL "kocakiyalagi")
-    #     didahulukan SEBELUM gaia_name profil Google Chrome.
-    if (platform or "").lower() == "facebook":
+    # 1d) Nama channel/platform dari History Chrome utama
+    #     Facebook -> title/slug Fanspage; YouTube -> channel_id/@handle.
+    #     Didahulukan SEBELUM gaia_name profil Google Chrome.
+    if plat == "facebook":
         name = _facebook_name_from_history()
+        if name:
+            return name
+    elif plat == "youtube":
+        name = _youtube_name_from_history()
         if name:
             return name
     # 1e) Local State Chrome utama — gaia_name (fallback terakhir non-DOM)
