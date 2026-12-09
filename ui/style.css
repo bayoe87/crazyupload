@@ -2753,7 +2753,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edv-head { flex: none; }
 .edv-head h1 { margin-bottom: 2px; }
 .edit-strip {
-  flex: 1; min-height: 0; display: flex; flex-direction: row; gap: 12px;
+  flex: 1; min-height: 250px; display: flex; flex-direction: row; gap: 14px;
   overflow-x: auto; overflow-y: hidden; padding: 2px 2px 10px;
 }
 .edt-clip {
@@ -2818,8 +2818,8 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   overflow: hidden; min-height: 30px;
 }
 .edit-bottom {
-  flex: none; display: grid; grid-template-columns: 1fr 1.15fr 1.25fr;
-  gap: 10px; max-height: 215px;
+  flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px; max-height: 215px; align-items: stretch;
 }
 .edt-col { padding: 12px 14px; overflow: hidden; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
 .edt-col h2 { font-size: 13px; margin: 0; display: flex; align-items: center; gap: 6px; }
@@ -2843,8 +2843,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-presets .nm { font-size: 10px; margin-top: 4px; }
 .edt-sub-opts { display: grid; grid-template-columns: 1fr 64px 38px 1fr; gap: 6px; flex: none; }
 .edt-sub-opts select, .edt-sub-opts input { font-size: 11px; padding: 4px 6px; min-height: 28px; }
-@media (max-width: 1100px) {
-  .edit-bottom { grid-template-columns: 1fr; max-height: none; }
+@media (max-width: 900px) {
   #view-edit.view.on { height: auto; overflow: visible; }
   .edit-strip { min-height: 220px; }
 }

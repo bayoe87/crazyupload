@@ -1341,8 +1341,8 @@ function renderEditStrip() {
       onclick: () => { pauseAllEditVideos(); EDT.active = c.id; renderEditStrip(); edtPreviewSync(); },
       onkeydown: (ev) => { if (ev.key === 'Enter') { pauseAllEditVideos(); EDT.active = c.id; renderEditStrip(); edtPreviewSync(); } },
     });
-    const media = el('div', { class: 'edt-clip-media' });
-    media.append(el('img', { class: 'edt-brand-bg hidden', alt: '' }));
+    const mbox = el('div', { class: 'edt-clip-media' });
+    mbox.append(el('img', { class: 'edt-brand-bg hidden', alt: '' }));
     if (c.status === 'done') {
       const v = el('video', {
         src: `${media(`/clips/${c.id}/video`)}&v=${encodeURIComponent(c.updated_at || '')}`,
@@ -1354,17 +1354,17 @@ function renderEditStrip() {
       v.addEventListener('pause', () => {
         box.querySelectorAll('video').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
       });
-      media.append(v);
+      mbox.append(v);
     } else {
-      media.append(el('div', { class: 'edt-clip-ph' },
+      mbox.append(el('div', { class: 'edt-clip-ph' },
         { failed: 'Render gagal', rendering: 'Sedang render…', tracking: 'Analisis…', cancelled: 'Dibatalkan' }[c.status] || 'Belum siap'));
     }
-    media.append(
+    mbox.append(
       el('img', { class: 'edt-tpl-bg hidden', alt: '' }),
       el('span', { class: 'edt-mode-tag hidden' }),
       el('span', { class: 'edt-gaming-tag hidden' }, 'FACECAM'),
       el('span', { class: 'edt-sub-prev hidden' }));
-    card.append(media);
+    card.append(mbox);
     card.append(
       el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
       el('span', { class: 'edt-clip-title' }, c.hook_title || ''));
