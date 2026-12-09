@@ -448,13 +448,10 @@ function updateResolutionLabels(format) {
 
 const fmtChoice = choice('format', (v) => {
   $('split-box').classList.toggle('hidden', v !== 'gaming916');
-  const uw = $('uni-wrap');
-  if (uw) uw.classList.toggle('hidden', !['template916', 'square'].includes(v));
   updateResolutionLabels(v);
   drawUniPreview();
 });
 updateResolutionLabels(fmtChoice.get());
-{ const uw0 = $('uni-wrap'); if (uw0) uw0.classList.toggle('hidden', !['template916', 'square'].includes(fmtChoice.get())); }
 $('split').addEventListener('input', () => { $('split-val').textContent = `${$('split').value}%`; });
 
 // ---------- 3. caption (preset dipilih di sini, dirender oleh renderPresets) ----------
@@ -1210,6 +1207,13 @@ const UNI = { template: '', logoPath: '' };
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
 const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
+// overlay viral: grid 2 kolom × 2 baris di area aman bawah (Y 1660–1780)
+const VF_SOC = [
+  ['youtube', 'YT', '#FF0000', 48, 1660],
+  ['facebook', 'f', '#1877F2', 470, 1660],
+  ['instagram', 'Ig', '#C13584', 48, 1730],
+  ['tiktok', 'Tt', '#010101', 470, 1730],
+];
 
 function uniChannelNames() {
   const o = {};
@@ -1288,6 +1292,12 @@ function drawUniPreview() {
   // kanvas virtual 1080×1920 diskalakan proporsional terhadap lebar wrapper
   const cv = $('uni-canvas');
   if (cv) cv.style.transform = `scale(${(stage.clientWidth / 1080).toFixed(4)})`;
+  // mode viral (Face 9:16 / Blur BG / Landscape): video full + overlay, tanpa template
+  const isTpl = ['template916', 'square'].includes(fmtChoice.get());
+  if (cv) cv.classList.toggle('viral', !isTpl);
+  const vl = $('vf-layer');
+  if (vl) vl.hidden = isTpl;
+  if (!isTpl) { drawViralPreview(); return; }
   const bg = $('uni-bg');
   if (UNI.template) {
     const src = media(`/templates/universal/${encodeURIComponent(UNI.template)}/file`);
@@ -1346,6 +1356,60 @@ function drawUniPreview() {
     if (!v) return;
     const [dx, dy] = UNI_SOC_POS[k];
     soc.append(el('span', { style: `left:${dx}px;top:${dy}px;` }, v));
+  });
+}
+
+// ---------- Overlay viral (Face 9:16 / Blur BG / Landscape) ----------
+
+function drawViralPreview() {
+  const vl = $('vf-layer');
+  if (!vl) return;
+  const pvImg = $('pv-img'), vi = $('vf-img');
+  if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
+    if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
+    vi.hidden = false;
+    vi.onerror = () => { vi.hidden = true; };
+  } else {
+    vi.hidden = true;
+    vi.removeAttribute('src');
+  }
+  const chan = (($('pv-channel') && $('pv-channel').textContent) || '').trim();
+  $('vf-chan').textContent = chan.toUpperCase();
+  const pvTitle = (($('pv-title') && $('pv-title').textContent) || '').trim();
+  const tt = $('vf-title');
+  tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
+  const font = ($('tpl-font') && $('tpl-font').value) || '';
+  const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 92;
+  if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
+  else tt.style.fontFamily = '';
+  let col = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
+  if (col === '#111111') col = '#FFFFFF'; // judul viral di atas video → jangan gelap
+  tt.style.color = col;
+  let px = Math.min(120, size);
+  tt.style.fontSize = `${px}px`;
+  for (let i = 0; i < 30 && tt.scrollHeight > tt.clientHeight - 12 && px > 40; i++) {
+    px -= 3;
+    tt.style.fontSize = `${px}px`;
+  }
+  const lg = $('vf-logo');
+  if (UNI.logoPath) {
+    const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
+    if (lg.getAttribute('src') !== src) lg.src = src;
+    lg.hidden = false;
+    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 10.8).toFixed(1)}px`;
+    lg.onerror = () => { lg.hidden = true; };
+  } else {
+    lg.hidden = true;
+    lg.removeAttribute('src');
+  }
+  const soc = $('vf-soc');
+  soc.innerHTML = '';
+  VF_SOC.forEach(([k, badge, bcol, x, y]) => {
+    const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
+    const item = el('div', { class: 'vs-item', style: `left:${x}px;top:${y}px;` },
+      el('span', { class: 'vs-badge', style: `background:${bcol};` }, badge));
+    if (v) item.append(el('span', { class: 'vs-name' }, v));
+    soc.append(item);
   });
 }
 

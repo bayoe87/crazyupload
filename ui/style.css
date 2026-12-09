@@ -2055,6 +2055,52 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .uni-chan-field { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .uni-chan-field .uni-ico { width: 20px; height: 20px; flex: none; }
 .uni-chan-field input { flex: 1; min-width: 0; }
+
+/* Overlay viral 9:16 (Face / Blur BG / Landscape) — koordinat px kanvas 1080×1920 */
+.vf { position: absolute; inset: 0; }
+#vf-img { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
+.vf-credit { position: absolute; left: 48px; top: 42px; display: flex; align-items: center; gap: 14px; }
+.vf-yt {
+  width: 64px; height: 64px; border-radius: 50%; background: #FF0000; flex: none;
+  display: flex; align-items: center; justify-content: center;
+}
+.vf-yt::after {
+  content: ""; border-left: 20px solid #fff; border-top: 12px solid transparent;
+  border-bottom: 12px solid transparent; margin-left: 5px;
+}
+.vf-credit-t { display: flex; flex-direction: column; line-height: 1.05; }
+.vf-credit-t i {
+  font-style: italic; font-size: 24px; font-weight: 600; color: #fff;
+  text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 4px rgba(0,0,0,.6);
+}
+.vf-credit-t b {
+  font-size: 30px; font-weight: 800; text-transform: uppercase; color: #fff; letter-spacing: .5px;
+  text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 4px rgba(0,0,0,.6);
+}
+#vf-logo { position: absolute; right: 48px; top: 40px; height: 120px; width: auto; object-fit: contain; }
+.vf-title {
+  position: absolute; left: 60px; top: 580px; width: 960px; height: 670px;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  font-size: 92px; font-weight: 900; text-transform: uppercase; line-height: 1.05;
+  color: #fff;
+  -webkit-text-stroke: 9px #000; paint-order: stroke fill;
+  text-shadow: 0 8px 24px rgba(0,0,0,.65);
+  overflow: hidden;
+}
+.vf-soc { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; pointer-events: none; }
+.vf-soc .vs-item { position: absolute; display: flex; align-items: center; gap: 12px; }
+.vf-soc .vs-badge {
+  width: 52px; height: 52px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  color: #fff; font-size: 24px; font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0,0,0,.5);
+}
+.uni-canvas.viral > :not(.vf) { display: none !important; }
+.vf-soc .vs-name {
+  font-size: 26px; font-weight: 700; color: #fff; white-space: nowrap;
+  max-width: 320px; overflow: hidden; text-overflow: ellipsis;
+  text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 5px rgba(0,0,0,.7);
+}
 .uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }
 .uni-controls .lbl { margin-bottom: 2px; }

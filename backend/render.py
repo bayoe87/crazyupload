@@ -459,6 +459,88 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
     return items or None
 
 
+# ---------- overlay viral (Face 9:16 / Blur BG / Landscape) ----------
+
+# grid 2 kolom × 2 baris pada area aman bawah kanvas desain 1080×1920
+_VF_SOC = [("youtube", "YT", "FF0000", 48, 1660), ("facebook", "f", "1877F2", 470, 1660),
+           ("instagram", "Ig", "C13584", 48, 1730), ("tiktok", "Tt", "010101", 470, 1730)]
+
+
+def _ass_circle(r: float) -> str:
+    """Path drawing lingkaran ASS (pusat 0,0) untuk badge ikon platform."""
+    k = r * 0.5523
+    return (f"m 0 {-r:.1f} b {k:.1f} {-r:.1f} {r:.1f} {-k:.1f} {r:.1f} 0 "
+            f"b {r:.1f} {k:.1f} {k:.1f} {r:.1f} 0 {r:.1f} "
+            f"b {-k:.1f} {r:.1f} {-r:.1f} {k:.1f} {-r:.1f} 0 "
+            f"b {-r:.1f} {-k:.1f} {-k:.1f} {-r:.1f} 0 {-r:.1f}")
+
+
+def _ass_hex6(h: str) -> str:
+    """'#RRGGBB' -> '&H00BBGGRR&' (format warna ASS)."""
+    h = (h or "#FFFFFF").lstrip("#")
+    if len(h) != 6:
+        h = "FFFFFF"
+    return f"&H00{h[4:6]}{h[2:4]}{h[0:2]}".upper()
+
+
+def _viral_brand_items(opts, clip, W, H):
+    """Item ASS overlay gaya viral: kredit 'Watch Full Video' + channel sumber
+    (kiri atas), judul hook besar tengah, badge+nama 4 channel kreator (bawah)."""
+    sx, sy = W / 1080.0, H / 1920.0
+    s = min(sx, sy)
+    items = []
+    chan = (clip.get("source_channel") or "").strip()
+    if chan:
+        r = max(8, int(round(30 * s)))
+        cx, cy = int(80 * sx), int(76 * sy)
+        items.append({"text": _ass_circle(r), "x": cx, "y": cy, "an": 5, "style": "BrandSm",
+                      "tags": "\\p1\\bord0\\shad0\\1c&H000000FF&"})
+        items.append({"text": "YT", "x": cx, "y": cy, "an": 5, "style": "BrandSm",
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
+        bord = max(1, int(2 * sy))
+        items.append({"text": "Watch Full Video", "x": int(125 * sx), "y": int(56 * sy), "an": 7,
+                      "style": "BrandSm",
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * sy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&\\i1"})
+        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(100 * sy), "an": 7,
+                      "style": "BrandSm",
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(14, int(30 * sy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&"})
+    hook = (clip.get("hook_title") or "").strip()
+    if hook:
+        tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
+        if tcolor.lower() == "#111111":
+            tcolor = "#FFFFFF"
+        tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
+        try:
+            usz = int(opts.get("title_size") or opts.get("size") or 0)
+        except (TypeError, ValueError):
+            usz = 0
+        tsize = max(40, min(160, int(round((usz or 96) * sy))))
+        bw = 960 * sx
+        while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
+            tsize = int(tsize * 0.9)
+        items.append({"text": hook.upper(), "x": W // 2, "y": int(915 * sy), "an": 5,
+                      "style": "BrandTitle",
+                      "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * sy))}"
+                             f"&\\shad{max(3, int(6 * sy))}&\\fs{tsize}"})
+    chans = opts.get("channels") or {}
+    if isinstance(chans, dict):
+        bord = max(1, int(2 * sy))
+        for key, letter, bgr, dx, dy in _VF_SOC:
+            t = str(chans.get(key) or "").strip()
+            if not t:
+                continue
+            r = max(8, int(round(26 * s)))
+            bx, by = int((dx + 26) * sx), int((dy + 26) * sy)
+            items.append({"text": _ass_circle(r), "x": bx, "y": by, "an": 5, "style": "BrandSm",
+                          "tags": f"\\p1\\bord0\\shad0\\1c{_ass_hex6('#' + bgr)}&"})
+            items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
+            items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(26 * sy))}&\\bord{bord}"
+                                 f"&\\shad0\\1c&H00FFFFFF&"})
+    return items or None
+
+
 def _src_text(raw: str) -> str:
     """Normalisasi teks sumber selalu 'Source : X' (anti dobel prefix)."""
     t = re.sub(r"(?i)^\s*(source|sumber)\s*:\s*", "", (raw or "").strip()).strip()
@@ -620,6 +702,24 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         graph += ";" + ";".join(parts)
         base_label = top
         wm_idx = idx
+    elif fmt in ("face916", "blurbg916", "landscape"):
+        # Overlay gaya viral: kredit sumber kiri atas, logo channel kanan atas,
+        # judul hook besar tengah, badge+nama channel kreator di bawah — tanpa template.
+        logo = str(_fmt_opts.get("creator_logo") or "").strip()
+        if logo and Path(logo).is_file():
+            try:
+                lsize = float(_fmt_opts.get("logo_size") or 0.12)
+            except (TypeError, ValueError):
+                lsize = 0.12
+            lw = max(2, even(round(W * max(0.03, min(0.6, lsize)))))
+            lpad = max(2, int(round(48 * (W / 1080.0))))
+            tpad = max(2, int(round(40 * (H / 1920.0))))
+            extra_inputs += ["-loop", "1", "-i", str(logo)]
+            graph += (f";[{wm_idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[vlg];"
+                      f"[{base_label}][vlg]overlay=W-w-{lpad}:{tpad}:format=auto[vln]")
+            base_label = "vln"
+            wm_idx += 1
+        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H)
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))
