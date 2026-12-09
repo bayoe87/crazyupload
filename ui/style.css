@@ -2497,3 +2497,17 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }
 .uni-controls .lbl { margin-bottom: 2px; }
 #uni-chan-save { align-self: flex-start; }
+
+/* Midnight Gold — kontras tulisan kecil */
+html[data-theme="midnight"] .formats button.on,
+html[data-theme="midnight"] .formats button.on small,
+html[data-theme="midnight"] .formats button.on b,
+html[data-theme="midnight"] .formats button.on span { color: #090D16 !important; font-weight: 600; }
+html[data-theme="midnight"] #create-presets .nm,
+html[data-theme="midnight"] #ed-presets .nm,
+html[data-theme="midnight"] .presets .nm {
+  color: #CBD5E1 !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  opacity: 1 !important;
+}
