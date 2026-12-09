@@ -16,7 +16,7 @@ from proc import Cancelled
 DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65), "60-90": (55, 95)}
 WINDOW_WORDS = 1800
 PROVIDER_WINDOW_WORDS = {
-    "groq": 1800,        # jaga batas TPM tier gratis Groq
+    "groq": 3200,        # window besar: video 15-25 mnt cukup 1-2 panggilan API
     "openrouter": 2400,  # aman untuk beragam model gratis di OpenRouter
 }
 
@@ -194,13 +194,13 @@ def chat(provider, model, key, system, user, job, json_mode=True):
     from config import api_headers, explain_auth_error
     headers = api_headers(provider, key)
     empty_retry = True
-    for attempt in range(5):
+    # maks 2x retry dengan jeda singkat agar tidak macet lama di rate limit 429
+    for attempt in range(3):
         job.check()
         r = httpx.post(p["base"] + "/chat/completions", json=body, headers=headers,
-                       timeout=httpx.Timeout(180, connect=20))
-        if r.status_code == 429 and attempt < 4:
-            wait = float(r.headers.get("retry-after", "15") or 15)
-            time.sleep(min(max(wait, 2), 65))
+                       timeout=httpx.Timeout(45, connect=15))
+        if r.status_code == 429 and attempt < 2:
+            time.sleep(2)
             continue
         if r.status_code in (401, 403):
             raise AuthError(explain_auth_error(p["label"], r.status_code, r.text))
@@ -217,7 +217,7 @@ def chat(provider, model, key, system, user, job, json_mode=True):
             # mode JSON ditolak / jawaban kosong: ulangi tanpa mode JSON, JSON dibaca manual
             return chat(provider, model, key, system, user, job, json_mode=False)
         if r.status_code >= 500 and attempt < 2:
-            time.sleep(3)
+            time.sleep(2)
             continue
         if r.status_code >= 400:
             raise RuntimeError(f"{p['label']} menolak permintaan (HTTP {r.status_code}): {_err_message(r)}")

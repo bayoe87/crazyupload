@@ -19,6 +19,7 @@ class Job:
     def __init__(self):
         self.cancelled = threading.Event()
         self._proc = None
+        self._procs = set()
         self._lock = threading.Lock()
 
     def check(self):
@@ -28,6 +29,9 @@ class Job:
     def cancel(self):
         self.cancelled.set()
         with self._lock:
+            for p in list(self._procs):
+                if p.poll() is None:
+                    p.kill()
             if self._proc and self._proc.poll() is None:
                 self._proc.kill()
 
@@ -42,6 +46,7 @@ class Job:
                 cwd=cwd,
                 creationflags=NO_WINDOW,
             )
+            self._procs.add(self._proc)
             return self._proc
 
     def run(self, args, timeout=None, cwd=None, on_progress=None, total_s=None) -> str:
@@ -72,6 +77,8 @@ class Job:
             p.wait()
         finally:
             p.stdout.close()
+            with self._lock:
+                self._procs.discard(p)
             if killer:
                 killer.cancel()
         if deadline and time.time() > deadline and p.returncode != 0:

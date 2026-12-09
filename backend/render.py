@@ -24,7 +24,7 @@ SIZES = {
 # maxrate/bufsize jadi plafon bitrate VBV supaya file tidak membengkak di adegan ramai.
 QUALITY_PRESETS = {
     "720p":  {"crf": "23", "maxrate": "4M",  "bufsize": "8M"},   # Hemat Ukuran
-    "1080p": {"crf": "20", "maxrate": "8M",  "bufsize": "16M"},  # Full HD (Rekomendasi)
+    "1080p": {"crf": "23", "maxrate": "8M",  "bufsize": "16M"},  # Full HD (cepat, preset veryfast)
     "2k":    {"crf": "18", "maxrate": "16M", "bufsize": "32M"},  # Tinggi
     "4k":    {"crf": "16", "maxrate": "30M", "bufsize": "60M"},  # Maksimal
 }
@@ -1470,7 +1470,7 @@ def _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs=(), 
     vargs = ["-c:v", "libx264", "-preset", "veryfast", "-crf", q["crf"]]
     if q["maxrate"]:
         vargs += ["-maxrate", q["maxrate"], "-bufsize", q["bufsize"]]
-    vargs += ["-pix_fmt", "yuv420p"]
+    vargs += ["-pix_fmt", "yuv420p", "-threads", "0"]
     job.run([
         FFMPEG, "-hide_banner", "-nostats", "-progress", "pipe:1", "-y", *input_args, *extra_inputs,
         "-filter_complex", graph, "-map", "[v]", "-map", audio_map, "-shortest",

@@ -800,6 +800,7 @@ def _run_render(sid, clip_ids, job: Job, info=None):
     if clip_ids:
         clips = [c for c in clips if c["id"] in clip_ids]
     _stage(sid, "render")
+    progress(sid, "render", 0, "Menyiapkan render", force=True)
     src = Path(s["source_path"])
     if not src.exists():
         raise RuntimeError(f"Video sumber sudah tidak ada: {src}")
@@ -815,11 +816,12 @@ def _run_render(sid, clip_ids, job: Job, info=None):
     work.mkdir(parents=True, exist_ok=True)
     res = result_dir(s)
     res.mkdir(parents=True, exist_ok=True)
-    for i, c in enumerate(clips):
+    n = len(clips)
+
+    def _render_one(i, c):
         job.check()
         db.update("clips", c["id"], {"status": "rendering", "error": None})
         emit(sid, "clip", id=c["id"], status="rendering")
-        n = len(clips)
         label = f"Klip {i + 1} dari {n}"
         manual_gaming = c["format"] == "gaming916" and json.loads(c.get("gaming_crop") or "{}").get("mode") == "manual"
         use_track = bool(c["face_tracking"]) and c["format"] in TRACKED and not manual_gaming
@@ -860,6 +862,11 @@ def _run_render(sid, clip_ids, job: Job, info=None):
             db.update("clips", c["id"], {"status": "failed", "error": str(e)[-500:]})
             emit(sid, "clip", id=c["id"], status="failed", error=str(e)[-300:])
             log_line(sid, f"Klip {c['rank']} gagal: {e}")
+
+    # render maksimal 2 klip paralel (file temp per-clip, aman)
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex:
+        list(ex.map(lambda t: _render_one(*t), enumerate(clips)))
     progress(sid, "render", 100, f"{len(clips)} klip selesai", force=True)
     counts = db.one("SELECT COUNT(*) AS total, SUM(status='failed') AS failed "
                     "FROM clips WHERE session_id=?", (sid,))
