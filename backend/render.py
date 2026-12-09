@@ -415,17 +415,23 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
             "box_top": box_top, "src_y": src_y, "title": title}
 
 
-def _uni_brand_items(opts, clip, W, H, sx, sy, box):
+def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     """Item teks ASS untuk Template Universal: nama channel sumber di kanan ikon
     YouTube atas, judul di kotak putih, dan nama channel kreator di samping
-    ikon medsos bawah — semua pada koordinat tetap desain 1080×1920."""
+    ikon medsos bawah — semua pada koordinat tetap desain 1080×1920.
+    bg = path gambar template untuk sampling kecerahan latar teks."""
     items = []
+    grid = _luma_grid(bg) if bg else None
+    s = min(sx, sy)
     chan = (clip.get("source_channel") or "").strip()
     if chan:
         # kanan ikon YouTube atas: X=215, Y=82, font 32px@1920
+        luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
+                if grid else None)
         items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(32 * sy))}"})
+                      "tags": (f"\\fnPoppins ExtraBold\\fs{max(16, int(32 * sy))}"
+                               + _chan_tags(luma, s))})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -457,9 +463,12 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
                               "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
             t = str(chans.get(key) or "").strip()
             if t:
+                luma = (_region_luma(grid, 1080, 1920, dx - 6, dy - 4, 360, 48)
+                        if grid else None)
                 items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
                               "style": "BrandSm",
-                              "tags": f"\\fs{max(16, int(28 * sy))}"})
+                              "tags": (f"\\fs{max(16, int(28 * sy))}"
+                                       + _chan_tags(luma, s))})
     return items or None
 
 
@@ -908,16 +917,18 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     return [item]
 
 
-def _viral_brand_items(opts, clip, W, H, mode="std"):
+def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
     """Item ASS overlay gaya viral: kredit 'Watch Full Video' + channel sumber
     (kiri atas), judul hook, badge+nama 4 channel kreator.
     mode: std (Face 9:16), blur (Blur BG), land (Landscape 1920x1080),
-    gaming (split facecam/gameplay - judul di garis perbatasan)."""
+    gaming (split facecam/gameplay - judul di garis perbatasan).
+    bg = (path, ss) frame referensi untuk sampling kecerahan latar teks."""
     land = mode == "land"
     dw, dh = (1920, 1080) if land else (1080, 1920)
     sx, sy = W / dw, H / dh
     fy = H / 1920.0                      # ukuran font/glyph: slider dirancang utk tinggi 1920
     s = min(sx, sy, fy)
+    grid = _luma_grid(bg[0], bg[1]) if bg else None
     items = []
     chan = (clip.get("source_channel") or "").strip()
     if chan:
@@ -934,14 +945,18 @@ def _viral_brand_items(opts, clip, W, H, mode="std"):
                       "tags": "\\p1\\bord0\\shad0\\1c&H000000FF&"})
         items.append({"text": "YT", "x": cx, "y": cy, "an": 5, "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
-        bord = max(1, int(2 * fy))
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
+        # sampling kecerahan area di belakang teks kredit (desain dw x dh)
+        luma_c = (_region_luma(grid, dw, dh, 115, ty1 - 16, 620, 34) if grid else None)
+        luma_n = (_region_luma(grid, dw, dh, 115, ty2 - 22, 700, 48) if grid else None)
         items.append({"text": "Watch Full Video", "x": int(125 * sx), "y": int(ty1 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&\\i1"})
+                      "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
+                               + _chan_tags(luma_c, fy) + "\\i1")})
         items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(14, int(30 * fy))}&\\bord{bord}&\\shad0\\1c&H00FFFFFF&"})
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(14, int(30 * fy))}&"
+                              + _chan_tags(luma_n, fy)})
     hook = (clip.get("hook_title") or "").strip()
     if hook:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
@@ -977,7 +992,6 @@ def _viral_brand_items(opts, clip, W, H, mode="std"):
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
-        bord = max(1, int(2 * fy))
         if land:
             # baris horizontal di bawah aman: bottom:40 left:48
             soc = [(k, l, b, 74 + i * 420, dh - 40 - 26) for i, (k, l, b, dx, dy) in
@@ -998,9 +1012,12 @@ def _viral_brand_items(opts, clip, W, H, mode="std"):
                           "tags": f"\\p1\\bord0\\shad0\\1c{_ass_hex6('#' + bgr)}&"})
             items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
+            # sampling kecerahan area di belakang nama channel (desain dw x dh)
+            luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
+                    if grid else None)
             items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(26 * fy))}&\\bord{bord}"
-                                 f"&\\shad0\\1c&H00FFFFFF&"})
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(12, int(26 * fy))}&"
+                                  + _chan_tags(luma, fy)})
     return items or None
 
 
@@ -1022,21 +1039,102 @@ def _contrast_color(box_color: str) -> str:
     return "#111111" if luma > 0.6 else "#FFFFFF"
 
 
-def _brand_items(opts, preset, clip, lay, W, H):
+# ---------- deteksi kecerahan latar untuk teks channel (kontras otomatis) ----------
+
+_LUMA_CACHE: dict = {}
+_LUMA_GW, _LUMA_GH = 64, 114
+
+
+def _luma_grid(path, ss=None):
+    """Downscale 1 frame gambar/video ke grid gray 64x114 via ffmpeg.
+
+    Return (bytes, gw, gh) atau None bila gagal. Di-cache per (path, ss).
+    """
+    key = (str(path), ss)
+    if key in _LUMA_CACHE:
+        return _LUMA_CACHE[key]
+    grid = None
+    try:
+        p = Path(path)
+        if p.is_file():
+            import subprocess
+            cmd = [FFMPEG, "-v", "error"]
+            if ss is not None:
+                cmd += ["-ss", f"{float(ss):.2f}"]
+            cmd += ["-i", str(p), "-frames:v", "1",
+                    "-vf", f"scale={_LUMA_GW}:{_LUMA_GH}",
+                    "-f", "rawvideo", "-pix_fmt", "gray", "-"]
+            r = subprocess.run(cmd, capture_output=True, timeout=30)
+            if len(r.stdout) >= _LUMA_GW * _LUMA_GH:
+                grid = (r.stdout, _LUMA_GW, _LUMA_GH)
+    except Exception:  # noqa: BLE001
+        grid = None
+    _LUMA_CACHE[key] = grid
+    return grid
+
+
+def _region_luma(grid, dw, dh, x, y, w, h):
+    """Luma rata-rata 0..255 pada region (koordinat desain dw x dh) dari grid."""
+    if not grid:
+        return None
+    data, gw, gh = grid
+    x0 = max(0, int((x / dw) * gw))
+    x1 = min(gw, int(((x + w) / dw) * gw) + 1)
+    y0 = max(0, int((y / dh) * gh))
+    y1 = min(gh, int(((y + h) / dh) * gh) + 1)
+    if x1 <= x0 or y1 <= y0:
+        return None
+    tot, n = 0, 0
+    for yy in range(y0, y1):
+        row = yy * gw
+        for xx in range(x0, x1):
+            tot += data[row + xx]
+            n += 1
+    return (tot / n) if n else None
+
+
+def _chan_tags(luma, s, base=""):
+    """Override ASS untuk teks nama channel: bold + stroke tebal; putih di
+    latar gelap (luma < 140), hitam #111111 di latar terang (outline putih)."""
+    bord = max(2, int(round(3 * s)))
+    shad = max(1, int(round(2 * s)))
+    if luma is not None and luma >= 140:
+        return (base + f"\\b1\\bord{bord}\\shad{shad}"
+                f"\\1c{ass_color('#111111')}&\\3c{ass_color('#FFFFFF')}&")
+    return (base + f"\\b1\\bord{bord}\\shad{shad}"
+            f"\\1c{ass_color('#FFFFFF')}&\\3c{ass_color('#000000')}&")
+
+
+def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
     """Item teks ASS untuk Template Frame: Source (tepat di atas kotak judul),
     judul (dalam kotak), nama channel samar (pojok kiri atas DI DALAM video)."""
     items = []
+    s = H / 1920.0
+    # sampling kecerahan: teks Source di atas kotak → latar template;
+    # nama channel samar → di dalam area video (frame sumber).
+    grid_tpl = _luma_grid(bg_tpl) if bg_tpl else None
+    grid_vid = _luma_grid(bg_vid[0], bg_vid[1]) if bg_vid else None
     chan = (clip.get("source_channel") or "").strip()
     raw_src = ((opts.get("source") or "").strip()
                or ((preset or {}).get("source_text") or "").strip()
                or (f"Source : {chan}" if chan else ""))
     src_txt = _src_text(raw_src)
     if src_txt:
-        items.append({"text": src_txt, "x": W // 2, "y": lay["src_y"], "an": 8, "style": "BrandSm"})
+        luma = (_region_luma(grid_tpl, W, H, W * 0.2, lay["src_y"] - 30, W * 0.6, 60)
+                if grid_tpl else None)
+        items.append({"text": src_txt, "x": W // 2, "y": lay["src_y"], "an": 8,
+                      "style": "BrandSm", "tags": _chan_tags(luma, s)})
     name = ((preset or {}).get("channel_name") or "").strip()
     if name:
-        items.append({"text": name, "x": int(W * 0.045), "y": int(lay["vy"] + H * 0.024),
-                      "an": 7, "style": "BrandGhost"})
+        gx, gy = W * 0.045, lay["vy"] + H * 0.024
+        luma = None
+        if grid_vid:
+            vh = max(1.0, float(lay.get("vh") or H))
+            fx = min(0.98, max(0.02, gx / W))
+            fy0 = min(0.98, max(0.02, (gy - lay["vy"]) / vh))
+            luma = _region_luma(grid_vid, 1.0, 1.0, fx - 0.25, fy0 - 0.04, 0.5, 0.08)
+        items.append({"text": name, "x": int(gx), "y": int(gy),
+                      "an": 7, "style": "BrandGhost", "tags": _chan_tags(luma, s)})
     if lay["title"]:
         # Prioritas key editor (title_*) lalu key title_style Buat klip (font/size/color)
         tcolor = (str(opts.get("title_color") or opts.get("color") or "")
@@ -1050,10 +1148,16 @@ def _brand_items(opts, preset, clip, lay, W, H):
 
 
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                  preview=False, src_w=0, src_h=0):
+                  preview=False, src_w=0, src_h=0, src_path=None):
     import json
 
     fmt = clip["format"]
+    # timestamp sumber referensi untuk sampling kecerahan latar teks channel
+    try:
+        _ss_hint = (float(segs[0][0]) + float(segs[0][1])) / 2.0 if segs else 0.0
+    except Exception:  # noqa: BLE001
+        _ss_hint = 0.0
+    _bg_vid = (str(src_path), _ss_hint) if src_path else None
     start, end = float(clip["start_s"]), float(clip["end_s"])
     wm = watermark or {}
     extra_inputs = []
@@ -1122,7 +1226,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             cur = "ucmp3"
             idx += 1
             ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
-        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox)
+        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox, bg=str(uni_tpl))
         graph += ";" + ";".join(parts)
         base_label = cur
         wm_idx = idx
@@ -1163,7 +1267,8 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             parts.append(f"[cmp][bxx]overlay=0:{lay['box_top']}:format=auto[cmpb]")
             top = "cmpb"
             idx += 1
-        brand_ass = _brand_items(opts, preset, clip, lay, W, H)
+        brand_ass = _brand_items(opts, preset, clip, lay, W, H,
+                                 bg_tpl=(str(tpl) if tpl else None), bg_vid=_bg_vid)
         graph += ";" + ";".join(parts)
         base_label = top
         wm_idx = idx
@@ -1187,7 +1292,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                       f"[{base_label}][vlg]overlay=W-w-{lpad}:{tpad}:format=auto[vln]")
             base_label = "vln"
             wm_idx += 1
-        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode)
+        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode, bg=_bg_vid)
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))
@@ -1308,7 +1413,7 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         wm_idx = 1
 
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                        src_w=src_w, src_h=src_h)
+                                        src_w=src_w, src_h=src_h, src_path=src)
 
     tmp = out_path.with_name(out_path.stem + ".part.mp4")
     try:
@@ -1351,7 +1456,7 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
     source = f"scale={src_w}:{src_h},setsar=1,setpts=PTS-STARTPTS+{timestamp:.6f}/TB"
     graph = graph.replace("[0:v]", f"[0:v]{source},", 1)
     graph, extra = overlay_graph(graph, 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                 preview=True, src_w=src_w, src_h=src_h)
+                                 preview=True, src_w=src_w, src_h=src_h, src_path=src)
     out = work / "preview.jpg"
     job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src, *extra,
              "-filter_complex", graph, "-map", "[v]", "-frames:v", "1", "-q:v", "2", out],

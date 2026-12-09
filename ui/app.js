@@ -1434,6 +1434,47 @@ function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
   elm.innerHTML = `<span class="tf tf-${frame} ${light ? 'tf-light' : 'tf-dark'}">${inner}</span>`;
 }
 
+// ---------- Kontras otomatis teks channel thd latar (sampling canvas) ----------
+const _lumaCv = document.createElement('canvas');
+_lumaCv.width = _lumaCv.height = 48;
+let _lumaCtx = null;
+
+// Rata-rata luminance (0..255) area `er` (screen px) pada `img` (object-fit: cover
+// di dalam box `ir`). Mengembalikan null bila gambar belum siap / CORS.
+function imgLuma(img, er, ir) {
+  try {
+    if (!img || !img.complete || !img.naturalWidth || !img.naturalHeight || !ir.width) return null;
+    const ctx = _lumaCtx || (_lumaCtx = _lumaCv.getContext('2d', { willReadFrequently: true }));
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const s = Math.max(ir.width / iw, ir.height / ih);           // object-fit: cover
+    const dw = iw * s, dh = ih * s;
+    const ox = ir.left + (ir.width - dw) / 2, oy = ir.top + (ir.height - dh) / 2;
+    let sx = (er.left - ox) / s, sy = (er.top - oy) / s;
+    let sw = er.width / s, sh = er.height / s;
+    sx = Math.max(0, Math.min(iw - 1, sx)); sy = Math.max(0, Math.min(ih - 1, sy));
+    sw = Math.min(sw, iw - sx); sh = Math.min(sh, ih - sy);
+    if (sw < 2 || sh < 2) return null;
+    ctx.clearRect(0, 0, 48, 48);
+    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, 48, 48);
+    const d = ctx.getImageData(0, 0, 48, 48).data;
+    let t = 0, n = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      t += 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; n++;
+    }
+    return n ? t / n : null;
+  } catch { return null; }
+}
+
+// Terapkan kelas kontras ke elemen teks: gelap → putih+outline hitam,
+// terang → hitam #111 + outline putih. null (tak terbaca) → putih aman.
+function applyChanContrast(textEl, imgEl) {
+  if (!textEl || !imgEl) return;
+  const l = imgLuma(imgEl, textEl.getBoundingClientRect(), imgEl.getBoundingClientRect());
+  const light = l !== null && l >= 140;
+  textEl.classList.toggle('ct-light', light);
+  textEl.classList.toggle('ct-dark', !light);
+}
+
 function drawUniPreview() {
   const stage = $('uni-stage');
   if (!stage) return;
@@ -1464,6 +1505,7 @@ function drawUniPreview() {
   if (UNI.template) {
     const src = media(`/templates/universal/${encodeURIComponent(UNI.template)}/file`);
     if (bg.getAttribute('src') !== src) bg.src = src;
+    bg.onload = () => drawUniPreview(); // sampling kecerahan butuh gambar termuat
     bg.hidden = false;
   } else {
     bg.hidden = true;
@@ -1516,12 +1558,16 @@ function drawUniPreview() {
   }
   const soc = $('uni-soc');
   soc.innerHTML = '';
+  const bgImg = $('uni-bg');
   UNI_CHAN_KEYS.forEach((k) => {
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     if (!v) return;
     const [dx, dy] = UNI_SOC_POS[k];
-    soc.append(el('span', { style: `left:${dx}px;top:${dy}px;` }, v));
+    const sp = el('span', { style: `left:${dx}px;top:${dy}px;` }, v);
+    soc.append(sp);
+    applyChanContrast(sp, bgImg);
   });
+  applyChanContrast($('uni-chan'), bgImg);
 }
 
 // ---------- Overlay viral (Face 9:16 / Blur BG / Landscape) ----------
@@ -1540,12 +1586,14 @@ function drawViralPreview() {
   const pvSrc = (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) ? pvImg.src : '';
   if (pvSrc) {
     if (vi.getAttribute('src') !== pvSrc) vi.src = pvSrc;
+    vi.onload = () => drawViralPreview(); // sampling kecerahan butuh gambar termuat
     vi.hidden = false;
     vi.onerror = () => { vi.hidden = true; };
     // latar blur = sumber gambar yang sama, hanya tampil di mode Blur BG
     const vb = $('vf-bgblur');
     if (vb) {
       if (vb.getAttribute('src') !== pvSrc) vb.src = pvSrc;
+      vb.onload = () => drawViralPreview();
       vb.hidden = !isBlur;
       vb.onerror = () => { vb.hidden = true; };
     }
@@ -1553,6 +1601,7 @@ function drawViralPreview() {
     const vg = $('vf-game');
     if (vg) {
       if (vg.getAttribute('src') !== pvSrc) vg.src = pvSrc;
+      vg.onload = () => drawViralPreview();
       vg.hidden = false;
       vg.onerror = () => { vg.hidden = true; };
     }
@@ -1605,12 +1654,22 @@ function drawViralPreview() {
   }
   const soc = $('vf-soc');
   soc.innerHTML = '';
+  const creditBg = isBlur ? $('vf-bgblur') : $('vf-img');
+  const socBg = isBlur ? $('vf-bgblur') : (isGaming ? $('vf-game') : $('vf-img'));
+  applyChanContrast(document.querySelector('.vf-credit-t i'), creditBg);
+  applyChanContrast($('vf-chan'), creditBg);
   (isBlur ? VF_SOC_BLUR : VF_SOC).forEach(([k, badge, bcol, x, y]) => {
     void x; void y; // Landscape: posisi diatur CSS flex (static), lainnya inline
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     const item = el('div', { class: 'vs-item', style: `left:${x}px;top:${y}px;` },
       el('span', { class: 'vs-badge', style: `background:${bcol};` }, badge));
-    if (v) item.append(el('span', { class: 'vs-name' }, v));
+    if (v) {
+      const nm = el('span', { class: 'vs-name' }, v);
+      item.append(nm);
+      soc.append(item);
+      applyChanContrast(nm, socBg);
+      return;
+    }
     soc.append(item);
   });
 }

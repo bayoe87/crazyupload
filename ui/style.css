@@ -2317,6 +2317,18 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 5px rgba(0,0,0,.7);
 }
 
+/* Teks nama channel otomatis kontras terhadap latar (sampling luminance) */
+.ct-dark {
+  color: #fff !important; -webkit-text-stroke: 1.5px rgba(0,0,0,.85); paint-order: stroke fill;
+  text-shadow: -2px 0 rgba(0,0,0,.9), 2px 0 rgba(0,0,0,.9), 0 -2px rgba(0,0,0,.9),
+    0 2px rgba(0,0,0,.9), 0 3px 9px rgba(0,0,0,.65) !important;
+}
+.ct-light {
+  color: #111 !important; -webkit-text-stroke: 1.5px rgba(255,255,255,.9); paint-order: stroke fill;
+  text-shadow: -2px 0 rgba(255,255,255,.95), 2px 0 rgba(255,255,255,.95), 0 -2px rgba(255,255,255,.95),
+    0 2px rgba(255,255,255,.95), 0 4px 10px rgba(0,0,0,.3) !important;
+}
+
 /* Template bingkai tipografi kini dirender via .tf di dalam judul */
 .uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }
