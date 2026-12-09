@@ -4582,14 +4582,28 @@ async function loadSchedule() {
   await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs()]);
 }
 
+const UP_LS_KEY = 'crazyupload_social_accounts';
+function upLsRead() { try { return JSON.parse(localStorage.getItem(UP_LS_KEY) || '[]'); } catch { return []; } }
+function upLsWrite(rows) { try { localStorage.setItem(UP_LS_KEY, JSON.stringify(rows.slice(0, 200))); } catch { /* abaikan */ } }
+
 async function upLoadAccounts() {
+  // render cache lokal dulu agar akun langsung muncul walau server lambat
+  const cached = upLsRead();
+  if (cached.length && !UP.accounts.length) {
+    UP.accounts = cached;
+    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+  }
   try {
-    const r = await api('/upload/accounts');
+    const r = await api('/api/social-accounts');
     UP.accounts = r.accounts || [];
+    upLsWrite(UP.accounts);
     renderUpAccounts();
     renderUpAccPick();
     renderUpQuota();
-  } catch (e) { toast(e.message, true); }
+  } catch (e) {
+    if (!UP.accounts.length && cached.length) { UP.accounts = cached; renderUpAccounts(); renderUpAccPick(); renderUpQuota(); }
+    else toast(e.message, true);
+  }
 }
 
 function renderUpQuota() {
@@ -4626,7 +4640,7 @@ function renderUpAccounts() {
       ' ',
       el('button', { class: 'ghost xs danger', onclick: async () => {
         if (!confirm(`Hapus akun "${a.name}" beserta seluruh antreannya?`)) return;
-        try { await api(`/upload/accounts/${a.id}`, { method: 'DELETE' }); await upLoadAccounts(); await upLoadQueue(); }
+        try { await api(`/api/social-accounts/${a.id}`, { method: 'DELETE' }); await upLoadAccounts(); await upLoadQueue(); }
         catch (e) { toast(e.message, true); }
       } }, 'Hapus'));
     t.append(tr);
@@ -4637,16 +4651,20 @@ function upCredFields(platform) {
   const box = $('upa-creds');
   box.innerHTML = '';
   const spec = UP_PLATFORMS[platform] || UP_PLATFORMS.youtube;
-  const fields = spec.creds || [];
+  const isYt = platform === 'youtube';
+  const isBrowser = ['tiktok', 'instagram', 'facebook'].includes(platform);
+  // kredensial API hanya relevan untuk YouTube; platform lain pakai sesi browser
+  const fields = isYt ? (spec.creds || []) : [];
+  box.classList.toggle('hidden', fields.length === 0);
   for (const [key, label] of fields) {
     const wrap = el('div');
     wrap.append(el('label', { class: 'lbl', for: `upa-${key}` }, label));
     wrap.append(el('input', { id: `upa-${key}`, type: 'password', autocomplete: 'off', placeholder: 'kosongkan = tetap lama' }));
     box.append(wrap);
   }
-  $('upa-creds-hint').textContent = spec.hint || '';
-  const isYt = platform === 'youtube';
-  const isBrowser = ['tiktok', 'instagram', 'facebook'].includes(platform);
+  $('upa-creds-hint').textContent = isBrowser
+    ? 'Cukup isi Nama akun lalu Simpan — gunakan "Login Akun di Browser" untuk menyambungkan profil.'
+    : (spec.hint || '');
   $('upa-yt-oauth').classList.toggle('hidden', !isYt);
   $('upa-browser-login').classList.toggle('hidden', !isBrowser);
 }
@@ -4680,16 +4698,31 @@ $('upa-browser-login').onclick = async () => {
 };
 
 $('upa-platform').addEventListener('change', () => upCredFields($('upa-platform').value));
-$('up-acc-new').onclick = () => {
+function upResetForm() {
   UP.editing = null;
+  $('upa-name').value = '';
+  $('upa-quota').value = 20;
+  $('upa-platform').value = 'youtube';
+  document.querySelectorAll('#upa-creds input').forEach((i) => { i.value = ''; });
+  $('upa-connect-st').textContent = '';
+  $('upa-title').textContent = 'Tambah Akun Baru';
+  upCredFields('youtube');
+}
+$('up-acc-new').onclick = () => {
+  upResetForm();
   $('up-acc-form').classList.remove('hidden');
-  $('upa-name').value = ''; $('upa-quota').value = 20;
-  upCredFields($('upa-platform').value);
+  const nm = $('upa-name');
+  nm.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => nm.focus(), 80);
 };
-$('upa-cancel').onclick = () => { $('up-acc-form').classList.add('hidden'); UP.editing = null; };
+$('upa-cancel').onclick = () => {
+  upResetForm();
+  $('up-acc-form').classList.add('hidden');
+};
 
 function upEditAccount(a) {
   UP.editing = a.id;
+  $('upa-title').textContent = 'Edit Akun: ' + (a.name || '');
   $('up-acc-form').classList.remove('hidden');
   $('upa-platform').value = a.platform;
   $('upa-name').value = a.name;
@@ -4700,24 +4733,36 @@ function upEditAccount(a) {
 $('upa-save').onclick = async () => {
   const platform = $('upa-platform').value;
   const spec = UP_PLATFORMS[platform];
+  const name = $('upa-name').value.trim();
+  if (!name) return toast('Nama akun wajib diisi.', true);
   const credentials = {};
-  for (const [key] of (spec.creds || [])) {
-    const v = $(`upa-${key}`).value.trim();
-    if (v) credentials[key] = v;
+  if (platform === 'youtube') {
+    for (const [key] of (spec.creds || [])) {
+      const v = $(`upa-${key}`)?.value.trim();
+      if (v) credentials[key] = v;
+    }
   }
   const body = {
-    platform, name: $('upa-name').value.trim() || (spec.label || platform),
-    credentials, daily_quota: Number($('upa-quota').value) || 20, enabled: 1,
+    platform, name,
+    credentials, daily_quota: Number($('upa-quota').value) || 20, enabled: true,
   };
+  const prev = upLsRead();
   try {
     let r;
-    if (UP.editing) r = await api(`/upload/accounts/${UP.editing}`, { method: 'PUT', body });
-    else r = await api('/upload/accounts', { method: 'POST', body });
+    if (UP.editing) r = await api(`/api/social-accounts/${UP.editing}`, { method: 'PUT', body });
+    else r = await api('/api/social-accounts', { method: 'POST', body });
+    // cadangan lokalStorage agar akun langsung tampil walau server lambat
+    const saved = { ...(r || {}), used_today: 0, connected: !!Object.keys(credentials).length };
+    const rows = prev.filter((x) => x.id !== saved.id);
+    rows.push(saved);
+    upLsWrite(rows);
     UP.editing = (r && r.id) || UP.editing;
+    UP.accounts = rows.map((x) => ({ ...x, credentials: x.credentials || {} }));
+    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
     $('up-acc-form').classList.add('hidden');
-    await upLoadAccounts();
-    toast('Akun disimpan.');
-  } catch (e) { toast(e.message, true); }
+    toast('Akun berhasil disimpan!', false);
+    upLoadAccounts();
+  } catch (e) { toast('Gagal menyimpan akun: ' + e.message, true); }
 };
 
 async function upLoadClips() {

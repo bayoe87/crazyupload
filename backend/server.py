@@ -2084,6 +2084,125 @@ def run_now(jid: str):
     _sync_upload_json()
     return {"ok": True}
 
+
+# ---------------- Social Accounts JSON (/api/social-accounts) ----------------
+
+def _social_path():
+    d = config.DATA
+    d.mkdir(parents=True, exist_ok=True)
+    return d / "social_accounts.json"
+
+
+def _load_social() -> list:
+    try:
+        return json.loads(_social_path().read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _save_social(rows: list):
+    _social_path().write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    # sinkron ke tabel upload_accounts agar scheduler tetap jalan
+    try:
+        for a in rows:
+            creds = a.get("credentials")
+            if isinstance(creds, dict):
+                creds = json.dumps(creds)
+            db.exec_(
+                "INSERT INTO upload_accounts(id, platform, name, credentials, daily_quota, enabled, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET platform=excluded.platform, "
+                "name=excluded.name, credentials=excluded.credentials, daily_quota=excluded.daily_quota, "
+                "enabled=excluded.enabled, updated_at=excluded.updated_at",
+                (a["id"], a.get("platform", "youtube"), (a.get("name") or "")[:80],
+                 creds or "{}", max(1, min(500, int(a.get("daily_quota") or 20))),
+                 1 if a.get("enabled", True) else 0, a.get("created_at") or db.now(), db.now()))
+        ids = {a["id"] for a in rows}
+        if ids:
+            db.exec_("DELETE FROM upload_accounts WHERE id NOT IN (%s)" %
+                     ",".join("?" * len(ids)), tuple(ids))
+        else:
+            db.exec_("DELETE FROM upload_accounts")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class SocialIn(BaseModel):
+    platform: str = "youtube"
+    name: str = ""
+    credentials: dict = {}
+    daily_quota: int = 20
+    enabled: bool = True
+
+
+@app.get("/api/social-accounts")
+def social_list():
+    rows = _load_social()
+    out = []
+    for a in rows:
+        r = dict(a)
+        r["used_today"] = scheduler.quota_used_today(a["id"])
+        creds = r.get("credentials") or {}
+        if isinstance(creds, str):
+            try:
+                creds = json.loads(creds)
+            except Exception:  # noqa: BLE001
+                creds = {}
+        r["credentials"] = {k: ("•••" if v else "") for k, v in creds.items()}
+        r["connected"] = bool(a.get("enabled", True) and any(str(v).strip() for v in creds.values()))
+        out.append(r)
+    return {"accounts": out}
+
+
+@app.post("/api/social-accounts")
+def social_create(b: SocialIn):
+    if not b.name.strip():
+        raise HTTPException(400, "Nama akun wajib diisi.")
+    rows = _load_social()
+    aid = db.new_id()
+    row = {"id": aid, "platform": b.platform, "name": b.name.strip()[:80],
+           "credentials": b.credentials or {}, "daily_quota": max(1, min(500, b.daily_quota)),
+           "enabled": bool(b.enabled), "created_at": db.now()}
+    rows.append(row)
+    _save_social(rows)
+    _sync_upload_json()
+    return row
+
+
+@app.put("/api/social-accounts/{aid}")
+def social_update(aid: str, b: SocialIn):
+    rows = _load_social()
+    for a in rows:
+        if a.get("id") == aid:
+            old = a.get("credentials") or {}
+            if isinstance(old, str):
+                try:
+                    old = json.loads(old)
+                except Exception:  # noqa: BLE001
+                    old = {}
+            creds = {k: v for k, v in (b.credentials or {}).items() if v and v != "•••"}
+            a.update({"platform": b.platform, "name": b.name.strip()[:80] or a.get("name"),
+                      "credentials": {**old, **creds},
+                      "daily_quota": max(1, min(500, b.daily_quota)),
+                      "enabled": bool(b.enabled)})
+            _save_social(rows)
+            _sync_upload_json()
+            return a
+    raise HTTPException(404, "akun tidak ada")
+
+
+@app.delete("/api/social-accounts/{aid}")
+def social_delete(aid: str):
+    rows = _load_social()
+    n = len(rows)
+    rows = [a for a in rows if a.get("id") != aid]
+    if len(rows) == n:
+        raise HTTPException(404, "akun tidak ada")
+    _save_social(rows)
+    db.exec_("DELETE FROM upload_queue WHERE account_id=?", (aid,))
+    db.exec_("DELETE FROM upload_accounts WHERE id=?", (aid,))
+    _sync_upload_json()
+    return {"ok": True}
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, required=True)
