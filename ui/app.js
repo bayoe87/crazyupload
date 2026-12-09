@@ -682,12 +682,13 @@ const FOCUS_ITEMS = [
   'Debat Panas / Konflik', 'Motivasi', 'Edukasi / Fakta Menarik',
   'Heboh', 'Curhat Colongan', 'Pertanyaan Pancingan',
 ];
-const focusSel = new Set();
+const focusSel = new Set(['Lucu']); // default: chip "Lucu" aktif
 (function buildFocusChips() {
   const box = $('focus-chips');
   if (!box) return;
   FOCUS_ITEMS.forEach((label) => {
-    const b = el('button', { type: 'button', 'aria-pressed': 'false' }, label);
+    const on = focusSel.has(label);
+    const b = el('button', { type: 'button', 'aria-pressed': String(on), class: on ? 'on' : '' }, label);
     b.onclick = () => {
       const on = !focusSel.has(label);
       if (on) focusSel.add(label); else focusSel.delete(label);
@@ -761,9 +762,32 @@ function updateMoreSummary() {
 ['count', 'res', 'lang'].forEach((id) => $(id).addEventListener('input', updateMoreSummary));
 // validasi batas 1-20 hanya saat blur (tidak mengganggu ketikan)
 $('count').addEventListener('blur', () => {
-  $('count').value = Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5));
+  $('count').value = Math.max(1, Math.min(20, parseInt($('count').value, 10) || 20));
   updateMoreSummary();
 });
+
+// ---------- Reset ke Default halaman Buat klip ----------
+function resetCreateDefaults() {
+  // Subtitle: preset "Sorot Kuning"
+  createStyleId = 'builtin-sorot';
+  if (typeof renderCreatePresets === 'function') renderCreatePresets();
+  // Fokus momen: hanya "Lucu"
+  focusSel.clear();
+  focusSel.add('Lucu');
+  document.querySelectorAll('#focus-chips button').forEach((b) => {
+    const on = focusSel.has(b.textContent.trim());
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  // Durasi 60-90, 20 klip, 1080p, bahasa otomatis
+  durChoice.set('60-90');
+  $('count').value = '20';
+  $('res').value = '1080p';
+  $('lang').value = '';
+  updateMoreSummary();
+  toast('Setelan dikembalikan ke default.');
+}
+$('create-reset') && ($('create-reset').onclick = resetCreateDefaults);
 $('compile-mode').addEventListener('change', updateMoreSummary);
 
 // ---------- kesiapan + tombol utama ----------

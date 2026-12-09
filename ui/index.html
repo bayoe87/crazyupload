@@ -296,7 +296,10 @@
       </div>
 
       <div class="panel">
-        <h2><span class="num">7</span>Durasi klip</h2>
+        <div class="row between wrap">
+          <h2><span class="num">7</span>Durasi klip</h2>
+          <button class="ghost sm" id="create-reset" type="button">Reset ke Default</button>
+        </div>
         <div class="rail-grid">
           <div class="rail-span2">
             <span class="lbl" id="dur-lbl">Durasi klip</span>
@@ -304,19 +307,19 @@
               <button data-v="30">30 dtk</button>
               <button data-v="60">60 dtk</button>
               <button data-v="90">90 dtk</button>
-              <button data-v="30-60" class="on">30–60 dtk</button>
-              <button data-v="60-90">60–90 dtk</button>
+              <button data-v="30-60">30–60 dtk</button>
+              <button data-v="60-90" class="on">60–90 dtk</button>
             </div>
           </div>
           <div>
             <label class="lbl" for="count">Jumlah klip</label>
-            <input id="count" type="number" min="1" max="20" value="5">
+            <input id="count" type="number" min="1" max="20" value="20">
           </div>
           <div>
             <label class="lbl" for="res">Resolusi</label>
             <select id="res">
               <option value="720p">720p</option>
-              <option value="1080p" selected>1080p</option>
+              <option value="1080p" selected>1080p • 1080×1920</option>
               <option value="2k">2K</option>
               <option value="4k">4K</option>
             </select>
