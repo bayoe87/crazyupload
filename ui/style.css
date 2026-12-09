@@ -313,11 +313,12 @@ b { font-weight: 600; }
 .clamp1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lbl { display: block; color: var(--muted); font-size: 12px; margin-bottom: 5px; letter-spacing: 0.01em; }
 
-/* scrollbar halus */
+/* scrollbar halus — gold cerah agar terlihat jelas di seluruh aplikasi */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--tint-2); border-radius: 99px; }
-::-webkit-scrollbar-thumb:hover { background: var(--line-2); }
+::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.45); }
+::-webkit-scrollbar-thumb { background: #f59e0b; border-radius: 99px; }
+::-webkit-scrollbar-thumb:hover { background: #fbbf24; }
+* { scrollbar-color: #f59e0b rgba(0, 0, 0, 0.45); scrollbar-width: thin; }
 
 /* ---------- sidebar ---------- */
 .side {
@@ -2847,7 +2848,4 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   #view-edit.view.on { height: auto; overflow: visible; }
   .edit-strip { min-height: 220px; }
 }
-.edt-tpl-sep {
-  flex: 0 0 auto; align-self: center; font-size: 10px; font-weight: 700;
-  color: var(--faint); letter-spacing: .4px; padding: 0 4px; white-space: nowrap;
-}
+.edt-tpl-sep { display: none; }

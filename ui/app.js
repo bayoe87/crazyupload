@@ -1476,14 +1476,8 @@ async function edtTplRender() {
     EDT.uniTpls.forEach((t) =>
       grid.append(edtTplBtn(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`), 'uni')));
     if (EDT.format === 'template916') {
-      // kartu visual tambahan: koleksi background template 9:16 (brand)
-      if (!EDT.brandTpls.length) {
-        try { EDT.brandTpls = (await api('/brand/templates')).templates || []; } catch { EDT.brandTpls = []; }
-      }
-      grid.append(el('span', { class: 'edt-tpl-sep' }, 'Background 9:16'));
+      // hanya kartu "Tanpa BG" — daftar background 9:16 dinonaktifkan
       grid.append(edtTplBtn('', 'Tanpa BG', null, 'brand'));
-      EDT.brandTpls.forEach((t) =>
-        grid.append(edtTplBtn(t.id, t.name || t.id, media(`/brand/templates/${t.id}/file`), 'brand')));
     }
   }
   // tandai kartu aktif (uni & brand)
