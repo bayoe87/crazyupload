@@ -1449,58 +1449,59 @@ $('edt-sub-lang').disabled = true;
   if (n) n.addEventListener('input', edtPreviewSync);
 });
 
-function edtTplBtn(id, name, img) {
+function edtTplBtn(id, name, img, kind) {
   const b = el('button', { class: 'edt-tpl', type: 'button', role: 'radio', 'aria-checked': 'false', title: name || id || 'Tanpa template' });
   b.dataset.tpl = id || '';
+  b.dataset.kind = kind || 'uni';
   if (img) b.append(el('img', { src: img, alt: name || '', loading: 'lazy' }));
   b.append(el('span', {}, (name || 'Tanpa').slice(0, 14)));
-  b.onclick = () => { EDT.uniTpl = id || ''; edtTplRender(); };
+  b.onclick = () => {
+    if (b.dataset.kind === 'brand') EDT.brandTpl = id || '';
+    else EDT.uniTpl = id || '';
+    edtTplRender();
+    edtPreviewSync();
+  };
   return b;
 }
 
 async function edtTplRender() {
   const grid = $('edt-tpl-grid');
   const hint = $('edt-tpl-hint');
-  const brandRow = $('edt-tpl-brand-row');
   if (!grid) return;
   grid.innerHTML = '';
-  brandRow.classList.add('hidden');
   if (EDT.format === 'template916' || EDT.format === 'square') {
     if (!EDT.uniTpls.length) {
       try { EDT.uniTpls = (await api('/templates/universal')).templates || []; } catch { EDT.uniTpls = []; }
     }
-    grid.append(edtTplBtn('', 'Tanpa template'));
+    grid.append(edtTplBtn('', 'Tanpa template', null, 'uni'));
     EDT.uniTpls.forEach((t) =>
-      grid.append(edtTplBtn(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`))));
-    hint.textContent = EDT.format === 'template916'
-      ? 'Template Universal + background 9:16 di bawah.'
-      : 'Template Universal untuk format Square.';
-    // tandai pilihan universal yang aktif
-    [...grid.children].forEach((c) => {
-      const on = (c.dataset.tpl || '') === EDT.uniTpl;
-      c.classList.toggle('on', on);
-      c.setAttribute('aria-checked', String(on));
-    });
-  } else {
-    edtPreviewSync();
-    hint.textContent = 'Format ini tidak memakai template thumbnail.';
-    return;
-  }
-  if (EDT.format === 'template916') {
-    // baris kedua: koleksi template background 9:16 (brand)
-    brandRow.classList.remove('hidden');
-    const sel = $('edt-tpl-brand');
-    if (!EDT.brandTpls.length) {
-      try { EDT.brandTpls = (await api('/brand/templates')).templates || []; } catch { EDT.brandTpls = []; }
+      grid.append(edtTplBtn(t.id, t.name, media(`/templates/universal/${encodeURIComponent(t.id)}/file`), 'uni')));
+    if (EDT.format === 'template916') {
+      // kartu visual tambahan: koleksi background template 9:16 (brand)
+      if (!EDT.brandTpls.length) {
+        try { EDT.brandTpls = (await api('/brand/templates')).templates || []; } catch { EDT.brandTpls = []; }
+      }
+      grid.append(el('span', { class: 'edt-tpl-sep' }, 'Background 9:16'));
+      grid.append(edtTplBtn('', 'Tanpa BG', null, 'brand'));
+      EDT.brandTpls.forEach((t) =>
+        grid.append(edtTplBtn(t.id, t.name || t.id, media(`/brand/templates/${t.id}/file`), 'brand')));
+      hint.textContent = 'Template Universal + background 9:16 — klik kartu untuk memilih.';
+    } else {
+      hint.textContent = 'Template Universal untuk format Square — klik kartu untuk memilih.';
     }
-    const cur = sel.value;
-    sel.innerHTML = '<option value="">— Tanpa background —</option>';
-    EDT.brandTpls.forEach((t) => sel.append(el('option', { value: t.id, selected: t.id === cur }, t.name || t.id)));
-    sel.value = EDT.brandTpl || cur || '';
-    sel.onchange = () => { EDT.brandTpl = sel.value; edtPreviewSync(); };
-    EDT.brandTpl = sel.value || EDT.brandTpl;
-    edtPreviewSync();
+  } else {
+    hint.textContent = 'Format ini tidak memakai template thumbnail.';
   }
+  // tandai kartu aktif (uni & brand)
+  [...grid.children].forEach((c) => {
+    if (!c.dataset || !c.dataset.kind) return;
+    const on = c.dataset.kind === 'brand'
+      ? (c.dataset.tpl || '') === EDT.brandTpl
+      : (c.dataset.tpl || '') === EDT.uniTpl;
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-checked', String(on));
+  });
+  edtPreviewSync();
 }
 
 function edtPresetsRender() {

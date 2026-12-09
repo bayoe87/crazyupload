@@ -2847,3 +2847,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   #view-edit.view.on { height: auto; overflow: visible; }
   .edit-strip { min-height: 220px; }
 }
+.edt-tpl-sep {
+  flex: 0 0 auto; align-self: center; font-size: 10px; font-weight: 700;
+  color: var(--faint); letter-spacing: .4px; padding: 0 4px; white-space: nowrap;
+}
