@@ -179,7 +179,8 @@ def _err_message(r):
         return r.text[:200]
 
 
-def chat(provider, model, key, system, user, job, json_mode=True):
+def chat(provider, model, key, system, user, job, json_mode=True,
+         timeout_s=45, max_attempts=3):
     p = PROVIDERS[provider]
     body = {
         "model": model,
@@ -194,12 +195,12 @@ def chat(provider, model, key, system, user, job, json_mode=True):
     from config import api_headers, explain_auth_error
     headers = api_headers(provider, key)
     empty_retry = True
-    # maks 2x retry dengan jeda singkat agar tidak macet lama di rate limit 429
-    for attempt in range(3):
+    # maks `max_attempts`x percobaan dengan jeda singkat agar tidak macet lama di rate limit 429
+    for attempt in range(max_attempts):
         job.check()
         r = httpx.post(p["base"] + "/chat/completions", json=body, headers=headers,
-                       timeout=httpx.Timeout(45, connect=15))
-        if r.status_code == 429 and attempt < 2:
+                       timeout=httpx.Timeout(timeout_s, connect=10))
+        if r.status_code == 429 and attempt < max_attempts - 1:
             time.sleep(2)
             continue
         if r.status_code in (401, 403):
@@ -216,7 +217,7 @@ def chat(provider, model, key, system, user, job, json_mode=True):
                 k in r.text for k in ("json_validate_failed", "response_format", "failed_generation")):
             # mode JSON ditolak / jawaban kosong: ulangi tanpa mode JSON, JSON dibaca manual
             return chat(provider, model, key, system, user, job, json_mode=False)
-        if r.status_code >= 500 and attempt < 2:
+        if r.status_code >= 500 and attempt < max_attempts - 1:
             time.sleep(2)
             continue
         if r.status_code >= 400:
@@ -379,11 +380,186 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
     }]
 
 
+FAST_SYSTEM = """Kamu editor video pendek (TikTok, Reels, Shorts). Dari transkrip ringkas
+(format [detik_mulai] teks per ~15 detik), pilih momen paling layak jadi klip.
+
+Aturan:
+- Klip harus utuh: awal langsung menarik, akhir tuntas.
+- Kalimat pertama klip harus kuat sebagai hook.
+- Lewati sponsor, iklan, ajakan subscribe, salam pembuka/penutup.
+- Klip tidak boleh saling tumpang tindih.
+- Durasi tiap klip sesuai permintaan user (dalam detik).
+
+Skor 0-100: hook (kekuatan 3 detik pertama), flow (keutuhan alur), value (guna/lucu/emosi).
+Judul hook: bahasa sama dengan transkrip, maks 60 karakter, tanpa hashtag/emoji.
+
+Balas HANYA JSON:
+{"clips":[{"start":<detik_mulai>,"end":<detik_selesai>,"hook":<0-100>,"flow":<0-100>,"value":<0-100>,"title":"...","reason":"<1 kalimat>"}]}"""
+
+
+def _compact_lines(units, max_chars=12000):
+    """Satukan unit jadi baris [detik] teks per ~15 detik; perkecil interval
+    otomatis bila total melebihi max_chars agar muat 1 panggilan API."""
+    lines = []
+    cur, cur_s = [], None
+    for u in units:
+        if cur_s is None:
+            cur_s = u["s"]
+        cur.append(u["text"])
+        if u["e"] - cur_s >= 15.0:
+            lines.append((cur_s, u["e"], " ".join(cur)))
+            cur, cur_s = [], None
+    if cur:
+        lines.append((cur_s if cur_s is not None else 0.0, units[-1]["e"], " ".join(cur)))
+    # padatkan: gabung pasangan baris sampai muat
+    while len(lines) > 2:
+        text = "\n".join(f"[{int(s)}] {t}" for s, _e, t in lines)
+        if len(text) <= max_chars:
+            break
+        merged = []
+        for i in range(0, len(lines), 2):
+            a = lines[i]
+            b = lines[i + 1] if i + 1 < len(lines) else (a[1], a[1], "")
+            merged.append((a[0], b[1], (a[2] + " " + b[2]).strip()))
+        lines = merged
+    return lines
+
+
+def _text_at(units, t):
+    """Cuplikan teks transkrip di sekitar detik t untuk judul fallback."""
+    best = ""
+    for u in units:
+        if u["s"] <= t <= u["e"] + 5:
+            best = u["text"]
+            if len(best) > 60:
+                break
+    return best or (units[0]["text"] if units else "")
+
+
+def _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap):
+    """Isi sisa klip secara lokal (tanpa API): segmen ~mid(lo,hi) detik yang
+    tersebar merata dan tidak tumpang tindih dengan klip yang sudah ada."""
+    import bisect
+    starts = [u["s"] for u in units]
+    target = (lo + hi) / 2.0
+    step = max(target * 0.6, total_dur / max(clip_count * 2, 4))
+    t = 0.0
+    guard = 0
+    while len(chosen) < clip_count and t < total_dur - lo and guard < 400:
+        guard += 1
+        i = bisect.bisect_right(starts, t) - 1
+        i = max(0, min(i, len(units) - 1))
+        s = max(0.0, units[i]["s"] - 0.2)
+        e = min(total_dur, s + target)
+        # snap akhir ke ujung unit terdekat
+        j = bisect.bisect_right(starts, e) - 1
+        j = max(i, min(j, len(units) - 1))
+        e = min(total_dur, max(e, units[j]["e"] + 0.3))
+        if e - s < lo * 0.6:
+            t += step
+            continue
+        if e - s > hi:
+            e = s + hi
+        if all(e <= o["start_s"] or s >= o["end_s"] for o in chosen):
+            heat = _heat_max(heatmap, s, e) if heatmap else 0.0
+            total = min(100, round(50 + heat * 40))
+            chosen.append({
+                "start_s": round(s, 3), "end_s": round(e, 3),
+                "peak_s": round(_heatmap_peak_s(heatmap, s, e) or (s + (e - s) * 0.5), 3),
+                "heat_score": round(heat * 100),
+                "score_hook": 50, "score_flow": 50, "score_value": 50,
+                "score_total": total,
+                "hook_title": _text_at(units, s)[:80].strip(),
+                "reason": "Segmen lokal pengisi (AI kurang hasil)",
+                "segments": [],
+            })
+        t += step
+    return chosen
+
+
+def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, job, emit,
+                      heatmap=None, prompt=None):
+    """Satu panggilan Groq saja: transkrip dipadatkan ~15 dtk/baris (<=12rb
+    karakter), timeout 15 dtk, 1 percobaan. Sisa klip diisi lokal."""
+    lo, hi = DURATIONS.get(clip_duration, DURATIONS["30-60"])
+    lines = _compact_lines(units)
+    body = "\n".join(f"[{int(s)}] {t}" for s, _e, t in lines)
+    emit("log", text=f"Groq fast: {len(lines)} baris transkrip dalam 1 panggilan")
+    emit("progress", stage="detect", pct=20,
+         detail="AI membaca seluruh transkrip (1x)")
+    focus = f"FOKUS MOMEN YANG DIMINTA: {prompt}\n" if prompt else ""
+    user = (
+        f"{focus}Durasi tiap klip {lo}-{hi} detik. Pilih maksimal {clip_count} klip terbaik.\n"
+        f"Rentang detik valid: 0 sampai {int(total_dur)}.\n\nTRANSKRIP:\n{body}"
+    )
+    emit("progress", stage="detect", pct=55, detail="AI menganalisis momen")
+    cands = []
+    try:
+        raw = chat("groq", model, key, FAST_SYSTEM, user, job,
+                   timeout_s=15, max_attempts=1)
+        data = parse_json(raw)
+    except (AuthError, Cancelled):
+        raise
+    except Exception as e:  # noqa: BLE001
+        emit("log", text=f"Groq fast gagal ({e}) — isi momen secara lokal")
+        data = {}
+    for c in (data.get("clips") or []):
+        try:
+            s = float(c["start"]); e = float(c["end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (0 <= s < e <= total_dur + 1):
+            continue
+        # rapikan durasi ke lo..hi
+        d = e - s
+        if d > hi:
+            e = s + hi
+        elif d < lo:
+            e = min(total_dur, s + lo)
+        if e - s < lo * 0.5:
+            continue
+        s = max(0.0, s); e = min(total_dur, e)
+        sc = {k: max(0, min(100, int(c.get(k, 50) or 50))) for k in ("hook", "flow", "value")}
+        base_total = sc["hook"] * 0.4 + sc["flow"] * 0.3 + sc["value"] * 0.3
+        heat = _heat_max(heatmap, s, e) if heatmap else 0.0
+        total = min(100, round(base_total * 0.80 + heat * 100 * 0.20)) if heat >= 0.60 else round(base_total)
+        peak_s = _heatmap_peak_s(heatmap, s, e) if heatmap else None
+        if peak_s is None:
+            peak_s = round(max(s, min(max(s, e - 5.0), s + (e - s) * 0.62)), 3)
+        cands.append({
+            "start_s": round(s, 3), "end_s": round(e, 3),
+            "peak_s": peak_s, "heat_score": round(heat * 100),
+            "score_hook": sc["hook"], "score_flow": sc["flow"], "score_value": sc["value"],
+            "score_total": total,
+            "hook_title": (c.get("title") or _text_at(units, s))[:80].strip(),
+            "reason": (c.get("reason") or "")[:300],
+            "segments": [],
+        })
+    emit("progress", stage="detect", pct=85, detail="Menyusun daftar klip")
+    cands.sort(key=lambda c: c["score_total"], reverse=True)
+    chosen = []
+    for c in cands:
+        if all(c["end_s"] <= o["start_s"] or c["start_s"] >= o["end_s"] for o in chosen):
+            chosen.append(c)
+        if len(chosen) >= clip_count:
+            break
+    if len(chosen) < clip_count:
+        emit("log", text=f"AI mengembalikan {len(chosen)} momen — melengkapi {clip_count - len(chosen)} klip secara lokal")
+        _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
+    emit("progress", stage="detect", pct=100)
+    return chosen[:clip_count]
+
+
 def detect(transcript, total_dur, clip_count, clip_duration, provider, model, key, job, emit,
            heatmap=None, prompt=None, compile_mode=False):
     if not key:
         raise RuntimeError(f"API key {PROVIDERS[provider]['label']} belum diisi. Buka Pengaturan.")
     units = build_units(transcript["words"])
+    # Groq non-kompilasi: 1 panggilan cepat + isi lokal (anti macet 429)
+    if provider == "groq" and not compile_mode:
+        prompt = (prompt or "").strip()[:300]
+        return _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key,
+                                 job, emit, heatmap=heatmap, prompt=prompt)
     win_limit = PROVIDER_WINDOW_WORDS.get(provider, WINDOW_WORDS)
     wins = windows(units, limit=win_limit)
     if provider == "groq":
