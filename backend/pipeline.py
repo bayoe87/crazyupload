@@ -246,7 +246,7 @@ def create_session(params: dict) -> dict:
         tmode = "groq"
     if tmode not in ("offline", "groq"):
         tmode = "groq"
-    clip_count = max(1, min(10, int(params.get("clip_count") or st.get("clip_count") or 5)))
+    clip_count = max(1, min(20, int(params.get("clip_count") or st.get("clip_count") or 5)))
     clip_dur = params.get("clip_duration") or st.get("clip_duration") or "30-60"
     if clip_dur not in ("30", "60", "90", "30-60", "60-90"):
         clip_dur = "30-60"
@@ -542,34 +542,40 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     target_total = {"30": 35.0, "60": 65.0, "90": 90.0, "30-60": 55.0, "60-90": 85.0}.get(s["clip_duration"], 60.0)
     per_src_cap = max(8.0, min(35.0, (target_total / max(1, n)) * 1.15))
     per_src_dur = "30" if per_src_cap <= 35.0 else "30-60"
+    # Jumlah momen per link: mode kompilasi = 1 (digabung 1 klip),
+    # mode biasa = clip_count user (1-20) per link.
+    picks_per_src = 1 if opts.get("compile_mode") else max(1, min(20, int(s["clip_count"] or 1)))
     picks = []
     for i, item in enumerate(sources):
         job.check()
         progress(sid, "detect", round(i * 75 / n, 1), f"AI mencari momen video {i + 1} dari {n}", force=True)
+        chosen_list = []
         try:
             found = detect(
-                item["tr"], item["info"]["duration"], 1, per_src_dur,
+                item["tr"], item["info"]["duration"], picks_per_src, per_src_dur,
                 s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                 heatmap=item["heatmap"], prompt=prompt, compile_mode=False,
             )
-            chosen = found[0]
+            chosen_list = list(found or [])[:picks_per_src]
         except Cancelled:
             raise
         except Exception as e:  # noqa: BLE001
             log_line(sid, f"Sumber {i + 1}/{n}: deteksi AI dilewati ({e}), pakai potongan awal.")
+        if not chosen_list:
             dur_s = float(item["info"]["duration"] or 15.0)
-            chosen = {
+            chosen_list = [{
                 "start_s": 0.0, "end_s": min(dur_s, per_src_cap),
                 "score_total": 75, "score_hook": 75, "score_flow": 75, "score_value": 75,
                 "heat_score": 0, "hook_title": item["title"][:80], "reason": "",
-            }
-        ss = max(0.0, float(chosen["start_s"]))
-        ee = min(float(item["info"]["duration"] or chosen["end_s"]), float(chosen["end_s"]))
-        if ee - ss > per_src_cap:
-            ee = ss + per_src_cap
-        if ee - ss < 1.5:
-            ee = min(float(item["info"]["duration"] or ss + 5.0), ss + 5.0)
-        picks.append((item, chosen, round(ss, 3), round(ee, 3)))
+            }]
+        for chosen in chosen_list:
+            ss = max(0.0, float(chosen["start_s"]))
+            ee = min(float(item["info"]["duration"] or chosen["end_s"]), float(chosen["end_s"]))
+            if ee - ss > per_src_cap:
+                ee = ss + per_src_cap
+            if ee - ss < 1.5:
+                ee = min(float(item["info"]["duration"] or ss + 5.0), ss + 5.0)
+            picks.append((item, chosen, round(ss, 3), round(ee, 3)))
 
     # 4. potong & normalisasi tiap segmen lalu gabungkan jadi 1 master video sumber
     progress(sid, "detect", 80.0, f"Menggabungkan {len(picks)} potongan sumber", force=True)
@@ -634,29 +640,56 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     db.exec_("INSERT OR REPLACE INTO transcripts(session_id, engine, words, segments, created_at) VALUES(?,?,?,?,?)",
              (sid, engine_lbl, json.dumps(merged_words), json.dumps(merged_tr_segs), db.now()))
 
-    avg_sc = round(sum(p[1].get("score_total", 80) for p in picks) / max(1, len(picks)))
-    avg_hook = round(sum(p[1].get("score_hook", avg_sc) for p in picks) / max(1, len(picks)))
-    avg_flow = round(sum(p[1].get("score_flow", avg_sc) for p in picks) / max(1, len(picks)))
-    avg_val = round(sum(p[1].get("score_value", avg_sc) for p in picks) / max(1, len(picks)))
     src_channels = list(dict.fromkeys(it.get("channel") for it, _c, _s, _e in picks if it.get("channel")))
     src_channel = " + ".join(src_channels)[:80]
-    hook_title = (picks[0][1].get("hook_title") or session_title)[:80]
-    reason = f"Gabungan momen terbaik dari {len(picks)} link video ({round(total_dur)} dtk)" + (f" · {prompt}" if prompt else "")
 
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
-    db.exec_(
+    clip_row = (
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
         "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-        (db.new_id(), sid, 1, 0.0, round(total_dur, 3), avg_sc, avg_hook, avg_flow, avg_val,
-         0, reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
-         opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
-         opts.get("hook_clip_on", 0), clip_segs[0]["s"],
-         json.dumps(clip_segs, ensure_ascii=False), fo_json, db.now(), db.now()),
     )
-    log_line(sid, f"Multi-Link siap: {len(picks)} segmen digabung ({total_dur:.1f} dtk, {len(merged_words)} kata)")
+
+    def _score(chosen, key, default=80):
+        try:
+            return int(round(max(0.0, min(100.0, float(chosen.get(key) or default)))))
+        except (TypeError, ValueError):
+            return default
+
+    if opts.get("compile_mode") or len(picks) == 1 and len(sources) == 1:
+        # Mode kompilasi / single-link: 1 klip mencakup seluruh segmen gabungan.
+        avg_sc = round(sum(p[1].get("score_total", 80) for p in picks) / max(1, len(picks)))
+        avg_hook = round(sum(p[1].get("score_hook", avg_sc) for p in picks) / max(1, len(picks)))
+        avg_flow = round(sum(p[1].get("score_flow", avg_sc) for p in picks) / max(1, len(picks)))
+        avg_val = round(sum(p[1].get("score_value", avg_sc) for p in picks) / max(1, len(picks)))
+        hook_title = (picks[0][1].get("hook_title") or session_title)[:80]
+        reason = f"Gabungan momen terbaik dari {len(picks)} link video ({round(total_dur)} dtk)" + (f" · {prompt}" if prompt else "")
+        db.exec_(clip_row, (
+            db.new_id(), sid, 1, 0.0, round(total_dur, 3), avg_sc, avg_hook, avg_flow, avg_val,
+            0, reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
+            opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
+            opts.get("hook_clip_on", 0), clip_segs[0]["s"],
+            json.dumps(clip_segs, ensure_ascii=False), fo_json, db.now(), db.now()),
+        )
+    else:
+        # Mode multi-link biasa: 1 klip per segmen (momen) dari tiap link.
+        for rank, ((item, chosen, _ss, _ee), seg) in enumerate(zip(picks, clip_segs), start=1):
+            hook_title = (chosen.get("hook_title") or item["title"] or session_title)[:80]
+            reason = f"Momen {rank} dari {item['title'][:60]}" + (f" · {prompt}" if prompt else "")
+            ch = (item.get("channel") or "")[:80] or None
+            db.exec_(clip_row, (
+                db.new_id(), sid, rank, seg["s"], seg["e"],
+                _score(chosen, "score_total"), _score(chosen, "score_hook"),
+                _score(chosen, "score_flow"), _score(chosen, "score_value"),
+                int(round(max(0.0, min(100.0, float(chosen.get("heat_score") or 0))))),
+                reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
+                opts["resolution"], ch, "pending", opts["caption_style_id"], opts["title_overlay"],
+                opts.get("hook_clip_on", 0), seg["s"],
+                json.dumps([seg], ensure_ascii=False), fo_json, db.now(), db.now()),
+            )
+    log_line(sid, f"Multi-Link siap: {len(picks)} klip dari {len(sources)} sumber ({total_dur:.1f} dtk total, {len(merged_words)} kata)")
     _maybe_translate_clips(sid, s, opts, merged_words, total_dur, job)
     emit(sid, "clips")
 

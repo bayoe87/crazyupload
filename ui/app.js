@@ -686,20 +686,27 @@ function updateMoreSummary() {
   const label = d.includes('-') ? `${d.replace('-', '–')} dtk` : `${d} dtk`;
   const links = parseUrlLines();
   const multi = links.length > 1 && !filePath;
-  const compile = $('compile-mode').checked || multi;
+  const compile = $('compile-mode').checked;
   $('count').disabled = compile;
+  const n = Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5));
   const compileHint = $('compile-hint');
   if (compileHint) compileHint.textContent = multi
-    ? `Multi-Link aktif (${links.length} video): momen terbaik tiap video digabung jadi 1 klip.`
+    ? (compile
+      ? 'Semua potongan yang cocok di seluruh video akan dijahit jadi 1 klip.'
+      : `Multi-Link aktif (${links.length} video): ${n} klip per video, hasil digabung satu sesi.`)
     : compile
       ? 'Semua potongan yang cocok di seluruh video akan dijahit jadi 1 klip.'
       : 'Kosongkan untuk cari momen viral otomatis seperti biasa.';
-  const n = Math.max(1, Math.min(10, parseInt($('count').value, 10) || 5));
   const lang = $('lang').value;
   const langTxt = lang === 'id' ? ' · Indonesia' : lang === 'en' ? ' · Inggris' : '';
-  $('more-sum').textContent = `Durasi ${label} · ${multi ? `${links.length} link → 1 klip` : compile ? '1 klip kompilasi' : `${n} klip`} · ${$('res').selectedOptions[0].textContent}${langTxt}`;
+  $('more-sum').textContent = `Durasi ${label} · ${multi ? (compile ? '1 klip kompilasi' : `${links.length} link × ${n} klip`) : compile ? '1 klip kompilasi' : `${n} klip`} · ${$('res').selectedOptions[0].textContent}${langTxt}`;
 }
 ['count', 'res', 'lang'].forEach((id) => $(id).addEventListener('input', updateMoreSummary));
+// validasi batas 1-20 hanya saat blur (tidak mengganggu ketikan)
+$('count').addEventListener('blur', () => {
+  $('count').value = Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5));
+  updateMoreSummary();
+});
 $('compile-mode').addEventListener('change', updateMoreSummary);
 
 // ---------- kesiapan + tombol utama ----------
@@ -751,12 +758,12 @@ $('run').onclick = async () => {
   $('run').disabled = true;
   try {
     const multi = links.length > 1;
-    const compile = $('compile-mode').checked || multi;
+    const compile = $('compile-mode').checked;
     const options = {
       url: url || null,
       urls: multi ? links : null,
       file_path: url || isWeb ? null : filePath,
-      clip_count: compile ? 1 : Math.max(1, Math.min(10, parseInt($('count').value, 10) || 5)),
+      clip_count: compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5)),
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
       uni_template: UNI.template || null,

@@ -519,8 +519,8 @@ def create_session(body: SessionIn):
         raise HTTPException(400, "durasi klip tidak dikenal")
     if body.subtitle_lang is not None and body.subtitle_lang.strip().lower() not in SUBTITLE_LANGS:
         raise HTTPException(400, "bahasa terjemahan subtitle tidak dikenal")
-    if body.clip_count is not None and not 1 <= body.clip_count <= 10:
-        raise HTTPException(400, "Jumlah klip 1 sampai 10")
+    if body.clip_count is not None and not 1 <= body.clip_count <= 20:
+        raise HTTPException(400, "Jumlah klip 1 sampai 20")
     if body.transcribe_mode:
         if body.transcribe_mode in ("online", "gemini"):
             body.transcribe_mode = "groq"
