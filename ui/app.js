@@ -468,13 +468,25 @@ function renderPvCards() {
   }
   pvItems.forEach((it, i) => {
     const m = it.meta || {};
-    const img = el('img', { alt: '', referrerpolicy: 'no-referrer' });
-    const card = el('div', { class: 'pv-card', role: 'button', tabindex: '0' },
-      el('div', { class: 'pv-card-media' },
+    const img = el('img', {
+      alt: '', referrerpolicy: 'no-referrer',
+      style: 'width: 120px !important; height: 68px !important; max-width: none !important; object-fit: cover; display: block;',
+    });
+    const card = el('div', {
+      class: 'pv-card', role: 'button', tabindex: '0',
+      style: 'display: flex; flex-direction: row; align-items: center; gap: 10px;',
+    },
+      el('div', {
+        class: 'pv-card-media',
+        style: 'flex: 0 0 120px; width: 120px; height: 68px; min-width: 120px; max-width: 120px; border-radius: 6px; overflow: hidden; position: relative;',
+      },
         el('span', { class: 'pv-num' }, `#${i + 1}`),
         img,
         fmtDurClock(m.duration) ? el('span', { class: 'pv-durb' }, fmtDurClock(m.duration)) : null),
-      el('div', { class: 'pv-card-info' },
+      el('div', {
+        class: 'pv-card-info',
+        style: 'flex: 1; min-width: 0; overflow: hidden;',
+      },
         el('b', { class: 'pv-card-title' }, m.title || '(tanpa judul)'),
         el('span', { class: 'hint' }, m.channel || '—'),
         el('span', { class: `pv-st${it.dup ? ' warn' : it.cached ? ' ok' : ''}` },

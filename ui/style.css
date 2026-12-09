@@ -2026,11 +2026,11 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .pv-card:hover { border-color: var(--accent); }
 .pv-card.active { border-color: var(--accent); background: var(--input-focus, rgba(255,255,255,.05)); }
 .pv-card-media {
-  position: relative; flex: 0 0 112px; width: 112px; height: 63px;
+  position: relative; flex: 0 0 120px; width: 120px; height: 68px;
   aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px;
 }
 .pv-card-media img {
-  width: 100%; height: 100%; object-fit: cover; display: block;
+  width: 100%; height: 100%; max-width: none; object-fit: cover; display: block;
   background: #000;
 }
 .pv-card-media .pv-num {
