@@ -440,17 +440,19 @@ def _facebook_name_from_history() -> str:
                                flags=re.IGNORECASE).strip()
                     if not t or t.lower() in ("facebook", "log in", "masuk", "notifications"):
                         continue
+                    # judul halaman profil yang sudah dibersihkan -> langsung pakai
+                    if t.lower() not in ("facebook", "log in", "masuk"):
+                        return t[:80]
+                    # fallback segmen URL profil (termasuk profile.php?id=NNN)
+                    if "profile.php?id=" in (url or ""):
+                        return "Facebook Profile"
                     m2 = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
                     seg = (m2.group(1) if m2 else "").split("?")[0].lower()
                     bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
-                           "help", "policies", "privacy", "terms", "settings", "profile.php",
+                           "help", "policies", "privacy", "terms", "settings",
                            "reel", "reels", "photo", "photo.php", "hashtag", "pages"}
                     if seg and seg not in bad and not seg.isdigit():
-                        if t.lower() in ("facebook",):
-                            return seg[:80]
-                        return t[:80]
-                    if t.lower() not in ("facebook",):
-                        return t[:80]
+                        return seg[:80]
             except Exception:  # noqa: BLE001
                 continue
             finally:

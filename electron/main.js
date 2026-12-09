@@ -144,9 +144,9 @@ ipcMain.handle('app:relaunch', () => { stopBackend(); app.relaunch(); app.exit(0
 // ---------- Login sosmed via Chrome/Edge asli (tanpa Playwright, lolos keamanan Google) ----------
 const SOCIAL_URLS = {
   youtube: 'https://studio.youtube.com',
-  facebook: 'https://www.facebook.com',
+  facebook: 'https://www.facebook.com/me',
   instagram: 'https://www.instagram.com',
-  tiktok: 'https://www.tiktok.com/tiktokstudio/upload',
+  tiktok: 'https://www.tiktok.com/tiktokstudio',
 };
 const CHROME_CANDIDATES = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
