@@ -1241,11 +1241,10 @@ function renderHistoryList() {
               body: { video_id: vid || undefined, url: s.source_url || undefined,
                       title: s.title || undefined, exclude_id: s.id },
             }).catch(() => {});
-            await api(`/sessions/${s.id}/retry`, { method: 'POST' });
-            // perbarui lokal: item pindah ke antrean -> badge Gagal langsung -1
-            const it = HV.sessions.find((x) => x.id === s.id);
-            if (it) it.stage = 'queued';
-            HV.sessions = HV.sessions.filter((x) => x.id !== s.id || x.stage === 'queued');
+            // retry-fresh: sesi gagal dihapus permanen dari DB, sesi baru dibuat
+            const ns = await api(`/sessions/${s.id}/retry-fresh`, { method: 'POST' });
+            HV.sessions = HV.sessions.filter((x) => x.id !== s.id);
+            if (ns && ns.id) HV.sessions.unshift(ns);
             renderHistoryList();
             toast('Proses diulang — dipantau di halaman Proses.');
             show('process');

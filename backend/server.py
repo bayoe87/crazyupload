@@ -871,6 +871,57 @@ def retry_session(sid: str):
     return {"ok": True}
 
 
+@app.post("/sessions/{sid}/retry-fresh")
+def retry_fresh(sid: str):
+    """Coba Lagi permanen: hapus sesi gagal lama dari DB lalu buat sesi baru
+    dengan pengaturan yang sama — item Gagal langsung hilang dari riwayat."""
+    s = db.one("SELECT * FROM sessions WHERE id=?", (sid,))
+    if not s:
+        raise HTTPException(404, "sesi tidak ada")
+    if s["stage"] not in ("error", "cancelled"):
+        raise HTTPException(400, "Sesi ini tidak sedang gagal atau dibatalkan")
+    opts = json.loads(s.get("opts") or "{}")
+    ts = opts.get("title_style") or {}
+    payload = {
+        "url": s.get("source_url"),
+        "file_path": s.get("source_path") if s.get("source_type") == "file" else None,
+        "clip_count": s.get("clip_count"),
+        "clip_duration": s.get("clip_duration"),
+        "format": opts.get("format"),
+        "resolution": opts.get("resolution"),
+        "subtitle_on": opts.get("subtitle_on"),
+        "subtitle_lang": opts.get("subtitle_lang"),
+        "gaming_split": opts.get("gaming_split"),
+        "caption_style_id": opts.get("caption_style_id"),
+        "title_overlay": opts.get("title_overlay"),
+        "hook_clip_on": opts.get("hook_clip_on"),
+        "prompt": opts.get("prompt"),
+        "compile_mode": opts.get("compile_mode"),
+        "output_dest": opts.get("output_dest"),
+        "provider": s.get("provider"),
+        "model": s.get("model"),
+        "transcribe_mode": s.get("transcribe_mode"),
+        "language": s.get("language"),
+        "output_dir": s.get("output_dir"),
+        # petakan title_style nested -> parameter flat create_session
+        "title_font": ts.get("font"),
+        "title_size": ts.get("size"),
+        "title_color": ts.get("color"),
+        "title_fx": ts.get("fx"),
+        "creator_logo": ts.get("creator_logo"),
+        "logo_size": ts.get("logo_size"),
+        "channel_names": ts.get("channels"),
+        "uni_template": ts.get("uni_template"),
+    }
+    pipeline.cancel(sid)
+    pipeline.cleanup_work(sid)
+    db.exec_("DELETE FROM sessions WHERE id=?", (sid,))
+    try:
+        return pipeline.create_session(payload)
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+
+
 _STAGE_ORDER = ["fetch", "transcribe", "detect", "render"]
 _STAGE_W = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10, "render": 0.45}
 
