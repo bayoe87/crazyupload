@@ -1156,17 +1156,58 @@ function statusChip(s) {
   return el('span', { class: 'st' }, s.stage);
 }
 
-async function loadHistory() {
+// ---------- Hasil video: tab Berhasil / Gagal ----------
+
+const HV = { tab: 'ok', sessions: [] };
+const hvIsFail = (s) => ['error', 'cancelled'].includes(s.stage);
+
+function hvBindTabs() {
+  document.querySelectorAll('.hv-tabs [data-hv]').forEach((b) => {
+    if (b._hvBound) return;
+    b._hvBound = true;
+    b.onclick = () => {
+      HV.tab = b.dataset.hv;
+      document.querySelectorAll('.hv-tabs [data-hv]').forEach((x) => {
+        const on = x === b;
+        x.classList.toggle('on', on);
+        x.setAttribute('aria-selected', String(on));
+      });
+      renderHistoryList();
+    };
+  });
+  const del = $('hv-del-fail');
+  if (del && !del._hvBound) {
+    del._hvBound = true;
+    del.onclick = async () => {
+      const fails = HV.sessions.filter(hvIsFail);
+      if (!fails.length) return;
+      if (!confirm(`Hapus ${fails.length} proses gagal dari daftar?`)) return;
+      for (const s of fails) {
+        try { await api(`/sessions/${s.id}`, { method: 'DELETE' }); } catch { /* lanjut */ }
+      }
+      toast(`${fails.length} proses gagal dihapus.`);
+      loadHistory();
+    };
+  }
+}
+
+function renderHistoryList() {
   const box = $('history-list');
   box.innerHTML = '';
-  let data;
-  try { data = await api('/sessions'); } catch (e) { return toast(e.message, true); }
-  if (!data.sessions.length) {
-    box.append(el('div', { class: 'empty' }, el('p', {}, 'Belum ada sesi. Klip yang kamu buat akan tersimpan di sini.'),
-      el('button', { class: 'primary', onclick: () => show('create') }, 'Buat klip pertama')));
+  const fails = HV.sessions.filter(hvIsFail);
+  const oks = HV.sessions.filter((s) => !hvIsFail(s));
+  const on = HV.tab === 'fail' ? fails : oks;
+  const okN = $('hv-ok-n'); if (okN) okN.textContent = String(oks.length);
+  const fN = $('hv-fail-n'); if (fN) fN.textContent = String(fails.length);
+  const delAll = $('hv-del-fail');
+  if (delAll) delAll.classList.toggle('hidden', !fails.length);
+  if (!on.length) {
+    box.append(el('div', { class: 'empty' }, el('p', {},
+      HV.tab === 'fail' ? 'Tidak ada proses yang gagal' : 'Belum ada video yang berhasil diproses'),
+      HV.tab === 'ok' ? el('button', { class: 'primary', onclick: () => show('create') }, 'Buat klip pertama') : null));
     return;
   }
-  for (const s of data.sessions) {
+  for (const s of on) {
     const img = s.cover_clip ? el('img', { src: media(`/clips/${s.cover_clip}/thumb`), alt: '' }) : el('div', { class: 'noimg' });
     const del = el('button', {
       class: 'ghost sm', 'aria-label': 'Hapus sesi',
@@ -1178,15 +1219,38 @@ async function loadHistory() {
       },
     }, 'Hapus');
     const when = new Date(s.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const acts = [del];
+    if (hvIsFail(s)) {
+      acts.unshift(el('button', {
+        class: 'primary sm', type: 'button',
+        onclick: async (ev) => {
+          ev.stopPropagation();
+          try {
+            await api(`/sessions/${s.id}/retry`, { method: 'POST' });
+            toast('Proses diulang — dipantau di halaman Proses.');
+            show('process');
+            pollActive();
+          } catch (e) { toast(e.message, true); }
+        },
+      }, 'Coba Lagi'));
+    }
+    const meta = el('div', { class: 'meta' },
+      el('div', { class: 't' }, s.title || s.source_url || s.source_path || 'Tanpa judul'),
+      el('div', { class: 'hint' }, [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null,
+        hvIsFail(s) && s.error ? String(s.error).slice(0, 80) : null].filter(Boolean).join(' · ')));
     box.append(el('div', { class: 'item', role: 'button', tabindex: '0', onclick: () => openSession(s.id),
       onkeydown: (ev) => { if (ev.key === 'Enter') openSession(s.id); } },
-      img,
-      el('div', { class: 'meta' },
-        el('div', { class: 't' }, s.title || s.source_url || s.source_path || 'Tanpa judul'),
-        el('div', { class: 'hint' }, [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null].filter(Boolean).join(' · '))),
-      statusChip(s),
-      del));
+      img, meta, statusChip(s), ...acts));
   }
+}
+
+async function loadHistory() {
+  hvBindTabs();
+  try {
+    const data = await api('/sessions?limit=100');
+    HV.sessions = data.sessions || [];
+  } catch (e) { return toast(e.message, true); }
+  renderHistoryList();
 }
 
 // ---------- pengaturan ----------

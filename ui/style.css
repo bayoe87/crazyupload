@@ -2056,6 +2056,12 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .pick-row > span:nth-of-type(1) { color: #f8fafc; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
 .pick-badge { margin-left: auto; flex: none; }
 .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
+
+/* ===== Hasil video: tab Berhasil / Gagal ===== */
+.hv-head { margin-bottom: 4px; }
+.hv-tabs { margin: 10px 0 14px; }
+.hv-tabs .badge { margin-left: 6px; background: rgba(120,140,255,.15); color: #aab6ff; }
+.hv-tabs .tab-btn.on .badge { background: rgba(0,0,0,.18); color: inherit; }
 .lv-info { background: rgba(120,140,255,.15); color: #aab6ff; }
 .lv-warn { background: rgba(255,190,60,.15); color: #ffd166; }
 .lv-error { background: rgba(251,113,133,.15); color: #fb8a9d; }
