@@ -4708,13 +4708,7 @@ function upResetForm() {
   $('upa-title').textContent = 'Tambah Akun Baru';
   upCredFields('youtube');
 }
-$('up-acc-new').onclick = () => {
-  upResetForm();
-  $('up-acc-form').classList.remove('hidden');
-  const nm = $('upa-name');
-  nm.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  setTimeout(() => nm.focus(), 80);
-};
+$('up-acc-new').onclick = () => { upCmOpen(); };
 $('upa-cancel').onclick = () => {
   upResetForm();
   $('up-acc-form').classList.add('hidden');
@@ -4909,6 +4903,91 @@ async function upLoadLogs() {
     }
   } catch (e) { /* abaikan */ }
 }
+
+
+
+// ---------- Popup Hubungkan Akun (4 logo platform -> browser eksternal) ----------
+const UP_CONNECT = {
+  youtube: {
+    label: 'YouTube',
+    url: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://studio.youtube.com',
+    svg: '<svg viewBox="0 0 24 24"><path fill="#FF0000" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/></svg>',
+  },
+  facebook: {
+    label: 'Facebook',
+    url: 'https://www.facebook.com/login',
+    svg: '<svg viewBox="0 0 24 24"><path fill="#1877F2" d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>',
+  },
+  instagram: {
+    label: 'Instagram',
+    url: 'https://www.instagram.com/accounts/login/',
+    svg: '<svg viewBox="0 0 24 24"><defs><linearGradient id="ig-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".35" stop-color="#FA7E1E"/><stop offset=".6" stop-color="#D62976"/><stop offset=".85" stop-color="#962FBF"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect x="2" y="2" width="20" height="20" rx="6" fill="url(#ig-g)"/><circle cx="12" cy="12" r="4.5" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.3" fill="#fff"/></svg>',
+  },
+  tiktok: {
+    label: 'TikTok',
+    url: 'https://www.tiktok.com/login',
+    svg: '<svg viewBox="0 0 24 24"><path fill="#25F4EE" d="M16.6 3c.4 2.3 1.9 3.8 4.4 4v3.1c-1.7 0-3.2-.5-4.4-1.4v6.6a5.9 5.9 0 1 1-5.9-5.9c.3 0 .7 0 1 .1v3.2a2.8 2.8 0 1 0 2 2.6V3h3z"/><path fill="#FE2C55" d="M16.6 3c.4 2.3 1.9 3.8 4.4 4v3.1c-1.7 0-3.2-.5-4.4-1.4v6.6a5.9 5.9 0 1 1-5.9-5.9c.3 0 .7 0 1 .1v3.2a2.8 2.8 0 1 0 2 2.6V3h3z" opacity=".85"/></svg>',
+  },
+};
+let UP_CM = { platform: null };
+
+function upCmOpen() {
+  UP_CM.platform = null;
+  $('upcm-stage1').classList.remove('hidden');
+  $('upcm-stage2').classList.add('hidden');
+  $('upcm-name').value = '';
+  const grid = $('upcm-grid');
+  grid.innerHTML = '';
+  for (const [key, p] of Object.entries(UP_CONNECT)) {
+    const b = el('button', { class: 'upcm-btn', type: 'button', onclick: () => upCmPick(key) });
+    b.innerHTML = p.svg;
+    b.append(el('span', {}, p.label), el('small', {}, 'Klik untuk login di browser'));
+    grid.append(b);
+  }
+  $('up-connect-modal').classList.remove('hidden');
+}
+
+function upCmPick(platform) {
+  UP_CM.platform = platform;
+  const p = UP_CONNECT[platform];
+  // buka browser default PC via Electron shell.openExternal
+  const url = p.url;
+  if (window.klipku && K.openExternal) K.openExternal(url).catch(() => {});
+  else window.open(url, '_blank');
+  $('upcm-confirm').innerHTML =
+    `Browser telah dibuka untuk menghubungkan akun <b>${p.label}</b>. ` +
+    'Setelah selesai login di browser, pastikan nama akun/channel sudah diisi lalu klik <b>Hubungkan &amp; Simpan</b>.';
+  $('upcm-stage1').classList.add('hidden');
+  $('upcm-stage2').classList.remove('hidden');
+}
+
+async function upCmSave() {
+  const platform = UP_CM.platform;
+  const name = $('upcm-name').value.trim();
+  if (!name) return toast('Isi Nama / Label Akun dulu.', true);
+  const body = { platform, name, credentials: {}, daily_quota: 20, enabled: true };
+  try {
+    const r = await api('/api/social-accounts', { method: 'POST', body });
+    const rows = upLsRead().filter((x) => x.id !== (r && r.id));
+    rows.push({ ...(r || {}), used_today: 0, connected: true });
+    upLsWrite(rows);
+    UP.accounts = rows;
+    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+    $('up-connect-modal').classList.add('hidden');
+    toast('Akun berhasil disimpan!', false);
+    upLoadAccounts();
+  } catch (e) { toast('Gagal menyimpan akun: ' + e.message, true); }
+}
+
+$('upcm-save').onclick = upCmSave;
+$('upcm-back').onclick = () => {
+  $('upcm-stage2').classList.add('hidden');
+  $('upcm-stage1').classList.remove('hidden');
+};
+$('upcm-close').onclick = () => $('up-connect-modal').classList.add('hidden');
+$('up-connect-modal').addEventListener('click', (e) => {
+  if (e.target === $('up-connect-modal')) $('up-connect-modal').classList.add('hidden');
+});
 
 $('upq-filter').addEventListener('change', upLoadQueue);
 $('upq-refresh').onclick = () => loadSchedule();

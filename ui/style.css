@@ -2662,3 +2662,43 @@ html[data-theme="cobalt"] #create-presets .nm, html[data-theme="cobalt"] #ed-pre
 html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-presets .nm, html[data-theme="crimson"] .presets .nm {
   color: #CBD5E1 !important; font-size: 11px !important; font-weight: 500 !important; opacity: 1 !important;
 }
+
+/* Popup Hubungkan Akun */
+.upcm-card { max-width: 560px; }
+.upcm-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-top: 14px;
+}
+.upcm-card .lbl { display: block; margin-bottom: 6px; }
+.upcm-card input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--glass-input);
+  color: var(--text);
+}
+.upcm-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px 12px 18px;
+  border-radius: 18px;
+  border: 1.5px solid var(--line);
+  background: var(--glass);
+  color: var(--text-strong);
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease;
+}
+.upcm-btn:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+.upcm-btn svg { width: 46px; height: 46px; display: block; }
+.upcm-btn small { font-weight: 500; color: var(--muted); font-size: 11px; }

@@ -1170,6 +1170,31 @@
   </div>
 </div>
 
+
+<!-- Popup pilih platform untuk Tambah Akun -->
+<div id="up-connect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="upcm-title">
+  <div class="modal-card upcm-card">
+    <div id="upcm-stage1">
+      <h2 id="upcm-title">Hubungkan Akun Media Sosial</h2>
+      <p class="hint">Pilih platform lalu login di browser yang terbuka.</p>
+      <label class="lbl" for="upcm-name">Nama / Label Akun (misal: Channel 1)</label>
+      <input id="upcm-name" maxlength="80" placeholder="mis. Channel Utama" autocomplete="off">
+      <div class="upcm-grid" id="upcm-grid"></div>
+    </div>
+    <div id="upcm-stage2" class="hidden">
+      <h2 id="upcm-title2">Hubungkan akun</h2>
+      <p class="hint" id="upcm-confirm">Browser telah dibuka untuk menghubungkan akun. Setelah selesai login di browser, pastikan nama akun/channel sudah diisi lalu klik Hubungkan &amp; Simpan.</p>
+      <div class="row mt wrap" style="justify-content:flex-end;gap:8px">
+        <button class="ghost" id="upcm-back" type="button">Kembali</button>
+        <button class="primary" id="upcm-save" type="button">Hubungkan &amp; Simpan</button>
+      </div>
+    </div>
+    <div class="row mt" style="justify-content:flex-end">
+      <button class="ghost sm" id="upcm-close" type="button">Tutup</button>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <script src="app.js"></script>
 <script src="exports.js"></script>
