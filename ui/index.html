@@ -31,7 +31,7 @@
   <button class="nav" data-view="schedule">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
   </button>
-  <button class="nav" data-view="theme">
+  <button class="nav hidden" data-view="theme" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg><span>Tema</span>
   </button>
   <button class="active-job hidden" id="active-job" type="button">
@@ -52,8 +52,8 @@
     </button>
     <div class="theme-bar" id="theme-switcher" role="radiogroup" aria-label="Tema tampilan">
       <button type="button" data-theme="dark" class="on" title="Obsidian Dark">Dark</button>
-      <button type="button" data-theme="glass" title="Liquid Glass">Glass</button>
-      <button type="button" data-theme="light" title="Liquid Glass iOS">Liquid Glass</button>
+      <button type="button" data-theme="glass" title="Glass">Glass</button>
+      <button type="button" data-theme="liquid" title="Liquid Glass iOS">Liquid Glass</button>
     </div>
     <div class="ver" id="ver"></div>
   </div>
@@ -378,7 +378,7 @@
           <b>Glass</b>
           <small>Transparan, gradasi teal & biru es, nuansa modern.</small>
         </button>
-        <button type="button" class="theme-card" data-theme="light">
+        <button type="button" class="theme-card" data-theme="liquid">
           <span class="tc-swatch" style="background:linear-gradient(135deg,#bfdbfe,#f8fafc,#e0e7ff)"></span>
           <b>Liquid Glass</b>
           <small>Kaca bening iOS dengan latar langit-perak bercahaya.</small>
