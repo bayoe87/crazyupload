@@ -500,6 +500,8 @@ function focusPrompt() {
 
 function titleStyleOpts() {
   const o = {};
+  // font/warna judul khusus kanvas putih Template Universal — jangan kirim untuk format lain
+  if (!['template916', 'square'].includes(fmtChoice.get())) return o;
   const f = $('tpl-font') && $('tpl-font').value;
   const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
   const c = $('tpl-color') && $('tpl-color').value;
@@ -1206,8 +1208,8 @@ function fillFontSelects() {
 
 const UNI = { template: '', logoPath: '' };
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
-// posisi % kanvas 1080×1920: baris1 Y=1345 (70.0%), baris2 Y=1485 (77.3%)
-const UNI_SOC_POS = { youtube: [15.5, 70.0], facebook: [58.5, 70.0], instagram: [15.5, 77.3], tiktok: [58.5, 77.3] };
+// posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
+const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
 
 function uniChannelNames() {
   const o = {};
@@ -1283,6 +1285,9 @@ async function loadUniversal() {
 function drawUniPreview() {
   const stage = $('uni-stage');
   if (!stage) return;
+  // kanvas virtual 1080×1920 diskalakan proporsional terhadap lebar wrapper
+  const cv = $('uni-canvas');
+  if (cv) cv.style.transform = `scale(${(stage.clientWidth / 1080).toFixed(4)})`;
   const bg = $('uni-bg');
   if (UNI.template) {
     const src = media(`/templates/universal/${encodeURIComponent(UNI.template)}/file`);
@@ -1301,17 +1306,17 @@ function drawUniPreview() {
   tt.textContent = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle : 'Judul video sumber';
   const font = ($('tpl-font') && $('tpl-font').value) || '';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 76;
-  const color = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
+  const color = ($('tpl-color') && $('tpl-color').value) || '#111111';
   if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
   else tt.style.fontFamily = '';
-  tt.style.color = color;
-  // auto-fit: kecilkan font sampai teks muat di kotak putih (tinggi 13.54% kanvas)
+  tt.style.color = color || '#111111';
+  // ukuran font = px pada kanvas 1920px tinggi; auto-fit agar muat di kotak 890×230
   const box = $('uni-titlebox');
-  let cqw = size / 10.8;
-  tt.style.fontSize = `${cqw.toFixed(2)}cqw`;
-  for (let i = 0; i < 24 && box && tt.scrollHeight > box.clientHeight - 2 && cqw > 8; i++) {
-    cqw -= 0.35;
-    tt.style.fontSize = `${cqw.toFixed(2)}cqw`;
+  let px = size;
+  tt.style.fontSize = `${px}px`;
+  for (let i = 0; i < 30 && box && tt.scrollHeight > box.clientHeight - 8 && px > 18; i++) {
+    px = Math.max(18, px - 3);
+    tt.style.fontSize = `${px}px`;
   }
   const pvImg = $('pv-img'), vi = $('uni-video-img');
   if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
@@ -1327,9 +1332,8 @@ function drawUniPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    // slider = % lebar kanvas; logo di dalam video → konversi ke % lebar video
-    const canvasPct = Number($('uni-logo-size').value || 12);
-    lg.style.width = `${(canvasPct * (isSq ? 100 / 79.63 : 100)).toFixed(2)}%`;
+    // slider % → px kanvas 1080 (1% = 10.8px)
+    lg.style.width = `${((Number($('uni-logo-size').value || 12)) * 10.8).toFixed(1)}px`;
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
@@ -1341,7 +1345,7 @@ function drawUniPreview() {
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     if (!v) return;
     const [dx, dy] = UNI_SOC_POS[k];
-    soc.append(el('span', { style: `left:${dx}%;top:${dy}%;` }, v));
+    soc.append(el('span', { style: `left:${dx}px;top:${dy}px;` }, v));
   });
 }
 
@@ -3014,7 +3018,7 @@ $('ed-seek').addEventListener('input', () => {
   $('ed-video').currentTime = m.srcT;
 });
 ['ed-title', 'ed-title-ov', 'ed-subs'].forEach((id) => $(id).addEventListener('input', drawOverlay));
-window.addEventListener('resize', () => { gcRenderBoxes(); tlRender(false); drawOverlay(); });
+window.addEventListener('resize', () => { gcRenderBoxes(); tlRender(false); drawOverlay(); drawUniPreview(); });
 
 function renderWords() {
   const box = $('ed-words');

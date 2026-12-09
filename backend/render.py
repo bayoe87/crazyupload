@@ -421,10 +421,10 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
     items = []
     chan = (clip.get("source_channel") or "").strip()
     if chan:
-        # kanan ikon YouTube atas: X=216 (20%), Y=80 (4.2%), font 30px@1920
-        items.append({"text": chan, "x": int(216 * sx), "y": int(80 * sy), "an": 7,
+        # kanan ikon YouTube atas: X=215, Y=82, font 32px@1920
+        items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(30 * sy))}"})
+                      "tags": f"\\fnPoppins ExtraBold\\fs{max(16, int(32 * sy))}"})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -448,9 +448,9 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box):
                       "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"})
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
-        # baris1 Y=1345 (70%), baris2 Y=1485 (77.3%); kolom kiri X=167, kanan X=632
-        for key, (dx, dy) in {"youtube": (167, 1344), "facebook": (632, 1344),
-                              "instagram": (167, 1484), "tiktok": (632, 1484)}.items():
+        # baris1 Y=1345, baris2 Y=1485; kolom kiri X=165, kanan X=630; font 28px
+        for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
+                              "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
             t = str(chans.get(key) or "").strip()
             if t:
                 items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
@@ -522,19 +522,18 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                if fmt in ("template916", "square") else None)
     if uni_tpl:
         # ===== Template Universal: frame 9:16 (atau square) =====
-        # Koordinat desain asli 1080×1920, diskalakan per-sumbu ke output.
-        # Template Frame: video 16:9 full-width Y=560 (29.2%), tinggi 608 (31.6%).
-        # Square: video 860×860 di X=110 (10.2%), Y=470/1920 (24.5%).
+        # Kanvas desain 1080×1920 dipetakan per-sumbu ke output.
+        # Template Frame: video 16:9 di (0,560) 1080×608.
+        # Square: video 1:1 di (110,470) 860×860.
         sx, sy = W / 1080.0, H / 1920.0
         if fmt == "square":
-            vw = vh = max(2, even(round(860 * min(sx, sy))))
-            vx = int(round(110 * sx))
-            vy = int(round(470 * sy))
+            dx, dy, dw, dh = 110, 470, 860, 860
         else:
-            vw = W
-            vh = max(2, even(round(vw * 9 / 16)))
-            vx = 0
-            vy = int(round(560 * sy))
+            dx, dy, dw, dh = 0, 560, 1080, 608
+        vw = max(2, even(round(dw * sx)))
+        vh = max(2, even(round(dh * sy)))
+        vx = int(round(dx * sx))
+        vy = int(round(dy * sy))
         idx = wm_idx
         parts = []
         extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(uni_tpl)]
@@ -554,19 +553,20 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             lw = max(2, even(round(W * max(0.03, min(0.6, lsize)))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
             parts.append(f"[{idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[ulo]")
-            lpad = max(2, round(vw * 0.02))
-            tpad = max(2, round(vh * 0.02))
+            # margin 24px desain di dalam bingkai video (tanpa background)
+            lpad = max(2, int(round(vw * 24 / dw)))
+            tpad = max(2, int(round(vh * 24 / dh)))
             parts.append(f"[{cur}][ulo]overlay={vx + lpad}:{vy + tpad}:format=auto[ucmp2]")
             cur = "ucmp2"
             idx += 1
-        # kotak judul putih X=70–1010, Y=180–440 (pusat 310) + teks hook di tengahnya
+        # kotak judul putih X=95–985, Y=195–425 (pusat 310) + teks hook di tengahnya
         utitle = (str(_fmt_opts.get("title") or "").strip() or clip.get("hook_title") or "").strip()
         ubox = None
         if utitle:
-            bw2 = even(round(940 * sx))
-            bh2 = max(2, even(round(260 * sy)))
-            bx2 = int(round(70 * sx))
-            by2 = int(round(180 * sy))
+            bw2 = even(round(890 * sx))
+            bh2 = max(2, even(round(230 * sy)))
+            bx2 = int(round(95 * sx))
+            by2 = int(round(195 * sy))
             bxp = work / f"unibox_{clip['id']}.png"
             pngbox.rounded_rect_png(bxp, bw2, bh2, max(8, round(bh2 * 0.16)), "#FFFFFF", 255)
             extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bxp)]

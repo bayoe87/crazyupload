@@ -162,14 +162,16 @@
         </div>
         <div class="uni-wrap" id="uni-wrap">
           <div class="uni-stage" id="uni-stage">
-            <img id="uni-bg" alt="" hidden>
-            <div class="uni-chan" id="uni-chan"></div>
-            <div class="uni-titlebox" id="uni-titlebox"><span id="uni-titletext"></span></div>
-            <div class="uni-video" id="uni-video">
-              <img id="uni-video-img" alt="" hidden>
-              <img id="uni-logo" alt="" hidden>
+            <div class="uni-canvas" id="uni-canvas">
+              <img id="uni-bg" alt="" hidden>
+              <div class="uni-chan" id="uni-chan"></div>
+              <div class="uni-titlebox" id="uni-titlebox"><span id="uni-titletext"></span></div>
+              <div class="uni-video" id="uni-video">
+                <img id="uni-video-img" alt="" hidden>
+                <img id="uni-logo" alt="" hidden>
+              </div>
+              <div class="uni-soc" id="uni-soc"></div>
             </div>
-            <div class="uni-soc" id="uni-soc"></div>
           </div>
           <div class="uni-controls">
             <div>
@@ -185,14 +187,26 @@
             </div>
             <div>
               <span class="lbl">Nama channel kreator</span>
-              <input id="uni-ch-youtube" placeholder="YouTube" maxlength="60" autocomplete="off" list="uni-dl-youtube">
-              <datalist id="uni-dl-youtube"></datalist>
-              <input id="uni-ch-facebook" placeholder="Facebook" maxlength="60" autocomplete="off" list="uni-dl-facebook">
-              <datalist id="uni-dl-facebook"></datalist>
-              <input id="uni-ch-instagram" placeholder="Instagram" maxlength="60" autocomplete="off" list="uni-dl-instagram">
-              <datalist id="uni-dl-instagram"></datalist>
-              <input id="uni-ch-tiktok" placeholder="TikTok" maxlength="60" autocomplete="off" list="uni-dl-tiktok">
-              <datalist id="uni-dl-tiktok"></datalist>
+              <label class="uni-chan-field">
+                <svg class="uni-ico yt" viewBox="0 0 24 24" aria-hidden="true"><path fill="#FF0000" d="M23 12s0-3.8-.5-5.6a3 3 0 0 0-2.1-2.1C18.6 4 12 4 12 4s-6.6 0-8.4.3A3 3 0 0 0 1.5 6.4C1 8.2 1 12 1 12s0 3.8.5 5.6a3 3 0 0 0 2.1 2.1c1.8.3 8.4.3 8.4.3s6.6 0 8.4-.3a3 3 0 0 0 2.1-2.1c.5-1.8.5-5.6.5-5.6z"/><path fill="#fff" d="M9.8 15.5v-7l6 3.5z"/></svg>
+                <input id="uni-ch-youtube" placeholder="Nama channel YouTube..." maxlength="60" autocomplete="off" list="uni-dl-youtube">
+                <datalist id="uni-dl-youtube"></datalist>
+              </label>
+              <label class="uni-chan-field">
+                <svg class="uni-ico fb" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1877F2"/><path fill="#fff" d="M15.6 8.2h-1.7a1.6 1.6 0 0 0-1.7 1.7v1.3h3l-.5 3h-2.5v6.8h-3v-6.8H7.5v-3h2.2V9.7c0-2.2 1.4-3.4 3.3-3.4 1 0 1.9.1 2.1.1z"/></svg>
+                <input id="uni-ch-facebook" placeholder="Nama halaman Facebook..." maxlength="60" autocomplete="off" list="uni-dl-facebook">
+                <datalist id="uni-dl-facebook"></datalist>
+              </label>
+              <label class="uni-chan-field">
+                <svg class="uni-ico ig" viewBox="0 0 24 24" aria-hidden="true"><defs><linearGradient id="ig-g" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#F58529"/><stop offset=".5" stop-color="#DD2A7B"/><stop offset="1" stop-color="#8134AF"/></linearGradient></defs><rect x="1" y="1" width="22" height="22" rx="6" fill="url(#ig-g)"/><circle cx="12" cy="12" r="4.6" fill="none" stroke="#fff" stroke-width="1.8"/><circle cx="17.2" cy="6.8" r="1.2" fill="#fff"/></svg>
+                <input id="uni-ch-instagram" placeholder="Username Instagram..." maxlength="60" autocomplete="off" list="uni-dl-instagram">
+                <datalist id="uni-dl-instagram"></datalist>
+              </label>
+              <label class="uni-chan-field">
+                <svg class="uni-ico tt" viewBox="0 0 24 24" aria-hidden="true"><path fill="#25F4EE" d="M16.5 3c.4 2 1.8 3.6 3.8 3.9v3c-1.5 0-2.9-.5-3.9-1.3v6.6c0 3.9-2.8 6.3-6.4 6.3-3.4 0-6-2.6-6-6.1 0-3.7 3-6.4 6.8-6.2v3.1c-2-.3-3.7 1.2-3.7 3.1 0 1.8 1.3 3 3 3 1.9 0 3.1-1.3 3.1-3.4V3z"/><path fill="#FE2C55" d="M16.5 3c.4 2 1.8 3.6 3.8 3.9v3c-1.5 0-2.9-.5-3.9-1.3v6.6c0 3.9-2.8 6.3-6.4 6.3-3.4 0-6-2.6-6-6.1 0-3.7 3-6.4 6.8-6.2v3.1c-2-.3-3.7 1.2-3.7 3.1 0 1.8 1.3 3 3 3 1.9 0 3.1-1.3 3.1-3.4V3z" opacity=".85" transform="translate(.6 -.4) scale(.94)"/></svg>
+                <input id="uni-ch-tiktok" placeholder="Username TikTok..." maxlength="60" autocomplete="off" list="uni-dl-tiktok">
+                <datalist id="uni-dl-tiktok"></datalist>
+              </label>
               <button class="ghost sm" id="uni-chan-save" type="button">Simpan profil channel</button>
             </div>
             <div class="style-grid">
@@ -203,7 +217,7 @@
                 <input id="tpl-size" type="number" min="24" max="220" step="2" placeholder="76">
               </label>
               <label class="lbl" for="tpl-color">Warna font
-                <input id="tpl-color" type="color" value="#FFFFFF">
+                <input id="tpl-color" type="color" value="#111111">
               </label>
             </div>
           </div>
