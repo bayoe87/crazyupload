@@ -1466,7 +1466,6 @@ function edtTplBtn(id, name, img, kind) {
 
 async function edtTplRender() {
   const grid = $('edt-tpl-grid');
-  const hint = $('edt-tpl-hint');
   if (!grid) return;
   grid.innerHTML = '';
   if (EDT.format === 'template916' || EDT.format === 'square') {
@@ -1485,12 +1484,7 @@ async function edtTplRender() {
       grid.append(edtTplBtn('', 'Tanpa BG', null, 'brand'));
       EDT.brandTpls.forEach((t) =>
         grid.append(edtTplBtn(t.id, t.name || t.id, media(`/brand/templates/${t.id}/file`), 'brand')));
-      hint.textContent = 'Template Universal + background 9:16 — klik kartu untuk memilih.';
-    } else {
-      hint.textContent = 'Template Universal untuk format Square — klik kartu untuk memilih.';
     }
-  } else {
-    hint.textContent = 'Format ini tidak memakai template thumbnail.';
   }
   // tandai kartu aktif (uni & brand)
   [...grid.children].forEach((c) => {
