@@ -229,7 +229,7 @@ async function loadProcess() {
         card.append(bar);
       }
       // Aksi per kartu: Batalkan + Log teknis
-      const acts = el('div', { class: 'row wrap gap-s mt-s' });
+      const acts = el('div', { class: 'pc-acts' });
       if (running) {
         acts.append(el('button', {
           class: 'danger xs', type: 'button',

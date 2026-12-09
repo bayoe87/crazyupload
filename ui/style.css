@@ -2126,15 +2126,20 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 
 #trprov button { min-width: 130px; }
 
-.proc-list { display: grid; gap: 10px; }
-.proc-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--card); }
-.proc-card .pc-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
-.proc-card .pc-title { font-weight: 700; font-size: 13.5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.proc-card .pc-prog { display: flex; justify-content: space-between; gap: 10px; align-items: center; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.proc-list { display: flex; flex-direction: column; gap: 12px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
+.panel:has(> #proc-list) { overflow: hidden; }
+.proc-card { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.proc-card .pc-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.proc-card .pc-title { flex: 1; min-width: 0; font-weight: 700; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proc-card .st-chip { flex-shrink: 0; min-width: 74px; text-align: center; }
+.proc-card .pc-prog { display: flex; justify-content: space-between; gap: 10px; align-items: center; font-size: 12px; color: var(--muted); }
 .proc-card .pc-prog-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .proc-card .pc-prog-p { flex: none; font-weight: 700; color: var(--accent); }
-.proc-card .pc-clip { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
+.proc-card .pc-clip { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 0; border-top: 1px dashed var(--line); font-size: 12.5px; }
 .proc-card .pc-clip .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.proc-card .pc-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.proc-card .pc-acts .log { margin: 0; }
+.proc-card .pc-clip .row, .proc-card .pc-clip > button { flex-shrink: 0; }
 .st-chip { font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: .4px; }
 .st-done { background: rgba(52, 211, 153, .16); color: #6ee7b7; }
 .st-running, .st-rendering, .st-pending { background: rgba(251, 191, 36, .14); color: #fcd34d; }
