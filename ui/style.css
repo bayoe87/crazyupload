@@ -598,6 +598,35 @@ button.sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
 .presets .del { position: absolute; top: 3px; right: 8px; font-size: 14px; color: #fda4af; }
 .presets.compact { grid-template-columns: repeat(auto-fill, minmax(142px, 1fr)); }
 
+/* Bagian 5 Subtitle: grid 4 kolom, kartu gelap, preview tipografi 16 gaya */
+#create-presets { grid-template-columns: repeat(4, 1fr); }
+#create-presets button {
+  background: #1C1C1F; border: 1px solid var(--line);
+  box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+#create-presets button:hover { background: #26262b; }
+#create-presets button.on { background: #2b2b31; border-color: var(--accent); }
+.spv-wrap { display: block; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.spv { display: inline-block; text-align: center; line-height: 1.02; font-size: 15px; font-family: "Segoe UI", Arial, sans-serif; }
+.spv i, .spv b { display: block; font-style: normal; font-weight: 900; text-transform: uppercase; }
+.spv i { font-weight: 800; }
+.spv b.sp-rd { border-radius: 6px; }
+.spv .sp-pop { -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+.spv .sp-kl { -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
+.spv .sp-kn { color: #FACC15; text-shadow: 0 3px 0 rgba(0,0,0,.7); }
+.spv .sp-nr, .spv .sp-se { text-transform: none; font-weight: 600; }
+.spv .sp-nr { text-shadow: 0 2px 4px rgba(0,0,0,.6); }
+.spv .sp-se { -webkit-text-stroke: 1px #000; paint-order: stroke fill; }
+.spv .sp-mr { font-style: italic; font-weight: 300; letter-spacing: 1px; }
+.spv .sp-sr u { color: #FACC15; text-decoration: none; }
+.spv .sp-mt { font-style: italic; text-shadow: 3px 3px 0 #000; }
+.spv .sp-sh { background: #000; color: #fff; padding: 3px 10px; border-radius: 10px; -webkit-text-stroke: 0; }
+.spv .sp-ho { color: transparent; -webkit-text-stroke: 1.5px #fff; paint-order: stroke fill; }
+.spv .sp-mo { font-style: italic; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; }
+.spv .sp-pt1 { font-size: 19px; }
+.spv .sp-pt2 { font-size: 12px; margin-top: 3px; }
+.spv .sp-kp { background: #fff; color: #000; padding: 4px 12px; border-radius: 8px; }
+
 details.more {
   background: var(--glass);
   backdrop-filter: var(--blur);

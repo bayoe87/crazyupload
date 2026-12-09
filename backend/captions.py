@@ -82,6 +82,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     base, hi = ass_color(st["color"]), ass_color(st["highlight_color"])
     tpl = st.get("template") or ""
     italic = -1 if tpl == "thin" else 0
+    # Hollow Outline: fill transparan (alpha FF) → hanya garis tepi yang tampak
+    hollow = tpl == "hollow"
+    if hollow:
+        base = base.replace("&H00", "&HFF", 1)
 
     segs = list(segments) if segments else [(clip_start, clip_end)]
     total_dur = sum(max(0.0, e - s) for s, e in segs)
@@ -159,6 +163,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
             """Tag override untuk kata aktif sesuai template."""
             if not active:
                 return "", ""
+            if tpl == "hollow":
+                # kata aktif: outline lebih tebal (fill tetap transparan)
+                return (f"{{\\bord{outline + max(2, outline // 2)}}}",
+                        f"{{\\bord{outline}}}")
             if tpl == "bounce":
                 return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{base}\\fs{size}\\fscy100}}"
             if tpl == "comic":

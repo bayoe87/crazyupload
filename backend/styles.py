@@ -5,54 +5,66 @@ from pathlib import Path
 import db
 from config import CUSTOM_FONTS, FONTS
 
-DEFAULT_ID = "builtin-tegas-kuning"
+DEFAULT_ID = "builtin-piramide"
 
 # font_size diukur pada tinggi output 1920 px
+# 16 preset gaya subtitle ala template "Dasar" CapCut.
 BUILTIN = [
-    {"id": "builtin-hormozi", "name": "Hormozi Bounce", "font_family": "Poppins ExtraBold", "font_size": 96,
-     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 7,
-     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "bounce"},
-    {"id": "builtin-capcut-box", "name": "CapCut Box Highlight", "font_family": "Poppins ExtraBold",
-     "font_size": 88,
-     "color": "#1F2430", "highlight_color": "#FF3B5C", "outline_color": "#FFD400", "outline_px": 12,
-     "bold": 0, "uppercase": 1, "box": 1, "words_per_line": 3, "position_y": 0.70, "template": "box"},
-    {"id": "builtin-karaoke", "name": "Karaoke Gradasi", "font_family": "Poppins SemiBold", "font_size": 84,
-     "color": "#FFFFFF", "highlight_color": "#4DD8FF", "outline_color": "#000000", "outline_px": 5,
-     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "karaoke"},
-    {"id": "builtin-berita", "name": "Berita / Dokumenter", "font_family": "Poppins SemiBold", "font_size": 78,
-     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 10,
-     "bold": 0, "uppercase": 0, "box": 1, "words_per_line": 3, "position_y": 0.70, "template": "berita"},
-    {"id": "builtin-komik", "name": "Komik / Lucu", "font_family": "Anton", "font_size": 120,
-     "color": "#FFFFFF", "highlight_color": "#FFE600", "outline_color": "#000000", "outline_px": 8,
-     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.68, "template": "comic"},
-    {"id": "builtin-estetik", "name": "Estetik Tipis", "font_family": "Poppins SemiBold", "font_size": 70,
-     "color": "#F2F2F7", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 2,
-     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "thin"},
-    {"id": "builtin-tegas-kuning", "name": "Tegas Kuning", "font_family": "Poppins ExtraBold", "font_size": 92,
-     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 6,
+    {"id": "builtin-piramide", "name": "Piramide Tebal", "font_family": "Poppins ExtraBold", "font_size": 108,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 4,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": ""},
+    {"id": "builtin-rounded", "name": "Tebal Rounded", "font_family": "Poppins ExtraBold", "font_size": 92,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 5,
+     "bold": 1, "uppercase": 0, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": ""},
+    {"id": "builtin-stikerpop", "name": "Stiker Pop", "font_family": "Poppins ExtraBold", "font_size": 104,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 9,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": ""},
+    {"id": "builtin-klasik", "name": "Klasik Bersih", "font_family": "Poppins SemiBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 2,
      "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": ""},
-    {"id": "builtin-putih-bersih", "name": "Putih Bersih", "font_family": "Poppins SemiBold", "font_size": 78,
-     "color": "#FFFFFF", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 4,
-     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.72, "template": ""},
-    {"id": "builtin-kotak-hitam", "name": "Kotak Hitam", "font_family": "Poppins ExtraBold", "font_size": 80,
-     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 14,
-     "bold": 0, "uppercase": 1, "box": 1, "words_per_line": 3, "position_y": 0.70, "template": ""},
-    {"id": "builtin-anton-hijau", "name": "Anton Hijau", "font_family": "Anton", "font_size": 120,
-     "color": "#FFFFFF", "highlight_color": "#3DFF8A", "outline_color": "#000000", "outline_px": 6,
-     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.68, "template": ""},
-    {"id": "builtin-bebas-merah", "name": "Bebas Merah", "font_family": "Bebas Neue", "font_size": 140,
-     "color": "#FFFFFF", "highlight_color": "#FF4040", "outline_color": "#000000", "outline_px": 6,
-     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.68, "template": ""},
-    {"id": "builtin-satu-kata", "name": "Satu Kata", "font_family": "Archivo Black", "font_size": 128,
-     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 7,
-     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 1, "position_y": 0.66, "template": ""},
+    {"id": "builtin-kuning", "name": "Kuning Emas", "font_family": "Poppins ExtraBold", "font_size": 100,
+     "color": "#FACC15", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 6,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": ""},
+    {"id": "builtin-duabaris", "name": "Dua Baris Kapital", "font_family": "Poppins ExtraBold", "font_size": 88,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 4,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": ""},
+    {"id": "builtin-narasi", "name": "Narasi Rapi", "font_family": "Poppins SemiBold", "font_size": 74,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": ""},
+    {"id": "builtin-miring", "name": "Miring Ramping", "font_family": "Poppins SemiBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "thin"},
+    {"id": "builtin-sorot", "name": "Sorot Kuning", "font_family": "Poppins SemiBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FACC15", "outline_color": "#000000", "outline_px": 3,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": ""},
+    {"id": "builtin-miringtebal", "name": "Miring Tebal", "font_family": "Poppins ExtraBold", "font_size": 96,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 5,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": "thin"},
+    {"id": "builtin-stikerhitam", "name": "Stiker Hitam", "font_family": "Poppins ExtraBold", "font_size": 92,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 16,
+     "bold": 1, "uppercase": 1, "box": 1, "words_per_line": 2, "position_y": 0.70, "template": "box"},
+    {"id": "builtin-hollow", "name": "Hollow Outline", "font_family": "Poppins ExtraBold", "font_size": 100,
+     "color": "#FFFFFF", "highlight_color": "#FFFFFF", "outline_color": "#FFFFFF", "outline_px": 3,
+     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "hollow"},
+    {"id": "builtin-miringoutline", "name": "Miring Outline", "font_family": "Poppins ExtraBold", "font_size": 92,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 8,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": "thin"},
+    {"id": "builtin-sentence", "name": "Sentence Outline", "font_family": "Poppins SemiBold", "font_size": 82,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": ""},
+    {"id": "builtin-poster", "name": "Poster Bertingkat", "font_family": "Poppins ExtraBold", "font_size": 118,
+     "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 6,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.68, "template": ""},
+    {"id": "builtin-kapsul", "name": "Kapsul Putih", "font_family": "Poppins ExtraBold", "font_size": 84,
+     "color": "#000000", "highlight_color": "#E50914", "outline_color": "#FFFFFF", "outline_px": 14,
+     "bold": 1, "uppercase": 1, "box": 1, "words_per_line": 3, "position_y": 0.70, "template": "box"},
 ]
 
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
           "bold", "uppercase", "box", "words_per_line", "position_y", "template"]
 
 # Efek visual template subtitle (kolom caption_styles.template)
-TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin"}
+TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow"}
 
 FONT_FILES = {
     "Poppins ExtraBold": "Poppins-ExtraBold.ttf",
@@ -64,7 +76,8 @@ FONT_FILES = {
 
 
 def seed():
-    """Pasang/perbarui preset bawaan. Preset buatan user tidak disentuh."""
+    """Pasang/perbarui preset bawaan. Semua preset lama (bawaan lama & kustom user)
+    dihapus — hanya 16 preset CapCut-style yang tersisa."""
     for st in BUILTIN:
         cols = ["id", *FIELDS, "builtin", "created_at", "updated_at"]
         vals = [st["id"], *[st[f] for f in FIELDS], 1, db.now(), db.now()]
@@ -73,6 +86,9 @@ def seed():
             "ON CONFLICT(id) DO UPDATE SET " + ", ".join(f"{f}=excluded.{f}" for f in FIELDS),
             vals,
         )
+    keep = ", ".join("?" * len(BUILTIN))
+    db.exec_(f"DELETE FROM caption_styles WHERE id NOT IN ({keep})",
+             [st["id"] for st in BUILTIN])
 
 
 def get(style_id):

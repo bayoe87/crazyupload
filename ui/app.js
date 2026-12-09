@@ -3303,11 +3303,37 @@ $('ed-tr-btn').onclick = async () => {
   b.textContent = 'Terjemahkan AI';
 };
 
+// Preview visual tiap preset subtitle (16 gaya ala CapCut Dasar)
+const SUB_PREVIEW = {
+  'builtin-piramide': '<span class="spv"><i>THE QUICK</i><b>BROWN FOX</b></span>',
+  'builtin-rounded': '<span class="spv"><b class="sp-rd">Rubah</b></span>',
+  'builtin-stikerpop': '<span class="spv"><b class="sp-pop">YANG</b></span>',
+  'builtin-klasik': '<span class="spv"><b class="sp-kl">BROWN FOX</b></span>',
+  'builtin-kuning': '<span class="spv"><b class="sp-kn">THE QUICK BROWN</b></span>',
+  'builtin-duabaris': '<span class="spv"><i>THE QUICK</i><b>BROWN FOX</b></span>',
+  'builtin-narasi': '<span class="spv"><i class="sp-nr">The quick brown fox</i></span>',
+  'builtin-miring': '<span class="spv"><b class="sp-mr">THE QUICK BROWN</b></span>',
+  'builtin-sorot': '<span class="spv"><i class="sp-sr">the <u>quick</u> brown</i></span>',
+  'builtin-miringtebal': '<span class="spv"><b class="sp-mt">THE QUICK</b></span>',
+  'builtin-stikerhitam': '<span class="spv"><b class="sp-sh">QUICK</b></span>',
+  'builtin-hollow': '<span class="spv"><b class="sp-ho">BROWN FOX</b></span>',
+  'builtin-miringoutline': '<span class="spv"><b class="sp-mo">THE QUICK</b></span>',
+  'builtin-sentence': '<span class="spv"><i class="sp-se">The quick brown fox</i></span>',
+  'builtin-poster': '<span class="spv"><b class="sp-pt1">THE QUICK</b><b class="sp-pt2">BROWN FOX</b></span>',
+  'builtin-kapsul': '<span class="spv"><b class="sp-kp">THE QUICK</b></span>',
+};
+
 function presetButton(st, on, onPick) {
-  const sample = el('span', {}, st.uppercase ? 'KATA ' : 'Kata ', el('span', { style: `color:${st.highlight_color}` }, st.uppercase ? 'AKTIF' : 'aktif'));
-  Object.assign(sample.style, { fontFamily: `"${st.font_family}"`, fontSize: '17px', color: st.color });
-  if (st.box) Object.assign(sample.style, { background: st.outline_color, padding: '2px 6px' });
-  else { sample.style.webkitTextStroke = `3px ${st.outline_color}`; sample.style.paintOrder = 'stroke fill'; }
+  let sample;
+  if (SUB_PREVIEW[st.id]) {
+    sample = el('span', { class: 'spv-wrap' });
+    sample.innerHTML = SUB_PREVIEW[st.id];
+  } else {
+    sample = el('span', {}, st.uppercase ? 'KATA ' : 'Kata ', el('span', { style: `color:${st.highlight_color}` }, st.uppercase ? 'AKTIF' : 'aktif'));
+    Object.assign(sample.style, { fontFamily: `"${st.font_family}"`, fontSize: '17px', color: st.color });
+    if (st.box) Object.assign(sample.style, { background: st.outline_color, padding: '2px 6px' });
+    else { sample.style.webkitTextStroke = `3px ${st.outline_color}`; sample.style.paintOrder = 'stroke fill'; }
+  }
   return el('button', { class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), onclick: onPick },
     sample, el('span', { class: 'nm' }, st.name));
 }

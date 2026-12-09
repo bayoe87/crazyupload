@@ -115,6 +115,7 @@ def _migrate(c):
     c.commit()
     _migrate_sessions_duration_check(c)
     _migrate_clips_format(c)
+    _migrate_cstyle_template_check(c)
 
 
 def _migrate_clips_format(c):
@@ -245,6 +246,49 @@ def _migrate_sessions_duration_check(c):
         c.execute("PRAGMA foreign_keys = ON")
 
 
+def _migrate_cstyle_template_check(c):
+    """Bangun ulang caption_styles bila CHECK template belum memuat 'hollow'."""
+    row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='caption_styles'").fetchone()
+    if not row_ or not row_[0] or "'hollow'" in row_[0]:
+        return
+    c.commit()
+    c.execute("PRAGMA foreign_keys = OFF")
+    try:
+        c.execute("BEGIN")
+        c.execute(
+            """CREATE TABLE caption_styles_new (
+              id              TEXT PRIMARY KEY,
+              name            TEXT NOT NULL UNIQUE,
+              builtin         INTEGER NOT NULL DEFAULT 0 CHECK (builtin IN (0,1)),
+              font_family     TEXT NOT NULL,
+              font_size       INTEGER NOT NULL CHECK (font_size BETWEEN 20 AND 200),
+              color           TEXT NOT NULL,
+              highlight_color TEXT NOT NULL,
+              outline_color   TEXT NOT NULL DEFAULT '#000000',
+              outline_px      INTEGER NOT NULL DEFAULT 4,
+              bold            INTEGER NOT NULL DEFAULT 1 CHECK (bold IN (0,1)),
+              uppercase       INTEGER NOT NULL DEFAULT 0 CHECK (uppercase IN (0,1)),
+              box             INTEGER NOT NULL DEFAULT 0 CHECK (box IN (0,1)),
+              words_per_line  INTEGER NOT NULL DEFAULT 0,
+              position_y      REAL NOT NULL DEFAULT 0.70 CHECK (position_y BETWEEN 0 AND 1),
+              template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow')),
+              created_at      TEXT NOT NULL,
+              updated_at      TEXT NOT NULL
+            )"""
+        )
+        cols = [r[1] for r in c.execute("PRAGMA table_info(caption_styles)")]
+        col_list = ", ".join(cols)
+        c.execute(f"INSERT INTO caption_styles_new ({col_list}) SELECT {col_list} FROM caption_styles")
+        c.execute("DROP TABLE caption_styles")
+        c.execute("ALTER TABLE caption_styles_new RENAME TO caption_styles")
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.execute("PRAGMA foreign_keys = ON")
+
+
 def row(r):
     return dict(r) if r is not None else None
 
@@ -284,7 +328,7 @@ DEFAULT_SETTINGS = {
     "clip_count": 5,
     "clip_duration": "30-60",
     "resolution": "1080p",
-    "caption_style_id": "builtin-tegas-kuning",
+    "caption_style_id": "builtin-piramide",
     "whisper_model": "small",
     "watermark": {"mode": "off", "text": "", "position": "tr", "opacity": 0.85, "size": 0.18},
     "cookies_mode": "off",

@@ -64,7 +64,7 @@ CREATE TABLE caption_styles (
   box             INTEGER NOT NULL DEFAULT 0 CHECK (box IN (0,1)),
   words_per_line  INTEGER NOT NULL DEFAULT 0, -- 0 = auto
   position_y      REAL NOT NULL DEFAULT 0.70 CHECK (position_y BETWEEN 0 AND 1),
-  template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin')),
+  template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow')),
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

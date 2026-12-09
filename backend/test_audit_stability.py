@@ -84,7 +84,7 @@ class TestAggregateFailureReporting:
             "format": "landscape", "subtitle_on": 1,
             "gaming_split": 0.4, "resolution": "720p",
             "face_tracking": 0, "gaming_crop": "{}",
-            "caption_style_id": "builtin-tegas-kuning",
+            "caption_style_id": "builtin-piramide",
             "title_overlay": 0, "hook_clip_on": 0,
             "peak_s": None, "segments": "[]",
             "output_path": None, "status": status,
