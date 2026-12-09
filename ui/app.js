@@ -1238,6 +1238,13 @@ const VF_SOC = [
   ['instagram', 'Ig', '#C13584', 48, 1730],
   ['tiktok', 'Tt', '#010101', 470, 1730],
 ];
+// mode Blur BG: channel kreator di area blur bawah (tepat di bawah video 16:9)
+const VF_SOC_BLUR = [
+  ['youtube', 'YT', '#FF0000', 48, 1330],
+  ['facebook', 'f', '#1877F2', 470, 1330],
+  ['instagram', 'Ig', '#C13584', 48, 1460],
+  ['tiktok', 'Tt', '#010101', 470, 1460],
+];
 
 function uniChannelNames() {
   const o = {};
@@ -1467,14 +1474,25 @@ function drawUniPreview() {
 function drawViralPreview() {
   const vl = $('vf-layer');
   if (!vl) return;
+  const isBlur = fmtChoice.get() === 'blurbg916';
+  vl.classList.toggle('vf-blur', isBlur);
   const pvImg = $('pv-img'), vi = $('vf-img');
-  if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
-    if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
+  const pvSrc = (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) ? pvImg.src : '';
+  if (pvSrc) {
+    if (vi.getAttribute('src') !== pvSrc) vi.src = pvSrc;
     vi.hidden = false;
     vi.onerror = () => { vi.hidden = true; };
+    // latar blur = sumber gambar yang sama, hanya tampil di mode Blur BG
+    const vb = $('vf-bgblur');
+    if (vb) {
+      if (vb.getAttribute('src') !== pvSrc) vb.src = pvSrc;
+      vb.hidden = !isBlur;
+      vb.onerror = () => { vb.hidden = true; };
+    }
   } else {
     vi.hidden = true;
-    vi.removeAttribute('src');
+    const vb = $('vf-bgblur');
+    if (vb) { vb.hidden = true; vb.removeAttribute('src'); }
   }
   const chan = (($('pv-channel') && $('pv-channel').textContent) || '').trim();
   $('vf-chan').textContent = chan.toUpperCase();
@@ -1509,7 +1527,7 @@ function drawViralPreview() {
   }
   const soc = $('vf-soc');
   soc.innerHTML = '';
-  VF_SOC.forEach(([k, badge, bcol, x, y]) => {
+  (isBlur ? VF_SOC_BLUR : VF_SOC).forEach(([k, badge, bcol, x, y]) => {
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     const item = el('div', { class: 'vs-item', style: `left:${x}px;top:${y}px;` },
       el('span', { class: 'vs-badge', style: `background:${bcol};` }, badge));

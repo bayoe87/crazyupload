@@ -908,16 +908,19 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     return [item]
 
 
-def _viral_brand_items(opts, clip, W, H):
+def _viral_brand_items(opts, clip, W, H, blur=False):
     """Item ASS overlay gaya viral: kredit 'Watch Full Video' + channel sumber
-    (kiri atas), judul hook besar tengah, badge+nama 4 channel kreator (bawah)."""
+    (kiri atas), judul hook besar tengah, badge+nama 4 channel kreator (bawah).
+    blur=True → layout Blur BG: overlay di area blur di atas/bawah video 16:9."""
     sx, sy = W / 1080.0, H / 1920.0
     s = min(sx, sy)
     items = []
     chan = (clip.get("source_channel") or "").strip()
     if chan:
         r = max(8, int(round(30 * s)))
-        cx, cy = int(80 * sx), int(76 * sy)
+        # blur: blok kredit mulai left:48 top:48 (pusat ikon 78,78)
+        ccx, ccy = (78, 78) if blur else (80, 76)
+        cx, cy = int(ccx * sx), int(ccy * sy)
         items.append({"text": _ass_circle(r), "x": cx, "y": cy, "an": 5, "style": "BrandSm",
                       "tags": "\\p1\\bord0\\shad0\\1c&H000000FF&"})
         items.append({"text": "YT", "x": cx, "y": cy, "an": 5, "style": "BrandSm",
@@ -943,15 +946,21 @@ def _viral_brand_items(opts, clip, W, H):
         bw = 960 * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
-        base = {"text": hook.upper(), "x": W // 2, "y": int(915 * sy), "an": 5,
+        # judul: mode biasa tengah layar (Y≈915), Blur BG area blur atas (210–600 → pusat 405)
+        ty = 405 if blur else 915
+        bw = (940 if blur else 960) * sx
+        base = {"text": hook.upper(), "x": W // 2, "y": int(ty * sy), "an": 5,
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * sy))}"
                         f"&\\shad{max(3, int(6 * sy))}&\\fs{tsize}"}
-        items += _fx_title_items(base, opts.get("fx"), s, max_w=960 * sx)
+        items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
         bord = max(1, int(2 * sy))
-        for key, letter, bgr, dx, dy in _VF_SOC:
+        # blur: baris kreator di area blur bawah Y=1330/1460 (tepat di bawah video)
+        soc = [(k, l, b, dx, 1330 if i < 2 else 1460) for i, (k, l, b, dx, dy) in
+               enumerate(_VF_SOC)] if blur else _VF_SOC
+        for key, letter, bgr, dx, dy in soc:
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
@@ -1132,6 +1141,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     elif fmt in ("face916", "blurbg916", "landscape"):
         # Overlay gaya viral: kredit sumber kiri atas, logo channel kanan atas,
         # judul hook besar tengah, badge+nama channel kreator di bawah — tanpa template.
+        is_blur = fmt == "blurbg916"
         logo = str(_fmt_opts.get("creator_logo") or "").strip()
         if logo and Path(logo).is_file():
             try:
@@ -1140,13 +1150,13 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                 lsize = 0.12
             lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
             lpad = max(2, int(round(48 * (W / 1080.0))))
-            tpad = max(2, int(round(40 * (H / 1920.0))))
+            tpad = max(2, int(round((44 if is_blur else 40) * (H / 1920.0))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
             graph += (f";[{wm_idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[vlg];"
                       f"[{base_label}][vlg]overlay=W-w-{lpad}:{tpad}:format=auto[vln]")
             base_label = "vln"
             wm_idx += 1
-        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H)
+        brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, blur=is_blur)
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))

@@ -2179,6 +2179,22 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .tf-block_lines::before { top: -.32em; }
 .tf-block_lines::after { bottom: -.32em; }
 
+/* ---------- mode Blur BG: latar blur + video 16:9 utuh di tengah ---------- */
+#vf-bgblur {
+  position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+  object-fit: cover; filter: blur(28px) brightness(0.7);
+  transform: scale(1.15);
+}
+.vf-blur #vf-img {
+  object-fit: contain;
+  filter: drop-shadow(0 10px 30px rgba(0,0,0,.45));
+}
+.vf-blur .vf-credit { left: 48px; top: 48px; }
+.vf-blur #vf-logo { right: 48px; top: 44px; }
+.vf-blur .vf-title {
+  left: 70px; top: 210px; width: 940px; height: 390px;
+}
+
 /* Overlay viral 9:16 (Face / Blur BG / Landscape) — koordinat px kanvas 1080×1920 */
 .vf { position: absolute; inset: 0; }
 #vf-img { position: absolute; inset: 0; width: 1080px; height: 1920px; object-fit: cover; }
