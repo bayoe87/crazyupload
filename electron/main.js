@@ -140,6 +140,89 @@ ipcMain.handle('dialog:pickFonts', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('app:relaunch', () => { stopBackend(); app.relaunch(); app.exit(0); });
+
+// ---------- Login sosmed via BrowserWindow Electron (tanpa Playwright) ----------
+const SOCIAL_URLS = {
+  youtube: 'https://accounts.google.com/ServiceLogin?service=youtube&continue=https://studio.youtube.com',
+  facebook: 'https://www.facebook.com/login',
+  instagram: 'https://www.instagram.com/accounts/login/',
+  tiktok: 'https://www.tiktok.com/login',
+};
+const socialWins = new Map(); // platform -> BrowserWindow
+
+ipcMain.handle('social:openLogin', (_e, platform) => {
+  const plat = String(platform || '').toLowerCase();
+  const url = SOCIAL_URLS[plat];
+  if (!url) return { ok: false, error: 'Platform tidak dikenal.' };
+  const old = socialWins.get(plat);
+  if (old && !old.isDestroyed()) { old.focus(); return { ok: true, existing: true }; }
+  const { session } = require('electron');
+  const ses = session.fromPartition(`persist:social_${plat}`);
+  const win = new BrowserWindow({
+    width: 1080,
+    height: 740,
+    title: `Hubungkan Akun ${plat} ke CRAZY UPLOAD`,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'social-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      session: ses,
+    },
+  });
+  socialWins.set(plat, win);
+  win.webContents.setUserAgent(
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36');
+  const injectBanner = () => {
+    win.webContents.executeJavaScript(`(() => {
+      if (document.getElementById('cu-connect-banner')) return;
+      const bar = document.createElement('div');
+      bar.id = 'cu-connect-banner';
+      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;' +
+        'display:flex;align-items:center;justify-content:center;gap:12px;' +
+        'padding:10px 16px;background:linear-gradient(135deg,#0f172a,#1e293b);' +
+        'color:#fff;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 4px 20px rgba(0,0,0,.4);';
+      bar.innerHTML = '<span>CRAZY UPLOAD — Silakan login ke akun Anda, lalu klik tombol di samping:</span>';
+      const btn = document.createElement('button');
+      btn.textContent = 'Hubungkan Akun Ini';
+      btn.style.cssText = 'border:0;border-radius:8px;padding:8px 16px;cursor:pointer;' +
+        'background:#22c55e;color:#04120a;font-weight:800;font-size:13px;';
+      btn.onclick = () => {
+        let name = '';
+        try {
+          name = (document.querySelector('ytcp-account-button, #channel-name, [data-username], .username, header h1, h1') || {}).textContent || '';
+        } catch (e) {}
+        name = (name || document.title || '').trim().slice(0, 80);
+        window.crazySocial.connect(JSON.stringify({ platform: '${plat}', name, title: document.title, url: location.href }));
+        btn.textContent = 'Tersambung!';
+        btn.disabled = true;
+      };
+      bar.appendChild(btn);
+      document.documentElement.appendChild(bar);
+    })()`);
+  };
+  win.webContents.on('did-finish-load', injectBanner);
+  win.on('closed', () => socialWins.delete(plat));
+  win.loadURL(url);
+  return { ok: true };
+});
+
+ipcMain.on('social:connected', (_e, payload) => {
+  let info = {};
+  try { info = typeof payload === 'string' ? JSON.parse(payload) : (payload || {}); } catch { info = {}; }
+  const plat = String(info.platform || '').toLowerCase();
+  const win = socialWins.get(plat);
+  if (win && !win.isDestroyed()) win.close();
+  socialWins.delete(plat);
+  if (mainWin && !mainWin.isDestroyed()) {
+    mainWin.webContents.send('social:connected', {
+      platform: plat,
+      name: String(info.name || '').trim().slice(0, 80),
+      title: String(info.title || '').slice(0, 120),
+    });
+  }
+});
+
 ipcMain.handle('dialog:pickFolder', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
   return r.canceled ? null : r.filePaths[0];
