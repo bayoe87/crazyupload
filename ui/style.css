@@ -2765,14 +2765,47 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-clip:hover { border-color: rgba(255,255,255,0.22); }
 .edt-clip.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .edt-clip.off { opacity: 0.55; }
-.edt-clip video, .edt-clip-ph {
-  width: 100%; aspect-ratio: 9 / 14; object-fit: cover; background: #000;
-  display: block;
+.edt-clip-media {
+  position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden;
+  background: #000; flex: none;
 }
-.edt-clip-ph {
-  display: flex; align-items: center; justify-content: center;
-  color: var(--faint); font-size: 12px; text-align: center; padding: 8px;
+.edt-clip.f-square .edt-clip-media { aspect-ratio: 1 / 1; }
+.edt-clip.f-land .edt-clip-media { aspect-ratio: 16 / 9; }
+.edt-clip.f-blur .edt-clip-media { box-shadow: inset 0 0 0 2px rgba(56,189,248,.35); }
+.edt-clip-media video, .edt-clip-ph {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; background: #000; display: block;
 }
+.edt-tpl-bg, .edt-brand-bg {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; z-index: 0;
+}
+.edt-clip-media video, .edt-clip-ph { z-index: 1; }
+.edt-clip.f-blur .edt-clip-media::after {
+  content: ''; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: linear-gradient(180deg, rgba(2,6,23,.05), rgba(2,6,23,.42));
+}
+.edt-mode-tag {
+  position: absolute; top: 6px; right: 6px; z-index: 3;
+  background: rgba(0,0,0,0.72); color: var(--accent); font-size: 9px;
+  font-weight: 800; letter-spacing: .4px; padding: 2px 6px; border-radius: 999px;
+}
+.edt-gaming-tag {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%); z-index: 3;
+  background: rgba(0,0,0,0.66); color: #93c5fd; font-size: 9px; font-weight: 800;
+  letter-spacing: 1px; padding: 2px 8px; border-radius: 4px;
+}
+.edt-clip.f-gaming .edt-clip-media::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 38%; height: 2px;
+  background: rgba(255,255,255,.55); z-index: 2; pointer-events: none;
+}
+.edt-sub-prev {
+  position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%);
+  z-index: 3; max-width: 92%; text-align: center; white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0,0,0,.6);
+}
+.edt-clip.off .edt-clip-media { opacity: .6; }
+.edt-clip-ph { display: flex; align-items: center; justify-content: center; color: var(--faint); font-size: 12px; text-align: center; padding: 8px; }
 .edt-clip-rank {
   position: absolute; top: 6px; left: 6px; z-index: 2;
   background: rgba(0,0,0,0.72); color: #fff; font-size: 11px; font-weight: 700;

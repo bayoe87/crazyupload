@@ -143,6 +143,7 @@ function show(view) {
   });
   if (view !== 'session' && view !== 'editor' && es) { es.close(); es = null; }
   if (view !== 'editor') { const v = $('ed-video'); if (v) v.pause(); }
+  if (view !== 'edit') pauseAllEditVideos();
   if (view === 'history') loadHistory();
   if (view === 'edit') { renderEditStrip(); edtControlsSync(); }
   if (view === 'schedule') loadSchedule();
@@ -1319,6 +1320,12 @@ async function openEdit(sid) {
   edtControlsSync();
 }
 
+function pauseAllEditVideos() {
+  document.querySelectorAll('#view-edit video, #view-edit audio, #ed-video').forEach((m) => {
+    try { m.pause(); } catch { /* abaikan */ }
+  });
+}
+
 function renderEditStrip() {
   const box = $('edt-strip');
   if (!box) return;
@@ -1331,9 +1338,11 @@ function renderEditStrip() {
     const card = el('div', {
       class: `edt-clip${EDT.active === c.id ? ' on' : ''}${c.status === 'done' ? '' : ' off'}`,
       role: 'button', tabindex: '0', title: c.hook_title || '',
-      onclick: () => { EDT.active = c.id; renderEditStrip(); },
-      onkeydown: (ev) => { if (ev.key === 'Enter') { EDT.active = c.id; renderEditStrip(); } },
+      onclick: () => { pauseAllEditVideos(); EDT.active = c.id; renderEditStrip(); edtPreviewSync(); },
+      onkeydown: (ev) => { if (ev.key === 'Enter') { pauseAllEditVideos(); EDT.active = c.id; renderEditStrip(); edtPreviewSync(); } },
     });
+    const media = el('div', { class: 'edt-clip-media' });
+    media.append(el('img', { class: 'edt-brand-bg hidden', alt: '' }));
     if (c.status === 'done') {
       const v = el('video', {
         src: `${media(`/clips/${c.id}/video`)}&v=${encodeURIComponent(c.updated_at || '')}`,
@@ -1342,23 +1351,103 @@ function renderEditStrip() {
       v.addEventListener('play', () => {
         box.querySelectorAll('video').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
       });
-      card.append(v);
+      v.addEventListener('pause', () => {
+        box.querySelectorAll('video').forEach((o) => { if (o !== v && !o.paused) o.pause(); });
+      });
+      media.append(v);
     } else {
-      card.append(el('div', { class: 'edt-clip-ph' },
+      media.append(el('div', { class: 'edt-clip-ph' },
         { failed: 'Render gagal', rendering: 'Sedang render…', tracking: 'Analisis…', cancelled: 'Dibatalkan' }[c.status] || 'Belum siap'));
     }
+    media.append(
+      el('img', { class: 'edt-tpl-bg hidden', alt: '' }),
+      el('span', { class: 'edt-mode-tag hidden' }),
+      el('span', { class: 'edt-gaming-tag hidden' }, 'FACECAM'),
+      el('span', { class: 'edt-sub-prev hidden' }));
+    card.append(media);
     card.append(
       el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
       el('span', { class: 'edt-clip-title' }, c.hook_title || ''));
     box.append(card);
   }
+  edtPreviewSync();
 }
 
-const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtTplRender(); });
-$('edt-face').addEventListener('change', () => { EDT.face = $('edt-face').checked; });
-$('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; });
+const EDT_FMT_CLS = {
+  face916: 'f-916', template916: 'f-916', gaming916: 'f-gaming',
+  blurbg916: 'f-blur', square: 'f-square', landscape: 'f-land',
+};
+const EDT_FMT_TAG = {
+  gaming916: 'GAMING', blurbg916: 'BLUR BG', template916: 'TEMPLATE',
+  face916: 'FACE 9:16', square: 'SQUARE', landscape: 'LANDSCAPE',
+};
+
+function edtPreviewSync() {
+  const box = $('edt-strip');
+  if (!box || !EDT.sid) return;
+  const cls = EDT_FMT_CLS[EDT.format] || 'f-916';
+  const st = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0];
+  const fOverride = $('edt-sub-font') && $('edt-sub-font').value;
+  const sOverride = $('edt-sub-size') && parseInt($('edt-sub-size').value, 10);
+  const cOverride = $('edt-sub-color') && $('edt-sub-color').value;
+  box.querySelectorAll('.edt-clip').forEach((card) => {
+    card.classList.remove('f-916', 'f-square', 'f-land', 'f-blur', 'f-gaming');
+    card.classList.add(cls);
+    const uniUrl = (EDT.uniTpl && (EDT.format === 'template916' || EDT.format === 'square'))
+      ? media(`/templates/universal/${encodeURIComponent(EDT.uniTpl)}/file`) : '';
+    const brandUrl = (EDT.brandTpl && EDT.format === 'template916')
+      ? media(`/brand/templates/${EDT.brandTpl}/file`) : '';
+    const uniBg = card.querySelector('.edt-tpl-bg');
+    if (uniBg) {
+      uniBg.classList.toggle('hidden', !uniUrl);
+      if (uniUrl && uniBg.dataset.src !== uniUrl) { uniBg.src = uniUrl; uniBg.dataset.src = uniUrl; }
+    }
+    const brandBg = card.querySelector('.edt-brand-bg');
+    if (brandBg) {
+      brandBg.classList.toggle('hidden', !brandUrl);
+      if (brandUrl && brandBg.dataset.src !== brandUrl) { brandBg.src = brandUrl; brandBg.dataset.src = brandUrl; }
+    }
+    const tag = card.querySelector('.edt-mode-tag');
+    if (tag) {
+      const show = ['gaming916', 'blurbg916', 'template916'].includes(EDT.format);
+      tag.classList.toggle('hidden', !show);
+      if (show) tag.textContent = EDT_FMT_TAG[EDT.format] || '';
+    }
+    const gt = card.querySelector('.edt-gaming-tag');
+    if (gt) gt.classList.toggle('hidden', EDT.format !== 'gaming916');
+    const sub = card.querySelector('.edt-sub-prev');
+    if (sub) {
+      sub.classList.toggle('hidden', !EDT.subs);
+      if (st) {
+        sub.textContent = 'Subtitle contoh';
+        sub.style.fontFamily = `"${fOverride || st.font_family}"`;
+        sub.style.color = cOverride || st.color;
+        sub.style.fontSize = `${Math.max(9, Math.min(15, Math.round((sOverride || st.font_size) / 12)))}px`;
+        sub.style.textTransform = st.uppercase ? 'uppercase' : 'none';
+        if (st.box) {
+          sub.style.background = st.outline_color;
+          sub.style.padding = '1px 5px';
+          sub.style.webkitTextStroke = '0px';
+        } else {
+          sub.style.background = 'transparent';
+          sub.style.padding = '0';
+          sub.style.webkitTextStroke = `1.5px ${st.outline_color}`;
+          sub.style.paintOrder = 'stroke fill';
+        }
+      }
+    }
+  });
+}
+
+const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtTplRender(); edtPreviewSync(); });
+$('edt-face').addEventListener('change', () => { EDT.face = $('edt-face').checked; edtPreviewSync(); });
+$('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; edtPreviewSync(); });
 $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
 $('edt-sub-lang').disabled = true;
+['edt-sub-font', 'edt-sub-size', 'edt-sub-color'].forEach((id) => {
+  const n = $(id);
+  if (n) n.addEventListener('input', edtPreviewSync);
+});
 
 function edtTplBtn(id, name, img) {
   const b = el('button', { class: 'edt-tpl', type: 'button', role: 'radio', 'aria-checked': 'false', title: name || id || 'Tanpa template' });
@@ -1393,6 +1482,7 @@ async function edtTplRender() {
       c.setAttribute('aria-checked', String(on));
     });
   } else {
+    edtPreviewSync();
     hint.textContent = 'Format ini tidak memakai template thumbnail.';
     return;
   }
@@ -1407,8 +1497,9 @@ async function edtTplRender() {
     sel.innerHTML = '<option value="">— Tanpa background —</option>';
     EDT.brandTpls.forEach((t) => sel.append(el('option', { value: t.id, selected: t.id === cur }, t.name || t.id)));
     sel.value = EDT.brandTpl || cur || '';
-    sel.onchange = () => { EDT.brandTpl = sel.value; };
+    sel.onchange = () => { EDT.brandTpl = sel.value; edtPreviewSync(); };
     EDT.brandTpl = sel.value || EDT.brandTpl;
+    edtPreviewSync();
   }
 }
 
@@ -1422,6 +1513,7 @@ function edtPresetsRender() {
       EDT.customStyleId = null;
       edtSubOptsSync(st);
       edtPresetsRender();
+      edtPreviewSync();
     }));
   }
 }
