@@ -410,37 +410,47 @@ def _name_from_local_state() -> str:
 
 
 def _facebook_name_from_history() -> str:
-    """Salin History SQLite Chrome utama ke temp (hindari lock) lalu cari URL profil FB."""
+    """Salin History SQLite SEMUA profil Chrome ke temp (hindari lock),
+    ambil judul halaman facebook.com terbaru yang berbentuk nama profil."""
     import shutil, sqlite3, tempfile
     for base in _chrome_user_data_dirs():
-        for prof in ("Default", "Profile 1", "Profile 2"):
-            hist = base / prof / "History"
+        profs = [d for d in base.iterdir()
+                 if d.is_dir() and (d.name == "Default" or d.name.startswith("Profile "))]
+        profs.sort(key=lambda d: (d.name != "Default", d.name))
+        for prof in profs:
+            hist = prof / "History"
             if not hist.is_file():
                 continue
-            tmp = Path(tempfile.gettempdir()) / f"cu-hist-{prof.replace(' ', '_')}.db"
+            tmp = Path(tempfile.gettempdir()) / f"cu-hist-{prof.name.replace(' ', '_')}.db"
             try:
                 shutil.copy2(hist, tmp)
                 con = sqlite3.connect(str(tmp))
                 try:
                     rows = con.execute(
-                        "SELECT url, title FROM urls WHERE url LIKE 'https://www.facebook.com/%' "
-                        "OR url LIKE 'https://facebook.com/%' ORDER BY last_visit_time DESC LIMIT 400"
-                    ).fetchall()
+                        "SELECT url, title FROM urls WHERE "
+                        "(url LIKE 'https://www.facebook.com/%' OR url LIKE 'https://facebook.com/%' "
+                        "OR url LIKE 'https://m.facebook.com/%') "
+                        "ORDER BY last_visit_time DESC LIMIT 60").fetchall()
                 finally:
                     con.close()
                 for url, title in rows:
-                    m = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
-                    seg = (m.group(1) if m else "").lower()
-                    if not seg or seg in ("me", "login", "watch", "groups", "events",
-                                          "marketplace", "gaming", "help", "policies",
-                                          "privacy", "terms", "settings", "profile.php"):
-                        continue
-                    # nama dari title halaman profil (format: "Nama - Facebook" / "Nama | Facebook")
                     t = re.sub(r"\s+", " ", (title or "")).strip()
-                    t = re.sub(r"\s*[-|–—]\s*(Facebook|Facebook \(\d+\))\s*$", "", t).strip()
-                    if t and t.lower() not in ("facebook", "log in", "masuk"):
+                    t = re.sub(r"^\(\d+\)\s*", "", t)
+                    t = re.sub(r"\s*[-–—|]\s*(Facebook|Facebook \(\d+\))\s*$", "", t,
+                               flags=re.IGNORECASE).strip()
+                    if not t or t.lower() in ("facebook", "log in", "masuk", "notifications"):
+                        continue
+                    m2 = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
+                    seg = (m2.group(1) if m2 else "").split("?")[0].lower()
+                    bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
+                           "help", "policies", "privacy", "terms", "settings", "profile.php",
+                           "reel", "reels", "photo", "photo.php", "hashtag", "pages"}
+                    if seg and seg not in bad and not seg.isdigit():
+                        if t.lower() in ("facebook",):
+                            return seg[:80]
                         return t[:80]
-                    return seg[:80]
+                    if t.lower() not in ("facebook",):
+                        return t[:80]
             except Exception:  # noqa: BLE001
                 continue
             finally:
@@ -449,6 +459,7 @@ def _facebook_name_from_history() -> str:
                 except Exception:  # noqa: BLE001
                     pass
     return ""
+
 
 def detect_account_display_name(platform: str, profile_dir) -> str:
     """Deteksi nama channel/profil asli; fallback '' bila gagal."""
