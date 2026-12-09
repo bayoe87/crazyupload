@@ -409,6 +409,73 @@ def _name_from_local_state() -> str:
     return ""
 
 
+
+
+def _chrome_window_titles() -> list:
+    """Judul jendela Chrome/Edge yang sedang terbuka (PowerShell, ringan)."""
+    import subprocess
+    ps = ("Get-Process chrome,msedge -ErrorAction SilentlyContinue | "
+          "Where-Object { $_.MainWindowTitle -ne '' } | "
+          "Select-Object -ExpandProperty MainWindowTitle")
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-Command", ps],
+            capture_output=True, text=True, timeout=10)
+        return [t.strip() for t in (r.stdout or "").splitlines() if t.strip()]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _name_from_window_titles(platform: str) -> str:
+    """Ekstrak nama halaman dari judul jendela browser aktif."""
+    plat = (platform or "").lower()
+    suffixes = (" - Google Chrome", " - Google Chrome", " - Microsoft Edge", " - Chromium")
+    marks = {"facebook": ("facebook",), "youtube": ("youtube", "studio"),
+             "instagram": ("instagram",), "tiktok": ("tiktok",)}
+    keys = marks.get(plat, ())
+    for raw in _chrome_window_titles():
+        t = raw.strip()
+        for suf in suffixes:
+            if t.endswith(suf):
+                t = t[: -len(suf)]
+        # bersihkan awalan notifikasi "(12) " dan akhiran platform
+        t = re.sub(r"^\(\d+\)\s*", "", t)
+        t = re.sub(r"\s*[-–—|]\s*(Facebook|YouTube( Studio)?|Instagram|TikTok)\s*$",
+                   "", t, flags=re.IGNORECASE).strip()
+        if not t:
+            continue
+        low = t.lower()
+        if any(k in low for k in keys) and low not in ("facebook", "youtube", "instagram", "tiktok"):
+            # judul masih nama platform generik -> lewati
+            continue
+        if plat == "facebook" and low in ("facebook", "log in", "masuk"):
+            continue
+        return _clean_name(t, plat) or ""
+    return ""
+
+
+def _fb_public_name(slug: str) -> str:
+    """Ambil og:title halaman profil publik facebook.com/<slug> (HTTP ringan)."""
+    try:
+        import httpx
+        r = httpx.get(f"https://www.facebook.com/{slug}",
+                      headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"},
+                      timeout=15, follow_redirects=True)
+        m = re.search(r'property="og:title"\s+content="([^"]{2,80})"', r.text or "")
+        if m:
+            t = re.sub(r"\s*[-–—|]\s*Facebook\s*$", "", m.group(1), flags=re.IGNORECASE).strip()
+            if t and t.lower() not in ("facebook", "log in"):
+                return t[:80]
+        m = re.search(r'"name"\s*:\s*"([^"]{2,80})"', r.text or "")
+        if m:
+            return _clean_name(m.group(1), "facebook") or ""
+    except Exception:  # noqa: BLE001
+        pass
+    # fallback: slug -> Title Case rapi
+    pretty = slug.replace(".", " ").replace("_", " ").replace("-", " ").strip().title()
+    return pretty[:80] if pretty else ""
+
+
 def _facebook_name_from_history() -> str:
     """Salin History SQLite SEMUA profil Chrome ke temp (hindari lock),
     ambil judul halaman facebook.com terbaru yang berbentuk nama profil."""
@@ -424,6 +491,10 @@ def _facebook_name_from_history() -> str:
             tmp = Path(tempfile.gettempdir()) / f"cu-hist-{prof.name.replace(' ', '_')}.db"
             try:
                 shutil.copy2(hist, tmp)
+                for ext in ("-wal", "-shm"):
+                    side = Path(str(hist) + ext)
+                    if side.is_file():
+                        shutil.copy2(side, Path(str(tmp) + ext))
                 con = sqlite3.connect(str(tmp))
                 try:
                     rows = con.execute(
@@ -448,6 +519,11 @@ def _facebook_name_from_history() -> str:
                         return "Facebook Profile"
                     m2 = re.search(r"facebook\.com/([A-Za-z0-9_.\-]{3,60})", url or "")
                     seg = (m2.group(1) if m2 else "").split("?")[0].lower()
+                    # title generik tapi ada slug -> ambil og:title halaman publik
+                    if seg and seg not in bad and not seg.isdigit():
+                        pub = _fb_public_name(seg)
+                        if pub:
+                            return pub
                     bad = {"me", "login", "watch", "groups", "events", "marketplace", "gaming",
                            "help", "policies", "privacy", "terms", "settings",
                            "reel", "reels", "photo", "photo.php", "hashtag", "pages"}
@@ -477,7 +553,11 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     name = _name_from_local_state()
     if name:
         return name
-    # 1c) Facebook: nama profil dari History Chrome utama
+    # 1c) Judul jendela Chrome aktif (paling cepat & akurat saat FB terbuka)
+    name = _name_from_window_titles(platform)
+    if name:
+        return name
+    # 1d) Facebook: nama profil dari History Chrome utama
     if (platform or "").lower() == "facebook":
         name = _facebook_name_from_history()
         if name:
