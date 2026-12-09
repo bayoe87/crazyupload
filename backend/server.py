@@ -13,6 +13,7 @@ import secrets
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
@@ -1750,6 +1751,7 @@ def create_account(b: AccountIn):
         "VALUES(?,?,?,?,?,?,?,?)",
         (aid, b.platform, b.name.strip()[:80] or b.platform, json.dumps(b.credentials),
          max(1, min(500, b.daily_quota)), 1 if b.enabled else 0, now, now))
+    _sync_upload_json()
     return db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
 
 
@@ -1766,6 +1768,7 @@ def update_account(aid: str, b: AccountIn):
         "credentials": json.dumps(merged), "daily_quota": max(1, min(500, b.daily_quota)),
         "enabled": 1 if b.enabled else 0,
     })
+    _sync_upload_json()
     return db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
 
 
@@ -1775,6 +1778,7 @@ def delete_account(aid: str):
         raise HTTPException(404, "akun tidak ada")
     db.exec_("DELETE FROM upload_queue WHERE account_id=?", (aid,))
     db.exec_("DELETE FROM upload_accounts WHERE id=?", (aid,))
+    _sync_upload_json()
     return {"ok": True}
 
 
@@ -1858,6 +1862,7 @@ def bulk_schedule(b: BulkIn):
         scheduler.log(jid, "info", f"Dijadwalkan {cursor:%d %b %Y %H:%M} -> {accs[aid]['platform']} ({accs[aid]['name']}).")
         cursor += _td(minutes=b.interval_min + _rnd.uniform(b.delay_min, b.delay_max))
         created += 1
+    _sync_upload_json()
     return {"created": created, "first_at": base.isoformat(timespec="seconds")}
 
 
@@ -1907,6 +1912,7 @@ def patch_job(jid: str, b: JobPatch):
         fields["status"] = b.status
     if fields:
         db.update("upload_queue", jid, fields)
+        _sync_upload_json()
     return db.one("SELECT * FROM upload_queue WHERE id=?", (jid,))
 
 
@@ -1923,6 +1929,7 @@ def retry_job(jid: str):
         "scheduled_at": (datetime.now() + timedelta(minutes=2)).isoformat(timespec="seconds"),
         "last_error": None})
     scheduler.log(jid, "info", "Di-retry manual oleh user.")
+    _sync_upload_json()
     return {"ok": True}
 
 
@@ -1931,6 +1938,7 @@ def delete_job(jid: str):
     if not db.one("SELECT id FROM upload_queue WHERE id=?", (jid,)):
         raise HTTPException(404, "antrean tidak ada")
     db.exec_("DELETE FROM upload_queue WHERE id=?", (jid,))
+    _sync_upload_json()
     return {"ok": True}
 
 
@@ -1950,6 +1958,131 @@ def upload_quota():
                        "daily_quota": a["daily_quota"], "used_today": scheduler.quota_used_today(a["id"])}
                       for a in rows]}
 
+
+
+# ---------------- JSON mirror + OAuth + browser login + run-now ----------------
+
+def _sync_upload_json():
+    """Cermin tabel upload ke data/social_accounts.json & data/upload_queue.json."""
+    try:
+        d = config.DATA
+        d.mkdir(parents=True, exist_ok=True)
+        accs = db.all_("SELECT * FROM upload_accounts ORDER BY created_at")
+        (d / "social_accounts.json").write_text(
+            json.dumps(accs, ensure_ascii=False, indent=2), encoding="utf-8")
+        jobs = db.all_("SELECT * FROM upload_queue ORDER BY scheduled_at LIMIT 1000")
+        (d / "upload_queue.json").write_text(
+            json.dumps(jobs, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+class OauthIn(BaseModel):
+    client_id: str = ""
+    client_secret: str = ""
+
+
+@app.post("/upload/accounts/{aid}/youtube-oauth")
+def youtube_oauth(aid: str, b: OauthIn):
+    """OAuth YouTube lokal: buka browser, user login, refresh_token tersimpan otomatis."""
+    acc = db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
+    if not acc:
+        raise HTTPException(404, "akun tidak ada")
+    creds = json.loads(acc.get("credentials") or "{}")
+    cid = (b.client_id or creds.get("client_id") or "").strip()
+    csec = (b.client_secret or creds.get("client_secret") or "").strip()
+    if not cid or not csec:
+        raise HTTPException(400, "Isi Client ID & Client Secret Google Cloud dulu.")
+    try:
+        from google_auth_oauthlib.flow import InstalledAppFlow
+    except ImportError:
+        raise HTTPException(501, "google-auth-oauthlib belum terpasang. Jalankan: pip install google-auth-oauthlib")
+    flow = InstalledAppFlow.from_client_config(
+        {"installed": {"client_id": cid, "client_secret": csec,
+                       "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                       "token_uri": "https://oauth2.googleapis.com/token",
+                       "redirect_uris": ["http://localhost"]}},
+        scopes=["https://www.googleapis.com/auth/youtube.upload"],
+        redirect_uri="http://localhost")
+    try:
+        flow_res = flow.run_local_server(port=0, open_browser=True, timeout_seconds=300)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(500, f"OAuth dibatalkan/gagal: {exc}")
+    rt = getattr(flow_res, "refresh_token", None)
+    if not rt:
+        raise HTTPException(500, "Refresh token tidak didapat. Cabut akses lama di myaccount.google.com/permissions lalu coba lagi.")
+    merged = {**json.loads(acc.get("credentials") or "{}"),
+              "client_id": cid, "client_secret": csec, "refresh_token": rt}
+    db.update("upload_accounts", aid, {"credentials": json.dumps(merged)})
+    _sync_upload_json()
+    scheduler.log(None, "info", f"OAuth YouTube berhasil untuk akun {acc['name']} ({acc['platform']}).")
+    return {"ok": True, "refresh_token": rt}
+
+
+_BROWSER_LOGIN = {}
+
+@app.post("/upload/accounts/{aid}/browser-login")
+def browser_login(aid: str):
+    """Buka browser persisten (Playwright) agar user login sekali ke akun sosmed."""
+    acc = db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
+    if not acc:
+        raise HTTPException(404, "akun tidak ada")
+    if acc["platform"] not in ("tiktok", "instagram", "facebook"):
+        raise HTTPException(400, "Login browser hanya untuk TikTok/Instagram/Facebook.")
+    if aid in _BROWSER_LOGIN and _BROWSER_LOGIN[aid].is_alive():
+        return {"ok": True, "already": True}
+    def _run():
+        try:
+            from playwright.sync_api import sync_playwright
+        except ImportError:
+            scheduler.log(None, "error", "Playwright belum terpasang. Jalankan: pip install playwright && playwright install chromium")
+            _BROWSER_LOGIN.pop(aid, None)
+            return
+        urls = {"tiktok": "https://www.tiktok.com/login",
+                "instagram": "https://www.instagram.com/accounts/login/",
+                "facebook": "https://www.facebook.com/login"}
+        profile = config.DATA / "browser_profiles" / aid
+        profile.mkdir(parents=True, exist_ok=True)
+        try:
+            with sync_playwright() as pw:
+                ctx = pw.chromium.launch_persistent_context(str(profile), headless=False)
+                page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                page.goto(urls[acc["platform"]], wait_until="domcontentloaded")
+                deadline = time.time() + 600
+                while time.time() < deadline:
+                    if not ctx.pages:
+                        break
+                    time.sleep(3)
+                ctx.close()
+            creds = json.loads(db.one("SELECT credentials FROM upload_accounts WHERE id=?", (aid,))["credentials"] or "{}")
+            creds["browser_session"] = "1"
+            db.update("upload_accounts", aid, {"credentials": json.dumps(creds)})
+            scheduler.log(None, "info", f"Sesi browser {acc['platform']} tersimpan untuk akun {acc['name']}.")
+        except Exception as exc:  # noqa: BLE001
+            scheduler.log(None, "error", f"Login browser gagal: {exc}")
+        finally:
+            _BROWSER_LOGIN.pop(aid, None)
+    import threading as _th
+    t = _th.Thread(target=_run, daemon=True, name=f"browser-login-{aid}")
+    _BROWSER_LOGIN[aid] = t
+    t.start()
+    return {"ok": True, "started": True}
+
+
+@app.post("/upload/queue/{jid}/run-now")
+def run_now(jid: str):
+    job = db.one("SELECT * FROM upload_queue WHERE id=?", (jid,))
+    if not job:
+        raise HTTPException(404, "antrean tidak ada")
+    if job["status"] not in ("scheduled", "failed", "cancelled"):
+        raise HTTPException(400, "Job sedang diproses.")
+    from datetime import datetime
+    db.update("upload_queue", jid, {
+        "status": "scheduled", "scheduled_at": datetime.now().isoformat(timespec="seconds"),
+        "last_error": None})
+    scheduler.log(jid, "info", "Dijadwalkan upload SEKARANG oleh user.")
+    _sync_upload_json()
+    return {"ok": True}
 
 def main():
     ap = argparse.ArgumentParser()

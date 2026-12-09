@@ -4645,7 +4645,39 @@ function upCredFields(platform) {
     box.append(wrap);
   }
   $('upa-creds-hint').textContent = spec.hint || '';
+  const isYt = platform === 'youtube';
+  const isBrowser = ['tiktok', 'instagram', 'facebook'].includes(platform);
+  $('upa-yt-oauth').classList.toggle('hidden', !isYt);
+  $('upa-browser-login').classList.toggle('hidden', !isBrowser);
 }
+
+$('upa-yt-oauth').onclick = async () => {
+  if (!UP.editing) { $('upa-save').click(); await new Promise((r) => setTimeout(r, 600)); }
+  if (!UP.editing) return toast('Simpan akun dulu.', true);
+  $('up-acc-form').classList.remove('hidden');
+  const st = $('upa-connect-st');
+  st.textContent = 'Membuka browser untuk login Google…';
+  try {
+    const cid = $('upa-client_id')?.value.trim() || '';
+    const csec = $('upa-client_secret')?.value.trim() || '';
+    const r = await api(`/upload/accounts/${UP.editing}/youtube-oauth`, {
+      method: 'POST', body: { client_id: cid, client_secret: csec } });
+    st.textContent = r.ok ? 'Refresh token tersimpan otomatis.' : 'Gagal.';
+    if (r.ok) { await upLoadAccounts(); toast('YouTube terhubung via OAuth.'); }
+  } catch (e) { st.textContent = ''; toast(e.message, true); }
+};
+
+$('upa-browser-login').onclick = async () => {
+  if (!UP.editing) { $('upa-save').click(); await new Promise((r) => setTimeout(r, 600)); }
+  if (!UP.editing) return toast('Simpan akun dulu.', true);
+  $('up-acc-form').classList.remove('hidden');
+  const st = $('upa-connect-st');
+  st.textContent = 'Membuka browser login… (login lalu tutup browser)';
+  try {
+    const r = await api(`/upload/accounts/${UP.editing}/browser-login`, { method: 'POST', body: {} });
+    st.textContent = r.already ? 'Browser login sedang berjalan.' : 'Browser dibuka — login lalu tutup untuk menyimpan sesi.';
+  } catch (e) { st.textContent = ''; toast(e.message, true); }
+};
 
 $('upa-platform').addEventListener('change', () => upCredFields($('upa-platform').value));
 $('up-acc-new').onclick = () => {
@@ -4678,10 +4710,11 @@ $('upa-save').onclick = async () => {
     credentials, daily_quota: Number($('upa-quota').value) || 20, enabled: 1,
   };
   try {
-    if (UP.editing) await api(`/upload/accounts/${UP.editing}`, { method: 'PUT', body });
-    else await api('/upload/accounts', { method: 'POST', body });
+    let r;
+    if (UP.editing) r = await api(`/upload/accounts/${UP.editing}`, { method: 'PUT', body });
+    else r = await api('/upload/accounts', { method: 'POST', body });
+    UP.editing = (r && r.id) || UP.editing;
     $('up-acc-form').classList.add('hidden');
-    UP.editing = null;
     await upLoadAccounts();
     toast('Akun disimpan.');
   } catch (e) { toast(e.message, true); }
@@ -4787,6 +4820,12 @@ function renderUpQueue(jobs) {
       le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 80)) + (j.last_error.length > 80 ? '…' : '')));
     } else le.append(el('span', { class: 'hint' }, '-'));
     const act = upTd(tr, '');
+    if (j.status === 'scheduled') {
+      act.append(el('button', { class: 'ghost xs', onclick: async () => {
+        try { await api(`/upload/queue/${j.id}/run-now`, { method: 'POST' }); await upLoadQueue(); }
+        catch (e) { toast(e.message, true); }
+      } }, 'Upload Sekarang'), ' ');
+    }
     if (j.status === 'failed' || j.status === 'cancelled') {
       act.append(el('button', { class: 'ghost xs', onclick: async () => {
         try { await api(`/upload/queue/${j.id}/retry`, { method: 'POST' }); await upLoadQueue(); }

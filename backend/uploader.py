@@ -242,7 +242,94 @@ UPLOADERS = {
 
 
 def upload(job: dict, account: dict) -> str:
-    fn = UPLOADERS.get(account.get("platform"))
-    if not fn:
-        raise RuntimeError(f"Platform '{account.get('platform')}' belum didukung.")
-    return fn(job, account)
+    creds = _creds(account)
+    # Utamakan API bila token tersedia; fallback ke sesi browser Playwright.
+    plat = account.get("platform")
+    api_fn = UPLOADERS.get(plat)
+    if api_fn and plat == "youtube":
+        return api_fn(job, account)
+    if api_fn:
+        try:
+            return api_fn(job, account)
+        except RuntimeError as exc:
+            if "Kredensial belum lengkap" not in str(exc) or not creds.get("browser_session"):
+                raise
+    bf = BROWSER_UPLOADERS.get(plat)
+    if bf and creds.get("browser_session"):
+        return bf(job, account)
+    if api_fn:
+        return api_fn(job, account)
+    raise RuntimeError(f"Platform '{plat}' belum didukung.")
+
+
+# ---------------- Upload via sesi browser (Playwright persistent profile) ----------------
+
+def _browser_profile(account) -> Path:
+    import config
+    aid = account.get("id") or "default"
+    p = config.DATA / "browser_profiles" / str(aid)
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def _pw_upload(job, account, url: str, caption: str) -> str:
+    """Best-effort upload lewat UI web platform dengan profil persisten."""
+    creds = _creds(account)
+    if not creds.get("browser_session"):
+        raise RuntimeError(
+            "Akun ini belum punya sesi browser. Buka Jadwal & Auto Upload > Akun > "
+            "'Login Akun di Browser' dulu, atau isi API token.")
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        raise RuntimeError("Playwright belum terpasang: pip install playwright && playwright install chromium")
+    video = _check_file(job)
+    profile = _browser_profile(account)
+    with sync_playwright() as pw:
+        ctx = pw.chromium.launch_persistent_context(str(profile), headless=False)
+        try:
+            page = ctx.pages[0] if ctx.pages else ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(2500)
+            fi = page.locator('input[type="file"]').first
+            fi.set_input_files(str(video))
+            page.wait_for_timeout(4000)
+            cap = page.locator('textarea, [contenteditable="true"], div[role="textbox"]').first
+            try:
+                cap.fill(caption[:2200], timeout=8000)
+            except Exception:  # noqa: BLE001
+                try:
+                    cap.click()
+                    page.keyboard.type(caption[:2200])
+                except Exception:  # noqa: BLE001
+                    pass
+            pub = page.locator('button:has-text("Post"), button:has-text("Publish"), '
+                               'button:has-text("Share"), button:has-text("Posting"), '
+                               'div[role="button"]:has-text("Post")').first
+            pub.click(timeout=15000)
+            page.wait_for_timeout(5000)
+            return page.url or url
+        finally:
+            ctx.close()
+
+
+def upload_tiktok_browser(job, account) -> str:
+    _, _, _, caption = _meta(job, "tiktok")
+    return _pw_upload(job, account, "https://www.tiktok.com/tiktokstudio/upload", caption)
+
+
+def upload_instagram_browser(job, account) -> str:
+    _, _, _, caption = _meta(job, "instagram")
+    return _pw_upload(job, account, "https://www.instagram.com/", caption)
+
+
+def upload_facebook_browser(job, account) -> str:
+    _, _, _, caption = _meta(job, "facebook")
+    return _pw_upload(job, account, "https://www.facebook.com/reels/create/", caption)
+
+
+BROWSER_UPLOADERS = {
+    "tiktok": upload_tiktok_browser,
+    "instagram": upload_instagram_browser,
+    "facebook": upload_facebook_browser,
+}

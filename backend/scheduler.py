@@ -15,7 +15,7 @@ from datetime import datetime, timedelta
 import db
 import uploader
 
-POLL_S = 15
+POLL_S = 20
 MAX_ATTEMPTS = 3
 RETRY_DELAY_S = 30 * 60
 GAP_MIN_S, GAP_MAX_S = 3 * 60, 10 * 60
