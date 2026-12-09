@@ -160,44 +160,101 @@ const PROC_STAGE_LABEL = {
   render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
 };
 
+let PROC_SID = null; // sesi yang sedang dipantau di panel "Proses berjalan"
+
+function syncProcProgress(d) {
+  // Tampilkan sesi berjalan/terbaru di panel progress halaman Proses.
+  const p = d.progress || {};
+  PROC_SID = d.id;
+  RUN.stage = p.stage || d.stage || 'queued';
+  RUN.pct = p.pct || 0;
+  RUN.detail = p.detail || '';
+  RUN.start = RUN.start || (d.created_at ? new Date(d.created_at).getTime() / 1000 : null);
+  RUN.end = RUNNING.includes(RUN.stage) ? null : RUN.end;
+  drawProgress(d);
+  // Log teknis: muat sekali per sesi
+  const pre = $('s-log');
+  if (pre && pre.dataset.sid !== d.id) {
+    pre.dataset.sid = d.id;
+    pre.textContent = '';
+    api(`/sessions/${d.id}/logs`).then((r) => {
+      if (PROC_SID === d.id) pre.textContent = (r.logs || []).join('\n');
+    }).catch(() => {});
+  }
+}
+
 async function loadProcess() {
   const box = $('proc-active');
   const list = $('proc-list');
+  const live = $('proc-live');
   if (!box || !list) return;
   try {
-    const sessions = await api('/sessions?limit=8');
-    const rows = (sessions.sessions || sessions || []).slice(0, 8);
-    let html = '';
+    const sessions = await api('/sessions?limit=30');
+    const rows = (sessions.sessions || sessions || []).slice(0, 30);
     const details = [];
     for (const s of rows) {
-      const st = s.status || '';
-      if (['done', 'error', 'cancelled'].includes(st) && !s.updated_at) continue;
       try { details.push(await api(`/sessions/${s.id}`)); } catch { details.push(s); }
     }
     box.innerHTML = '';
     list.innerHTML = '';
+    if (live) live.classList.toggle('hidden', !details.length);
+    const isRunning = (d) => {
+      const st = d.stage || 'queued';
+      return (d.clips || []).some((c) => ['pending', 'rendering', 'tracking'].includes(c.status)) ||
+        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(st);
+    };
+    const focus = details.find(isRunning) || details[0];
+    if (focus) syncProcProgress(focus);
     for (const d of details) {
       const clips = d.clips || [];
-      const running = clips.some((c) => ['pending', 'rendering'].includes(c.status)) ||
-        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(d.status);
+      const stage = d.stage || d.status || 'queued';
+      const running = clips.some((c) => ['pending', 'rendering', 'tracking'].includes(c.status)) ||
+        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(stage);
       const card = el('div', { class: 'proc-card' });
       const head = el('div', { class: 'pc-head' });
       head.append(
-        el('span', { class: 'pc-title' }, d.title || d.url || 'Sesi'),
-        el('span', { class: `st-chip st-${d.status || 'queued'}` }, PROC_STAGE_LABEL[d.status] || d.status || '?'),
+        el('span', { class: 'pc-title', title: d.source_url || d.source_path || '' },
+          d.title || d.source_url || d.source_path || 'Sesi'),
+        el('span', { class: `st-chip st-${stage}` }, PROC_STAGE_LABEL[stage] || stage || '?'),
       );
       card.append(head);
       const prog = d.progress;
-      if (running && prog && prog.detail) {
-        card.append(el('div', { class: 'pc-prog' },
-          el('span', { class: 'pc-prog-t' }, prog.detail),
-          el('span', { class: 'pc-prog-p' }, `${Math.floor(prog.pct || 0)}%`)));
-      }
+      const pctShown = prog && prog.pct != null ? prog.pct : null;
       if (running) {
+        card.append(el('div', { class: 'pc-prog' },
+          el('span', { class: 'pc-prog-t' }, (prog && prog.detail) || PROC_STAGE_LABEL[stage] || stage),
+          el('span', { class: 'pc-prog-p' }, `${Math.floor(pctShown || overallPct(stage, 0))}%`)));
         const bar = el('div', { class: 'meter big mt-s' },
-          el('span', { id: `pb-${d.id}`, style: prog ? `width:${Math.min(100, prog.pct || 0)}%` : '' }));
+          el('span', { style: `width:${Math.min(100, pctShown || 0)}%` }));
         card.append(bar);
       }
+      // Aksi per kartu: Batalkan + Log teknis
+      const acts = el('div', { class: 'row wrap gap-s mt-s' });
+      if (running) {
+        acts.append(el('button', {
+          class: 'danger xs', type: 'button',
+          onclick: async () => {
+            try { await api(`/sessions/${d.id}/cancel`, { method: 'POST' }); toast('Membatalkan…'); loadProcess(); }
+            catch (e) { toast(e.message, true); }
+          },
+        }, 'Batalkan'));
+      }
+      const logDet = el('details', { class: 'log' });
+      const logSum = el('summary', { class: 'hint' }, 'Log teknis');
+      const logPre = el('pre', {});
+      logDet.append(logSum, logPre);
+      logSum.onclick = async (ev) => {
+        ev.preventDefault();
+        if (logPre.dataset.loaded) { logDet.open = !logDet.open; return; }
+        try {
+          const r = await api(`/sessions/${d.id}/logs`);
+          logPre.textContent = (r.logs || []).join('\n') || '(belum ada log)';
+          logPre.dataset.loaded = '1';
+        } catch { logPre.textContent = 'Gagal memuat log.'; }
+        logDet.open = true;
+      };
+      acts.append(logDet);
+      card.append(acts);
       for (const c of clips) {
         const row = el('div', { class: 'pc-clip' });
         const stLabel = { pending: 'Antre', tracking: 'Analisis', rendering: 'Render', done: 'Selesai', failed: 'Gagal', skipped: 'Dilewati', cancelled: 'Batal' }[c.status] || c.status;
@@ -252,7 +309,7 @@ function updateMultilinkUi() {
     if (multi) {
       badge.textContent = links.length > 10
         ? `⚠ ${links.length} / 10 link — maksimal 10 link per sesi, kelebihan akan ditolak`
-        : `🔗 ${links.length} / 10 link siap diproses · momen terbaik tiap video digabung jadi 1 klip`;
+        : `🔗 ${links.length} / 10 link siap diproses · tiap link jadi kartu progres sendiri di halaman Proses`;
     }
   }
   updateMoreSummary();
@@ -368,7 +425,7 @@ function schedulePreview() {
 
 function dupMessage(d) {
   const tgl = d.date ? new Date(d.date).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
-  return `Video ini sudah pernah berhasil diproses menjadi ${d.clips} potongan video momen${tgl ? ` pada ${tgl}` : ''} dan tersimpan di History. Apakah Anda tetap ingin memproses/mengunduhnya lagi?`;
+  return `Video ini sudah pernah berhasil diproses menjadi ${d.clips} potongan video momen${tgl ? ` pada ${tgl}` : ''} dan tersimpan di Hasil video. Apakah Anda tetap ingin memproses/mengunduhnya lagi?`;
 }
 
 function showDupBanner(d) {
@@ -795,7 +852,10 @@ $('run').onclick = async () => {
     $('compile-mode').checked = false;
     updateMultilinkUi();
     setFile(null);
-    openSession(s.id);
+    if (s.siblings && s.siblings.length) {
+      toast(`${s.siblings.length + 1} job dibuat — satu kartu progres per link.`);
+    }
+    show('process');
     pollActive();
   } catch (e) {
     toast(e.message, true);
@@ -1028,9 +1088,10 @@ function trackNote(c) {
 
 $('back').onclick = () => show('history');
 $('s-folder').onclick = () => K.openPath($('s-folder').dataset.path);
-$('s-cancel').onclick = async () => { await api(`/sessions/${current}/cancel`, { method: 'POST' }); toast('Membatalkan…'); };
+$('s-cancel').onclick = async () => { const sid = PROC_SID || current; if (sid) { await api(`/sessions/${sid}/cancel`, { method: 'POST' }); toast('Membatalkan…'); } };
 $('s-retry').onclick = async () => {
-  try { await api(`/sessions/${current}/retry`, { method: 'POST' }); RUN.start = null; scheduleRender(); pollActive(); } catch (e) { toast(e.message, true); }
+  const sid = PROC_SID || current; if (!sid) return;
+  try { await api(`/sessions/${sid}/retry`, { method: 'POST' }); RUN.start = null; scheduleRender(); pollActive(); } catch (e) { toast(e.message, true); }
 };
 $('s-render').onclick = async () => {
   try { await api(`/sessions/${current}/render-all`, { method: 'POST' }); RUN.start = null; scheduleRender(); pollActive(); } catch (e) { toast(e.message, true); }
@@ -1084,7 +1145,7 @@ async function loadHistory() {
       class: 'ghost sm', 'aria-label': 'Hapus sesi',
       onclick: async (ev) => {
         ev.stopPropagation();
-        if (!confirm('Hapus sesi ini dari History? File klip yang sudah jadi tetap ada di folder hasil.')) return;
+        if (!confirm('Hapus sesi ini dari Hasil video? File klip yang sudah jadi tetap ada di folder hasil.')) return;
         await api(`/sessions/${s.id}`, { method: 'DELETE' });
         loadHistory();
       },

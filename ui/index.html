@@ -26,7 +26,7 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Proses</span>
   </button>
   <button class="nav" data-view="history">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>History</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="6" rx="1.5"/><rect x="4" y="14" width="16" height="6" rx="1.5"/></svg><span>Hasil video</span>
   </button>
   <button class="nav" data-view="schedule">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
@@ -121,7 +121,7 @@
         </div>
         <div id="pv-dup" class="pv-dup hidden">
           <span id="pv-dup-msg" class="grow"></span>
-          <button class="ghost sm" id="pv-dup-view" type="button">Lihat Hasil di History</button>
+          <button class="ghost sm" id="pv-dup-view" type="button">Buka di Hasil video</button>
           <button class="ghost sm" id="pv-dup-hide" type="button">Abaikan</button>
         </div>
       </div>
@@ -354,6 +354,32 @@
       </div>
     </div>
     <div id="proc-active"></div>
+    <div class="panel mt" id="proc-live">
+      <h2>Proses berjalan</h2>
+      <div class="progress" id="progress">
+        <div class="p-main">
+          <div class="p-pct tnum" id="p-pct">0%</div>
+          <div class="p-text">
+            <div class="p-stage" id="p-stage">Menunggu antrian</div>
+            <div class="hint" id="p-detail"></div>
+          </div>
+          <div class="p-side">
+            <span class="hint tnum" id="p-time"></span>
+            <button class="danger sm" id="s-cancel">Batalkan</button>
+            <button class="primary sm hidden" id="s-retry">Coba lagi</button>
+          </div>
+        </div>
+        <div class="meter big"><span id="bar-fill"></span></div>
+        <ol class="steps" id="steps">
+          <li data-s="fetch">Ambil video</li>
+          <li data-s="transcribe">Transkrip</li>
+          <li data-s="detect">Cari momen</li>
+          <li data-s="render">Render</li>
+        </ol>
+        <p class="err hidden" id="s-error"></p>
+        <details class="log"><summary class="hint">Log teknis</summary><pre id="s-log"></pre></details>
+      </div>
+    </div>
     <div class="panel mt">
       <h2>Riwayat proses</h2>
       <div id="proc-list" class="proc-list"><p class="hint">Memuat…</p></div>
@@ -392,7 +418,7 @@
 
   <!-- S03 + S04: progres + galeri -->
   <section id="view-session" class="view">
-    <button class="back" id="back">← History</button>
+    <button class="back" id="back">← Hasil video</button>
     <div class="row between head">
       <div class="min0">
         <h1 id="s-title" class="clamp1">Sesi</h1>
@@ -402,30 +428,6 @@
         <button class="ghost desktop-only" id="s-folder">Buka folder hasil</button>
         <button class="ghost" id="s-render">Render ulang semua</button>
       </div>
-    </div>
-
-    <div class="progress" id="progress">
-      <div class="p-main">
-        <div class="p-pct tnum" id="p-pct">0%</div>
-        <div class="p-text">
-          <div class="p-stage" id="p-stage">Menunggu antrian</div>
-          <div class="hint" id="p-detail"></div>
-        </div>
-        <div class="p-side">
-          <span class="hint tnum" id="p-time"></span>
-          <button class="danger sm" id="s-cancel">Batalkan</button>
-          <button class="primary sm hidden" id="s-retry">Coba lagi</button>
-        </div>
-      </div>
-      <div class="meter big"><span id="bar-fill"></span></div>
-      <ol class="steps" id="steps">
-        <li data-s="fetch">Ambil video</li>
-        <li data-s="transcribe">Transkrip</li>
-        <li data-s="detect">Cari momen</li>
-        <li data-s="render">Render</li>
-      </ol>
-      <p class="err hidden" id="s-error"></p>
-      <details class="log"><summary class="hint">Log teknis</summary><pre id="s-log"></pre></details>
     </div>
 
     <div class="gallery" id="gallery"></div>
@@ -894,9 +896,9 @@
     </div>
   </section>
 
-  <!-- S11: History -->
+  <!-- S11: Hasil video -->
   <section id="view-history" class="view">
-    <h1>History</h1>
+    <h1>Hasil video</h1>
     <div id="history-list" class="list"></div>
   </section>
 
@@ -1203,7 +1205,7 @@
     <h2 id="dup-title">Video sudah pernah diproses</h2>
     <p class="hint" id="dup-msg"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
-      <button class="ghost" id="dup-view" type="button">Lihat Hasil di History</button>
+      <button class="ghost" id="dup-view" type="button">Buka di Hasil video</button>
       <button class="primary" id="dup-again" type="button">Tetap Proses Ulang</button>
     </div>
   </div>

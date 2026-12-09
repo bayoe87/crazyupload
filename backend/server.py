@@ -535,6 +535,17 @@ def create_session(body: SessionIn):
     else:
         payload["urls"] = []
     try:
+        # Multi-link: 1 link = 1 sesi/job tersendiri -> kartu progres individual di halaman Proses
+        if len(clean_urls) > 1:
+            sessions = []
+            for u in clean_urls:
+                p = dict(payload)
+                p["url"] = u
+                p["urls"] = []
+                sessions.append(pipeline.create_session(p))
+            first = sessions[0]
+            first["siblings"] = [s["id"] for s in sessions[1:]]
+            return first
         return pipeline.create_session(payload)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
@@ -745,6 +756,16 @@ def get_session(sid: str):
     s["result_dir"] = str(pipeline.result_dir(s))
     s["progress"] = pipeline.last_progress(sid)
     return s
+
+
+@app.get("/sessions/{sid}/logs")
+def session_logs(sid: str):
+    """Baris log teknis sesi (event kind='log') untuk panel Log teknis."""
+    if not db.one("SELECT id FROM sessions WHERE id=?", (sid,)):
+        raise HTTPException(404, "sesi tidak ada")
+    lines = [str(e.get("text") or "") for e in (pipeline._events.get(sid) or [])
+             if e.get("kind") == "log"]
+    return {"logs": lines}
 
 
 @app.get("/sessions/{sid}/events")
