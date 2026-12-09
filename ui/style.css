@@ -2055,9 +2055,12 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 .uni-chan-field .uni-ico { width: 20px; height: 20px; flex: none; }
 .uni-chan-field input { flex: 1; min-width: 0; }
 
-/* Variasi Bentuk Font Judul */
+/* Variasi Bentuk Font Judul — 16 template bingkai tipografi */
 .uni-controls.viral-mode #uni-fx-wrap { order: -1; }
-.uni-fx-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.uni-fx-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+  max-height: 260px; overflow-y: auto;
+}
 .fx-card {
   display: flex; flex-direction: column; align-items: center; gap: 4px;
   padding: 6px 4px; border-radius: 8px; border: 2px solid transparent;
@@ -2065,20 +2068,116 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 }
 .fx-card .fx-thumb {
   width: 100%; aspect-ratio: 16 / 10; border-radius: 6px;
-  background: linear-gradient(135deg, #2a3350, #141a2e);
+  background: #1C1C1F;
   display: flex; align-items: center; justify-content: center; overflow: hidden;
 }
-.fx-sample { font-weight: 900; font-size: 19px; letter-spacing: .5px; text-transform: uppercase; }
-.fx-normal .fx-sample { color: #fff; -webkit-text-stroke: 1px #000; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-.fx-viral .fx-sample { color: #fff; -webkit-text-stroke: 2px #000; text-shadow: 3px 3px 0 #000; line-height: 1.05; }
-.fx-viral .fx-sample b { color: #FACC15; display: block; }
-.fx-tilt .fx-sample { color: #fff; transform: rotate(-5deg); -webkit-text-stroke: 2px #000; text-shadow: 4px 5px 0 rgba(0,0,0,.55); }
-.fx-extrude .fx-sample { color: #fff; text-shadow: 2px 2px 0 #000, 4px 4px 0 #000, 6px 6px 0 #000, 8px 8px 0 rgba(0,0,0,.8); }
-.fx-neon .fx-sample { color: #fff; text-shadow: 0 0 6px #00E5FF, 0 0 14px #00E5FF, 0 0 26px #0891b2; }
-.fx-double .fx-sample { color: #fff; -webkit-text-stroke: 2px #000; text-shadow: -3px 0 0 #FACC15, 3px 0 0 #FACC15, 0 -3px 0 #FACC15, 0 3px 0 #FACC15, 0 4px 6px rgba(0,0,0,.6); }
 .fx-card span:last-child { font-size: 10.5px; text-align: center; line-height: 1.2; }
 .fx-card.on { border-color: var(--accent); background: rgba(255,255,255,.08); }
 .fx-card:hover { background: rgba(255,255,255,.07); }
+
+/* ---- bingkai tipografi (.tf) — semua ukuran dalam em agar ikut font-size ---- */
+.tf { --tf-deco: #fff; display: inline-block; position: relative; line-height: 1.05; }
+.tf-light { --tf-deco: #111; }
+.tf-l, .tf-a, .tf-b { display: block; }
+
+.tf-box { border: .035em solid var(--tf-deco); padding: .12em .32em; }
+.tf-lines_tb {
+  border-top: .035em solid currentColor; border-bottom: .035em solid currentColor;
+  padding: .2em .6em;
+}
+.tf-hollow .tf-a .tf-l {
+  color: transparent; -webkit-text-stroke: .07em var(--tf-deco);
+  paint-order: stroke fill;
+}
+.tf-hollow .tf-b .tf-l { color: inherit; }
+.tf-brackets, .tf-brackets_bold, .tf-left_bracket { padding: 0 .7em; }
+.tf-brackets::before, .tf-brackets::after,
+.tf-brackets_bold::before, .tf-brackets_bold::after,
+.tf-left_bracket::before {
+  content: ''; position: absolute; top: -.04em; bottom: -.04em; width: .09em;
+  background: var(--tf-deco);
+}
+.tf-brackets::before, .tf-brackets_bold::before, .tf-left_bracket::before { left: -.18em; }
+.tf-brackets::after, .tf-brackets_bold::after { right: -.18em; }
+.tf-brackets_bold::before, .tf-brackets_bold::after { width: .16em; }
+.tf-brackets_bold::before { left: -.3em; }
+.tf-brackets_bold::after { right: -.3em; }
+.tf-corner::before, .tf-corner::after {
+  content: ''; position: absolute; width: .8em; height: .8em;
+  border-color: var(--tf-deco); border-style: solid; border-width: 0;
+}
+.tf-corner::before {
+  left: -.45em; top: -.45em;
+  border-top-width: .05em; border-left-width: .05em;
+}
+.tf-corner::after {
+  right: -.45em; bottom: -.45em;
+  border-bottom-width: .05em; border-right-width: .05em;
+}
+.tf-dash::before, .tf-dash::after {
+  content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  width: 2.6em; height: .05em; background: currentColor;
+}
+.tf-dash::before { top: -.38em; }
+.tf-dash::after { bottom: -.38em; }
+.tf-yellow_box .tf-a {
+  background: #FACC15; color: #000; padding: .1em .35em;
+}
+.tf-yellow_box .tf-b {
+  border: .045em solid #FACC15; color: #FACC15; padding: .1em .3em;
+}
+.tf-tiltbox {
+  border: .035em solid var(--tf-deco); padding: .12em .32em;
+  transform: rotate(-5deg); display: inline-block;
+}
+.tf-search {
+  background: #E51914; color: #fff; border-radius: .4em;
+  padding: .16em .7em .16em 1.7em; text-transform: uppercase;
+  box-shadow: inset .22em 0 0 #fff, inset -.22em 0 0 #fff;
+}
+.tf-search::before {
+  content: ''; position: absolute; left: .4em; top: 50%;
+  width: .85em; height: .85em; transform: translateY(-50%);
+  border: .08em solid #fff; border-radius: 50%;
+  background:
+    linear-gradient(#fff, #fff) 78% 78% / .34em .09em no-repeat,
+    linear-gradient(#fff, #fff) 55% 100% / .34em .09em no-repeat;
+  background-position: 72% 72%, 88% 92%;
+  transform: translateY(-50%) rotate(45deg);
+  border-radius: 50% 50% 50% 0;
+}
+.tf-subbar::after {
+  content: ''; display: block; width: 55%; height: .1em;
+  background: var(--tf-deco); margin: .22em auto 0;
+}
+.tf-twotone { font-style: italic; font-weight: 800; }
+.tf-twotone .tf-a { color: inherit; }
+.tf-twotone .tf-b { color: #8a8a8a; }
+.tf-lowerthird .tf-a { background: #E51914; color: #fff; padding: .12em .4em; }
+.tf-lowerthird .tf-b { background: #fff; color: #000; padding: .1em .35em; }
+.tf-light .tf-lowerthird .tf-b { border: .02em solid #ccc; }
+.tf-corners {
+  font-style: italic; padding: .18em .35em;
+  background:
+    linear-gradient(var(--tf-deco), var(--tf-deco)) left top / 1.1em .05em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) left top / .05em 1.1em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) right top / 1.1em .05em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) right top / .05em 1.1em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) left bottom / 1.1em .05em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) left bottom / .05em 1.1em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) right bottom / 1.1em .05em no-repeat,
+    linear-gradient(var(--tf-deco), var(--tf-deco)) right bottom / .05em 1.1em no-repeat;
+}
+.tf-block_lines {
+  background: #E51914; color: #fff; padding: .14em .4em; position: relative;
+}
+.tf-block_lines .tf-l { color: #fff; }
+.tf-block_lines::before, .tf-block_lines::after {
+  content: ''; position: absolute; left: 50%; transform: translateX(-50%);
+  width: 135%; height: .045em; background: currentColor;
+}
+.tf-block_lines::before { top: -.32em; }
+.tf-block_lines::after { bottom: -.32em; }
 
 /* Overlay viral 9:16 (Face / Blur BG / Landscape) — koordinat px kanvas 1080×1920 */
 .vf { position: absolute; inset: 0; }
@@ -2127,22 +2226,7 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
   text-shadow: -2px 0 #000, 2px 0 #000, 0 -2px #000, 0 2px #000, 2px 2px 5px rgba(0,0,0,.7);
 }
 
-/* Variasi Bentuk Font — efek pratinjau (mirip render backend) */
-#vf-title.pvfx-viral span, #uni-titletext.pvfx-viral span {
-  -webkit-text-stroke: 3px #000; text-shadow: 3px 3px 0 #000;
-}
-#vf-title.pvfx-tilt, #uni-titletext.pvfx-tilt { filter: drop-shadow(5px 6px 0 rgba(0,0,0,.5)); }
-#vf-title.pvfx-extrude, #uni-titletext.pvfx-extrude {
-  text-shadow: 3px 3px 0 #000, 6px 6px 0 #000, 9px 9px 0 #000, 12px 12px 0 rgba(0,0,0,.7);
-}
-#vf-title.pvfx-neon, #uni-titletext.pvfx-neon {
-  color: #fff !important; -webkit-text-stroke: 0;
-  text-shadow: 0 0 10px #00E5FF, 0 0 24px #00E5FF, 0 0 48px #0891b2;
-}
-#vf-title.pvfx-double, #uni-titletext.pvfx-double {
-  -webkit-text-stroke: 4px #000;
-  text-shadow: -4px 0 0 #FACC15, 4px 0 0 #FACC15, 0 -4px 0 #FACC15, 0 4px 0 #FACC15, 0 5px 7px rgba(0,0,0,.6);
-}
+/* Template bingkai tipografi kini dirender via .tf di dalam judul */
 .uni-controls { flex: 1; min-width: 230px; display: flex; flex-direction: column; gap: 10px; }
 .uni-controls input[type="text"], .uni-controls select { width: 100%; }
 .uni-controls .lbl { margin-bottom: 2px; }

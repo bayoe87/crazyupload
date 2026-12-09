@@ -1208,13 +1208,25 @@ function fillFontSelects() {
 // ---------- Template Universal: pratinjau 9:16 & pengaturan ----------
 
 const UNI = { template: '', logoPath: '', fx: 'normal', templates: [] };
+// 16 template bingkai tipografi judul (kunci = backend render.py _fx_title_items)
 const UNI_FX = [
-  ['normal', 'Normal Rapi', '<span class="fx-sample">AJE G</span>'],
-  ['viral', 'Viral Putih-Kuning', '<span class="fx-sample">AJE<b>G</b></span>'],
-  ['tilt', 'Miring Dinamis (-5°)', '<span class="fx-sample">AJE G</span>'],
-  ['extrude', '3D Timbul Keras', '<span class="fx-sample">AJE G</span>'],
-  ['neon', 'Neon Glow', '<span class="fx-sample">AJE G</span>'],
-  ['double', 'Outline Ganda', '<span class="fx-sample">AJE G</span>'],
+  ['normal', 'Normal', '<span class="tf tf-normal tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['box', 'Box Garis Tipis', '<span class="tf tf-box tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['lines_tb', 'Garis Atas-Bawah', '<span class="tf tf-lines_tb tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['hollow', 'Hollow + Solid', '<span class="tf tf-hollow tf-dark"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['brackets', 'Kurung Siku Lebar', '<span class="tf tf-brackets tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['corner', 'Corner Frame', '<span class="tf tf-corner tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['dash', 'Garis Pendek Tengah', '<span class="tf tf-dash tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['yellow_box', 'Blok Kuning + Box', '<span class="tf tf-yellow_box tf-dark"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['tiltbox', 'Kotak Miring', '<span class="tf tf-tiltbox tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['brackets_bold', 'Kurung Siku Tebal', '<span class="tf tf-brackets_bold tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['search', 'Search Bar Merah', '<span class="tf tf-search tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['left_bracket', 'Siku Kiri', '<span class="tf tf-left_bracket tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['subbar', 'Modern Sub-Bar', '<span class="tf tf-subbar tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['twotone', 'Miring Dua Nada', '<span class="tf tf-twotone tf-dark"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['lowerthird', 'Lower Third Merah', '<span class="tf tf-lowerthird tf-dark"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['corners', 'Frame Sudut Miring', '<span class="tf tf-corners tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['block_lines', 'Blok Warna + Garis', '<span class="tf tf-block_lines tf-dark"><span class="tf-l">AJE G</span></span>'],
 ];
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
@@ -1295,6 +1307,7 @@ async function loadUniversal() {
   const ln = $('uni-logo-name');
   if (ln) ln.textContent = UNI.logoPath ? UNI.logoPath.split(/[\\/]/).pop() : 'belum ada';
   UNI.fx = localStorage.getItem('cu_title_fx') || 'normal';
+  if (!UNI_FX.some(([id]) => id === UNI.fx)) UNI.fx = 'normal';
   const fxGrid = $('uni-fx');
   if (fxGrid && !fxGrid.children.length) {
     UNI_FX.forEach(([id, name, sample]) => {
@@ -1330,27 +1343,42 @@ async function loadUniversal() {
 
 const _escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function setFxTitle(elm, text, fx, fsPx, maxWPx) {
-  fx = fx || 'normal';
-  if (fx === 'viral') {
-    // baris selang-seling putih & kuning — sama seperti render backend
-    const cpl = Math.max(4, Math.floor(maxWPx / (fsPx * 0.52)));
-    const words = String(text).split(/\s+/).filter(Boolean);
-    const lines = [];
-    let cur = '';
-    for (const w of words) {
-      const t = `${cur} ${w}`.trim();
-      if (cur && t.length > cpl) { lines.push(cur); cur = w; } else cur = t;
-    }
-    if (cur) lines.push(cur);
-    elm.innerHTML = lines.map((l, i) =>
-      `<span style="color:${i % 2 ? '#FACC15' : '#FFFFFF'}">${_escHtml(l)}</span>`).join('<br>');
-  } else {
-    elm.textContent = text;
+// wrap teks ke baris — estimasi sama dengan _wrap_text di backend/render.py (0.52em/karakter)
+function _tfWrap(text, fsPx, maxWPx) {
+  const cpl = Math.max(4, Math.floor(maxWPx / (fsPx * 0.52)));
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = `${cur} ${w}`.trim();
+    if (cur && t.length > cpl) { lines.push(cur); cur = w; } else { cur = t; }
   }
-  elm.classList.remove('pvfx-viral', 'pvfx-tilt', 'pvfx-extrude', 'pvfx-neon', 'pvfx-double');
-  if (fx !== 'normal') elm.classList.add(`pvfx-${fx}`);
-  elm.style.transform = fx === 'tilt' ? 'rotate(-5deg)' : '';
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [''];
+}
+// bagi kata jadi dua grup seimbang — sama dengan _split_two di backend
+function _tfSplit2(text) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return [text || '', ''];
+  const h = Math.ceil(words.length / 2);
+  return [words.slice(0, h).join(' '), words.slice(h).join(' ')];
+}
+
+// Gaya 2-baris: hollow, yellow_box, twotone, lowerthird (sama dengan backend)
+const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird']);
+
+function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
+  frame = frame || 'normal';
+  const L = (t) => `<span class="tf-l">${_escHtml(t)}</span>`;
+  let inner;
+  if (TF_TWO.has(frame)) {
+    const [a, b] = _tfSplit2(text);
+    inner = `<span class="tf-a">${_tfWrap(a, fsPx, maxWPx).map(L).join('')}</span>`;
+    if (b) inner += `<span class="tf-b">${_tfWrap(b, fsPx, maxWPx).map(L).join('')}</span>`;
+  } else {
+    inner = _tfWrap(text, fsPx, maxWPx).map(L).join('');
+  }
+  elm.innerHTML = `<span class="tf tf-${frame} ${light ? 'tf-light' : 'tf-dark'}">${inner}</span>`;
 }
 
 function drawUniPreview() {
@@ -1401,8 +1429,8 @@ function drawUniPreview() {
     px = Math.max(18, px - 3);
     tt.style.fontSize = `${px}px`;
   }
-  // variasi bentuk font: 'viral' tidak masuk akal di kotak putih → normal
-  setFxTitle(tt, ttText, UNI.fx === 'viral' ? 'normal' : UNI.fx, px, 810);
+  // template bingkai tipografi: kotak putih → dekorasi gelap (tf-light)
+  setFrameTitle(tt, ttText, UNI.fx, px, 810, true);
   const pvImg = $('pv-img'), vi = $('uni-video-img');
   if (pvImg && !pvImg.classList.contains('hidden') && pvImg.src) {
     if (vi.getAttribute('src') !== pvImg.src) vi.src = pvImg.src;
@@ -1467,7 +1495,7 @@ function drawViralPreview() {
     px -= 3;
     tt.style.fontSize = `${px}px`;
   }
-  setFxTitle(tt, ttText, UNI.fx, px, 960);
+  setFrameTitle(tt, ttText, UNI.fx, px, 960, false);
   const lg = $('vf-logo');
   if (UNI.logoPath) {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
