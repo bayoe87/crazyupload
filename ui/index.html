@@ -40,14 +40,26 @@
     <span class="meter"><span id="aj-bar"></span></span>
   </button>
   <div class="side-foot">
+    <div class="side-out">
+      <span class="side-out-lbl">Output hasil video</span>
+      <div class="seg-mini" id="out-dest" role="radiogroup" aria-label="Tujuan output">
+        <button type="button" data-v="folder" class="on">Folder</button>
+        <button type="button" data-v="youtube">YouTube</button>
+      </div>
+      <div class="side-out-dir" id="out-dest-dir">
+        <code id="outdir" class="side-out-path" title="">…</code>
+        <button class="ghost sm desktop-only" id="pick-out" type="button">Pilih folder</button>
+      </div>
+      <span class="hint side-out-hint hidden" id="out-dest-hint">Mode YouTube: klip siap upload dijadwalkan dari halaman Jadwal.</span>
+    </div>
+    <button class="nav" data-view="settings" type="button">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Pengaturan</span>
+    </button>
     <div class="theme-bar" id="theme-switcher" role="radiogroup" aria-label="Tema tampilan">
       <button type="button" data-theme="dark" class="on" title="Obsidian Dark">Dark</button>
       <button type="button" data-theme="glass" title="Liquid Glass">Glass</button>
       <button type="button" data-theme="light" title="Studio Light">Light</button>
     </div>
-    <button class="nav" data-view="settings" type="button">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Pengaturan</span>
-    </button>
     <div class="ver" id="ver"></div>
   </div>
 </nav>
@@ -1146,7 +1158,7 @@
       </div>
       <div class="panel">
         <h2>Folder hasil</h2>
-        <div class="row"><code id="outdir"></code><button class="ghost sm desktop-only" id="pick-out">Ganti folder</button></div>
+        <p class="hint">Folder output &amp; tujuan upload kini diatur langsung dari panel <b>Output hasil video</b> di sidebar kiri.</p>
       </div>
     </div>
 

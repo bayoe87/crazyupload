@@ -340,7 +340,8 @@ def create_session(params: dict) -> dict:
         "title_overlay": 1 if params.get("title_overlay") else 0,
         "hook_clip_on": 1 if params.get("hook_clip_on") else 0,
         "prompt": (params.get("prompt") or "").strip()[:300],
-        "compile_mode": 1 if (params.get("compile_mode") or len(raw_urls) > 1) else 0,
+        "compile_mode": 1 if params.get("compile_mode") else 0,
+        "output_dest": str(params.get("output_dest") or "folder")[:20],
         "urls": raw_urls if len(raw_urls) > 1 else [],
         "title_style": title_style,
     }

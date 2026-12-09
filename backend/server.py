@@ -466,6 +466,7 @@ class SessionIn(BaseModel):
     sub_font: str | None = None
     sub_size: int | None = None
     sub_color: str | None = None
+    output_dest: str | None = None
 
 
 FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916"}

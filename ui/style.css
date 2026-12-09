@@ -1919,25 +1919,32 @@ html[data-theme="light"] .tl-cap-chip:hover { background: var(--accent-soft); co
 
 /* ================= CRAZY UPLOAD ================= */
 .side {
-  background-image: url("assets/sidebar-bg.webp");
-  background-size: cover;
-  background-position: center 15%;
+  background: var(--side-bg);
 }
-.side::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(transparent 45%, rgba(10, 14, 24, 0.88) 100%),
-    linear-gradient(rgba(10, 14, 24, 0.72), rgba(10, 14, 24, 0.62));
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
-}
-.side > * { position: relative; z-index: 1; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
-.side .nav { text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6); }
+.side > * { position: relative; z-index: 1; }
 .side-foot .nav { width: 100%; }
+
+/* Blok Output hasil video di sidebar */
+.side-out {
+  display: flex; flex-direction: column; gap: 7px;
+  padding: 10px 11px; border-radius: 12px;
+  background: var(--glass); border: 1px solid var(--line);
+  box-shadow: var(--specular);
+}
+.side-out-lbl { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.seg-mini { display: flex; gap: 4px; background: var(--tint); border-radius: 9px; padding: 3px; }
+.seg-mini button {
+  flex: 1; padding: 5px 0; border: none; border-radius: 7px; cursor: pointer;
+  background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+}
+.seg-mini button.on { background: var(--accent); color: #fff; }
+.side-out-dir { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.side-out-path {
+  flex: 1; min-width: 0; font-size: 10.5px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.side-out-dir .ghost.sm { flex: none; padding: 4px 8px; font-size: 11px; }
+.side-out-hint { font-size: 10.5px; line-height: 1.35; }
 .brand { flex-shrink: 0; }
 .brand-logo { width: 46px; height: 46px; border-radius: 12px; object-fit: cover; flex: none; flex-shrink: 0; }
 .brand-name { font-weight: 800; font-size: 15px; letter-spacing: .4px; color: var(--text); line-height: 1.15; }

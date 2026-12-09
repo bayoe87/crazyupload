@@ -764,6 +764,7 @@ $('run').onclick = async () => {
       urls: multi ? links : null,
       file_path: url || isWeb ? null : filePath,
       clip_count: compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5)),
+      output_dest: outputDest,
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
       uni_template: UNI.template || null,
@@ -1123,6 +1124,7 @@ async function loadSettings() {
     fetchProviderModels(st.settings.provider, true);
   }
   $('outdir').textContent = st.settings.output_dir_effective;
+  $('outdir').title = st.settings.output_dir_effective || '';
 
   const keys = $('keys');
   keys.innerHTML = '';
@@ -1292,6 +1294,24 @@ $('pick-out').onclick = async () => {
   if (!p) return;
   try { await api('/settings', { method: 'PUT', body: { output_dir: p } }); loadSettings(); toast('Folder hasil diganti.'); } catch (e) { toast(e.message, true); }
 };
+
+// Tujuan output (Folder / YouTube) — disimpan di localStorage & terkirim saat Buat klip
+let outputDest = 'folder';
+try { outputDest = localStorage.getItem('cu_output_dest') || 'folder'; } catch { outputDest = 'folder'; }
+function applyOutputDest() {
+  const yt = outputDest === 'youtube';
+  document.querySelectorAll('#out-dest button').forEach((b) => b.classList.toggle('on', b.dataset.v === outputDest));
+  $('out-dest-dir').classList.toggle('hidden', yt);
+  $('out-dest-hint').classList.toggle('hidden', !yt);
+}
+document.querySelectorAll('#out-dest button').forEach((b) => {
+  b.onclick = () => {
+    outputDest = b.dataset.v === 'youtube' ? 'youtube' : 'folder';
+    try { localStorage.setItem('cu_output_dest', outputDest); } catch { /* abaikan */ }
+    applyOutputDest();
+  };
+});
+applyOutputDest();
 
 $('selftest').onclick = async () => {
   const b = $('selftest');
