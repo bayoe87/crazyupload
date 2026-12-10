@@ -934,7 +934,7 @@ def _scan_output_folders(root: Path) -> list:
         return out
     for e in entries:
         try:
-            if not e.is_dir():
+            if not e.is_dir() or e.name.startswith("."):
                 continue
         except OSError:
             continue
@@ -993,6 +993,32 @@ def _clip_title_from_name(nm: str) -> str:
     return (t or nm)[:80]
 
 
+def _fix_synced_clip_durations() -> int:
+    """Klip hasil sinkronisasi folder dibuat dengan end_s=1 placeholder;
+    isi durasi asli dari ffprobe agar kartu klip menampilkan detik yang benar."""
+    import proc
+    try:
+        rows = db.all_(
+            "SELECT c.id, c.output_path FROM clips c JOIN sessions s ON s.id=c.session_id "
+            "WHERE s.source_type='file' AND c.status='done' AND c.output_path IS NOT NULL "
+            "AND (c.end_s - c.start_s) < 1.5")
+    except Exception:  # noqa: BLE001
+        return 0
+    fixed = 0
+    for r in rows:
+        fp = r.get("output_path")
+        if not fp or not Path(fp).is_file():
+            continue
+        try:
+            dur = float(proc.probe(fp)["duration"])
+        except Exception:  # noqa: BLE001
+            continue
+        if dur > 1.5:
+            db.update("clips", r["id"], {"end_s": round(dur, 3)})
+            fixed += 1
+    return fixed
+
+
 def _sync_output_videos(output_dir=None) -> dict:
     """Sinkronisasi penuh folder OUTPUT HASIL VIDEO dengan riwayat:
     scan semua subfolder, promosikan/buat entri Berhasil untuk folder
@@ -1000,6 +1026,15 @@ def _sync_output_videos(output_dir=None) -> dict:
     root = Path(output_dir) if output_dir else pipeline.output_root()
     promoted_clips = _promote_output_folders()
     folders = _scan_output_folders(root)
+    # buang entri sesi yang terlanjur tercipta dari folder sistem (.cache_videos, .work, dst)
+    try:
+        for s in db.all_("SELECT id, title, source_path FROM sessions WHERE source_type='file'"):
+            sp = str(s.get("source_path") or "")
+            if (str(s.get("title") or "").startswith(".") or Path(sp).name.startswith(".")
+                    or Path(sp).parent.name.startswith(".")):
+                db.exec_("DELETE FROM sessions WHERE id=?", (s["id"],))
+    except Exception:  # noqa: BLE001
+        pass
     sessions = db.all_("SELECT * FROM sessions")
     by_id4 = {}
     for s in sessions:
@@ -1075,8 +1110,10 @@ def _sync_output_videos(output_dir=None) -> dict:
     except Exception:  # noqa: BLE001
         pass
     failed_now = db.all_("SELECT title FROM sessions WHERE stage IN ('error','cancelled') LIMIT 200")
+    durations_fixed = _fix_synced_clip_durations()
     return {"ok": True, "folders": len(folders), "touched": touched,
             "promoted_clips": promoted_clips, "removed_failed": removed_fail,
+            "durations_fixed": durations_fixed,
             "completed": completed, "failed": [s["title"] for s in failed_now if s.get("title")]}
 
 
