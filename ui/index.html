@@ -454,30 +454,33 @@
     </div>
 
     <div class="ez-top">
-      <div class="ez-col ez-main">
-        <div class="ez-src-title" id="edt-src-title" title=""></div>
-        <div class="edt-frame-wrap">
-          <div class="edt-frame f-face" id="edt-frame">
-            <video id="edt-video" controls playsinline preload="metadata"></video>
+      <div class="ez-card ez-left">
+        <div class="ez-col ez-main">
+          <div class="ez-src-title" id="edt-src-title" title=""></div>
+          <div class="edt-frame-wrap">
+            <div class="edt-frame f-face" id="edt-frame">
+              <video id="edt-video" controls playsinline preload="metadata"></video>
+            </div>
           </div>
+          <p class="hint" id="edt-stage-hint">Pilih klip di kolom Klips untuk memuat preview.</p>
         </div>
-        <p class="hint" id="edt-stage-hint">Pilih klip di kolom Klips untuk memuat preview.</p>
+
+        <div class="ez-col ez-list">
+          <div class="ez-col-h">Klips</div>
+          <div class="edt-strip" id="edt-strip"></div>
+        </div>
       </div>
 
-      <div class="ez-col ez-list">
-        <div class="ez-col-h">Klips</div>
-        <div class="edt-strip" id="edt-strip"></div>
-      </div>
+      <div class="ez-card ez-thcard">
+        <div class="ez-col ez-thumbcol">
+          <div class="ez-col-h">Thumbnail</div>
+          <div class="ez-thumb-box"><canvas id="edt-th-canvas" width="540" height="960"></canvas></div>
+          <p class="hint">Hook 9:16 — frame adegan utuh atas/bawah + pita judul tengah.</p>
+        </div>
 
-      <div class="ez-col ez-thumbcol">
-        <div class="ez-col-h">Thumbnail</div>
-        <div class="ez-thumb-box"><canvas id="edt-th-canvas" width="540" height="960"></canvas></div>
-        <p class="hint">Hook 9:16 — frame adegan utuh atas/bawah + pita judul tengah.</p>
-      </div>
-
-      <div class="ez-col ez-opts">
-        <div class="panel edt-sec ez-optsec">
-          <h2><span class="num">⚡</span>Hook &amp; Thumbnail</h2>
+        <div class="ez-col ez-opts">
+          <div class="panel edt-sec ez-optsec">
+            <h2><span class="num">⚡</span>Hook &amp; Thumbnail</h2>
           <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
                title="Klik untuk memakai judul AI di kanvas">—</div>
           <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
@@ -521,6 +524,7 @@
                 <option value="riser">Riser</option>
               </select>
             </label>
+          </div>
           </div>
         </div>
       </div>
