@@ -12,6 +12,7 @@ import re
 import secrets
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -1985,19 +1986,111 @@ _NAME_STOP = {
     "kejutan", "adu", "domba", "konfrontasi", "debat", "ngamuk", "skakmat",
     "duel", "panas", "posko", "pendukung", "artis", "tokoh", "wajah",
     "hajatan", "nikahan", " Pernikahan".strip(), "keluarga", "teman",
+    # kata percakapan umum Indonesia — jangan pernah jadi nama
+    "iya", "kok", "dulu", "dapet", "dapat", "enggak", "gak", "nggak", "suka",
+    "anak", "pernah", "guru", "salah", "jadi", "ilfil", "dihujat", "duet",
+    "bareng", "pasukin", "momen", "seru", "kantor", "orang", "dong", "sih",
+    "tuh", "kan", "deh", "wah", "aduh", "astaga", "duh", "lho", "lah", "mah",
+    "nih", "banget", "parah", "gila", "edan", "anjay", "sumpah", "buset",
+    "tamat", "eh", "oh", "ah", "huh", "emang", "emangnya", "kayak", "macam",
+    "contoh", "misal", "bilang", "omong", "ngomong", "omongan", "cerita",
+    "bahas", "bahasan", "jawab", "nanya", "tanya", "dong", "kok", "si", "ta",
+    "pun", "sih", "dong", "tah", "tahu", "tau", "yuk", "yuk", "ayo", "mari",
+    "hai", "halo", "hei", "woi", "eh", "loh", "kan", "aja", "aj", "sja",
+    "lagi", "udh", "udah", "dah", "sudah", "belom", "blm", "belum", "gimana",
+    "gmn", "gimana", "kenapa", "knp", "krn", "karena", "kn", "jg", "jga",
+    "ajaib", "keren", "lucu", "sedih", "marah", "senang", "gembira", "takut",
+    "khawatir", "cemas", "penasaran", "bingung", "salah", "benar", "betul",
+    "salah", "keliru", "keliruan", "keliru", "ngaco", "ngawur", "bego",
+    "tolol", "pintar", "bodoh", "rajin", "malas", "suka", "benci", "cinta",
+    "sayang", "kecewa", "dendam", "marah", "kesal", "sebal", "jengkel",
+    "bete", "males", "capek", "lelah", "ngantuk", "laper", "haus", "mau",
+    "mau", "pengen", "ingin", "suka", "hobi", "kerja", "kantor", "sekolah",
+    "kuliah", "rumah", "keluarga", "teman", "temen", "pacar", "suami",
+    "istri", "anak", "bapak", "ibu", "adik", "kakak", "abang", "mbak",
+    "mas", "mbak", "kak", "bang", "pak", "bu", "om", "tante", "dok", "host",
 }
 
 
+_HONORIFIC_RE = re.compile(
+    r"\b(bang|kakak?|pak|bu|mas|mba|om|tante|dok|host|abang|tuan|nyonya|"
+    r"saudara|sodara|boss|gan|sis)\b[\s,!.:;-]+"
+    r"([A-Za-z][A-Za-z'’\-]*(?:[\s,]+[A-Za-z][A-Za-z'’\-]*)?)",
+    re.IGNORECASE)
+
+
+def _clean_person_name(n) -> str:
+    """Bersihkan kandidat nama: maks 2 kata, tolak kata percakapan/stopword."""
+    n = re.sub(r"\s+", " ", str(n or "")).strip(" .,!?;:")
+    toks = [t for t in n.split() if t]
+    if not toks:
+        return ""
+    clean = [t.strip("'’.,!?") for t in toks]
+    low = [t.lower() for t in clean]
+    if not low or low[0] in _NAME_STOP or n.lower() in _NAME_STOP:
+        return ""
+    if all(t in _NAME_STOP for t in low):
+        return ""
+    # buang token stopword di belakang, sisakan maks 2 kata nama
+    keep = []
+    for t, l in zip(clean, low):
+        if l in _NAME_STOP and keep:
+            break
+        if l not in _NAME_STOP:
+            keep.append(t)
+        if len(keep) >= 2:
+            break
+    if not keep:
+        return ""
+    return " ".join(keep)[:40]
+
+
+def _extract_honorific_names(text: str, limit: int = 8) -> list:
+    """Nama setelah sapaan: 'Bang Hesti', 'Kak Davina', 'Host Rigen', dst."""
+    out, seen = [], set()
+    if not text:
+        return out
+    for m in _HONORIFIC_RE.finditer(text):
+        cand = m.group(2)
+        toks = [t for t in re.split(r"[\s,]+", cand) if t]
+        keep = []
+        for t in toks[:2]:
+            tl = t.lower().strip("'’.,!?")
+            if len(tl) >= 3 and tl not in _NAME_STOP:
+                keep.append(t.capitalize() if t.islower() else t)
+        if not keep:
+            continue
+        name = _clean_person_name(" ".join(keep))
+        if name and name.lower() not in seen:
+            seen.add(name.lower())
+            out.append(name)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _extract_person_names(text: str, limit: int = 8) -> list:
-    """Ekstrak kandidat nama orang dari teks: token kapital non-stopword,
-    menggabungkan pasangan kapital berurutan (mis. 'Haji Bolot')."""
+    """Ekstrak kandidat nama orang dari teks: nama setelah sapaan (prioritas),
+    lalu token kapital non-stopword, pasangan kapital berurutan ('Haji Bolot')."""
     if not text:
         return []
+    out, seen = [], set()
+    for n in _extract_honorific_names(text, limit) + _extract_cap_names(text, limit * 2):
+        c = _clean_person_name(n)
+        if c and c.lower() not in seen:
+            seen.add(c.lower())
+            out.append(c)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _extract_cap_names(text: str, limit: int = 16) -> list:
+    """Kandidat token kapital mentah (sebelum pembersihan)."""
     toks = re.findall(r"[A-Z][A-Za-z'’.]{2,}", text or "")
-    out = []
-    seen = set()
+    raw = []
     i = 0
-    while i < len(toks):
+    while i < len(toks) and len(raw) < limit:
         w = toks[i].strip("'’.")
         wl = w.lower()
         if wl in _NAME_STOP or len(wl) < 3:
@@ -2007,22 +2100,12 @@ def _extract_person_names(text: str, limit: int = 8) -> list:
         if (i + 1 < len(toks)
                 and toks[i + 1].strip("'’.").lower() not in _NAME_STOP
                 and len(toks[i + 1].strip("'’.").lower()) >= 3):
-            pair = f"{w} {toks[i + 1].strip(chr(39) + chr(8217) + '.)')}"
-            key = pair.lower()
-            if key not in seen:
-                seen.add(key)
-                out.append(pair)
-                i += 2
-                if len(out) >= limit:
-                    break
-                continue
-        if wl not in seen:
-            seen.add(wl)
-            out.append(w)
+            raw.append(f"{w} {toks[i + 1].strip(chr(39) + chr(8217) + '.)')}")
+            i += 2
+            continue
+        raw.append(w)
         i += 1
-        if len(out) >= limit:
-            break
-    return out
+    return raw
 
 
 def _artist_names(row: dict, count: int) -> list:
