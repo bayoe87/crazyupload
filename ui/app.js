@@ -1698,7 +1698,11 @@ function edtFacesRender() {
       onkeydown: (ev) => { if (ev.key === 'Enter') edtSetFace('top', f); } },
       el('div', { class: 'fz' },
         el('img', { src: edtFaceImgUrl(f), alt: f.name || '', loading: 'lazy' })),
-      el('span', { class: 'edt-face-lbl' }, f.name || `Artis ${i + 1}`),
+      el('span', { class: 'edt-face-lbl', role: 'button', tabindex: '0',
+        title: 'Klik untuk mengedit nama artis',
+        onclick: (ev) => { ev.stopPropagation(); edtRenameFace(f); },
+        onkeydown: (ev) => { if (ev.key === 'Enter') { ev.stopPropagation(); edtRenameFace(f); } } },
+        f.name || `Wajah ${i + 1}`),
       el('div', { class: 'row gap-s' },
         el('button', { class: 'fz-at', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('top', f); } }, 'Atas'),
         el('button', { class: 'fz-bt', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('bottom', f); } }, 'Bawah')));
@@ -1707,6 +1711,19 @@ function edtFacesRender() {
   if (!EDT.faceCands.length) {
     box.append(el('p', { class: 'hint' }, 'Belum ada data wajah — gunakan tombol "Ambil frame saat ini".'));
   }
+}
+
+function edtRenameFace(f) {
+  const cur = f.name || '';
+  const nm = prompt('Nama artis/tokoh:', cur);
+  if (nm === null) return;
+  f.name = nm.trim().slice(0, 40);
+  for (const w of ['top', 'bottom']) {
+    const s = EDT.th[w];
+    if (s && s.t === f.t) s.name = f.name;
+  }
+  edtFacesRender();
+  edtSlotSync();
 }
 
 async function edtSetFace(which, f) {
@@ -1761,9 +1778,56 @@ $('edt-ai-title').onclick = () => {
   edtThDraw();
 };
 
+const EDT_NAME_STOP = new Set(('video klip full live ep episode part resmi baru terbaru viral lagu dangdut sinetron film barat indonesia cerita akhir akhirnya rahasia terungkap terkungkap alasan sebenarnya beginic kompilasi' +
+  ' dan yang di ke dari untuk pada dalam lewat dengan tanpa bisa akan sedang sudah belum masih juga atau tapi karena kalau saat ketika namun bahkan agar supaya lagi sekali tidak bukan ada apa siapa mengapa bagaimana kapan dimana kenapa' +
+  ' ya ia kita mereka saya kamu dia hati shorts reels tiktok youtube facebook drama skandal kejutan adu domba konfrontasi debat ngamuk skakmat duel panas posko pendukung artis tokoh wajah').split(/\s+/));
+
+function edtExtractNames(text, limit = 8) {
+  if (!text) return [];
+  const toks = String(text).match(/[A-Z][A-Za-z'’.]{2,}/g) || [];
+  const out = [], seen = new Set();
+  let i = 0;
+  while (i < toks.length && out.length < limit) {
+    const w = toks[i].replace(/^['’.]+|['’.]+$/g, '');
+    const wl = w.toLowerCase();
+    if (wl.length < 3 || EDT_NAME_STOP.has(wl)) { i += 1; continue; }
+    const nx = i + 1 < toks.length ? toks[i + 1].replace(/^['’.]+|['’.]+$/g, '') : '';
+    const nxl = nx.toLowerCase();
+    if (nx && nxl.length >= 3 && !EDT_NAME_STOP.has(nxl)) {
+      const pair = `${w} ${nx}`;
+      if (!seen.has(pair.toLowerCase())) { seen.add(pair.toLowerCase()); out.push(pair); }
+      i += 2;
+      continue;
+    }
+    if (!seen.has(wl)) { seen.add(wl); out.push(w); }
+    i += 1;
+  }
+  return out;
+}
+
+function edtRealNames() {
+  const c = edtActive();
+  const names = [];
+  const push = (n) => {
+    n = String(n || '').trim();
+    if (!n || /^(artis|tokoh|wajah)\b/i.test(n) || names.some((x) => x.toLowerCase() === n.toLowerCase())) return;
+    names.push(n);
+  };
+  for (const w of ['top', 'bottom']) {
+    const s = EDT.th[w];
+    if (s && s.img) push(s.name);
+  }
+  for (const f of EDT.faceCands) push(f.name);
+  if (names.length < 2 && c) {
+    const text = `${(EDT.session && EDT.session.title) || ''} ${c.hook_title || ''} ${c.reason || ''}`;
+    edtExtractNames(text).forEach(push);
+  }
+  return names;
+}
+
 function edtLocalTitle(c, artists, prev) {
-  const A = (artists[0] || 'ARTIS A').toUpperCase();
-  const B = (artists[1] || 'LAWAN').toUpperCase();
+  const A = (artists[0] || 'BINTANG UTAMA').toUpperCase();
+  const B = (artists[1] || 'LAWAN UTAMA').toUpperCase();
   const pool = [
     () => `${A} SKAKMAT ${B}?!`,
     () => `${A} NGAMUK BONGKAR AIB ${B}?!`,
@@ -1791,7 +1855,7 @@ async function edtGenerateTitle() {
   const old = btn.textContent;
   btn.textContent = '…';
   try {
-    const artists = [...new Set(EDT.faceCands.map((f) => (f.name || '').trim()).filter(Boolean))];
+    const artists = edtRealNames();
     const prev = EDT.titleHistory.slice(-6);
     let title = '';
     try {

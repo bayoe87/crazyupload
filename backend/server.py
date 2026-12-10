@@ -1969,6 +1969,62 @@ def clip_faces(cid: str):
     return {"faces": _clip_faces(cid)}
 
 
+_NAME_STOP = {
+    "video", "klip", "full", "live", "ep", "episode", "part", "resmi", "baru",
+    "terbaru", "viral", "lagu", "dangdut", "sinetron", "film", "barat",
+    "indonesia", "cerita", "akhir", "akhirnya", "rahasia", "terungkap",
+    "terkungkap", "alasan", "sebenarnya", "begini", "detik", "semua", "panik",
+    "bikin", "geger", "nggak", "nyangka", "isinya", "ternyata", "ini", "itu",
+    "dan", "yang", "di", "ke", "dari", "untuk", "pada", "dalam", "lewat",
+    "dengan", "tanpa", "bisa", "akan", "sedang", "sudah", "belum", "masih",
+    "juga", "atau", "tapi", "karena", "kalau", "saat", "ketika", "namun",
+    "bahkan", "agar", "supaya", "lagi", "sekali", "tidak", "bukan", "ada",
+    "apa", "siapa", "mengapa", "bagaimana", "kapan", "dimana", "kenapa",
+    "ya", "ia", "kita", "mereka", "saya", "kamu", "dia", "hati", "hati-hati",
+    "shorts", "reels", "tiktok", "youtube", "facebook", "drama", "skandal",
+    "kejutan", "adu", "domba", "konfrontasi", "debat", "ngamuk", "skakmat",
+    "duel", "panas", "posko", "pendukung", "artis", "tokoh", "wajah",
+    "hajatan", "nikahan", " Pernikahan".strip(), "keluarga", "teman",
+}
+
+
+def _extract_person_names(text: str, limit: int = 8) -> list:
+    """Ekstrak kandidat nama orang dari teks: token kapital non-stopword,
+    menggabungkan pasangan kapital berurutan (mis. 'Haji Bolot')."""
+    if not text:
+        return []
+    toks = re.findall(r"[A-Z][A-Za-z'’.]{2,}", text or "")
+    out = []
+    seen = set()
+    i = 0
+    while i < len(toks):
+        w = toks[i].strip("'’.")
+        wl = w.lower()
+        if wl in _NAME_STOP or len(wl) < 3:
+            i += 1
+            continue
+        # pasangan kapital berurutan -> nama ganda
+        if (i + 1 < len(toks)
+                and toks[i + 1].strip("'’.").lower() not in _NAME_STOP
+                and len(toks[i + 1].strip("'’.").lower()) >= 3):
+            pair = f"{w} {toks[i + 1].strip(chr(39) + chr(8217) + '.)')}"
+            key = pair.lower()
+            if key not in seen:
+                seen.add(key)
+                out.append(pair)
+                i += 2
+                if len(out) >= limit:
+                    break
+                continue
+        if wl not in seen:
+            seen.add(wl)
+            out.append(w)
+        i += 1
+        if len(out) >= limit:
+            break
+    return out
+
+
 def _artist_names(row: dict, count: int) -> list:
     """Ekstrak nama artis/orang dari judul + transkrip klip via AI (1 panggilan cepat)."""
     if count <= 0:
@@ -2002,9 +2058,20 @@ def _artist_names(row: dict, count: int) -> list:
             n = re.sub(r"\s+", " ", str(n)).strip(" .,")[:40]
             if n and n.lower() not in {x.lower() for x in names}:
                 names.append(n)
-        return names
+        # lengkapi dengan nama hasil ekstraksi judul/transkrip (non-AI)
+        if len(names) < count:
+            have = {x.lower() for x in names}
+            for n in _extract_person_names(context, limit=count * 2):
+                if n.lower() not in have:
+                    names.append(n)
+                    have.add(n.lower())
+                if len(names) >= count:
+                    break
+        return names[:count]
     except Exception:  # noqa: BLE001
-        return []
+        # AI gagal -> tetap ekstrak nama dari judul/transkrip
+        names = _extract_person_names(context, limit=count)
+        return names
 
 
 @app.get("/clips/{cid}/artists")
@@ -2018,7 +2085,7 @@ def clip_artists(cid: str):
     names = _artist_names(row, len(faces))
     artists = []
     for i, f in enumerate(faces):
-        artists.append({**f, "name": names[i] if i < len(names) else f"Artis {i + 1}"})
+        artists.append({**f, "name": names[i] if i < len(names) else ""})
     return {"artists": artists}
 
 
