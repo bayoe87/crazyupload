@@ -1660,8 +1660,8 @@ function edtFacesRender() {
         el('img', { src: edtFaceImgUrl(f), alt: f.name || '', loading: 'lazy' })),
       el('span', { class: 'edt-face-lbl' }, f.name || `Artis ${i + 1}`),
       el('div', { class: 'row gap-s' },
-        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('top', f); } }, 'Atas'),
-        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('bottom', f); } }, 'Bawah')));
+        el('button', { class: 'fz-at', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('top', f); } }, 'Atas'),
+        el('button', { class: 'fz-bt', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('bottom', f); } }, 'Bawah')));
     box.append(card);
   });
   if (!EDT.faceCands.length) {

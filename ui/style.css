@@ -3026,21 +3026,37 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-grid2 .lbl { display: flex; flex-direction: column; gap: 3px; }
 .ez-grid2 select { font-size: 11px; padding: 4px 6px; min-height: 28px; width: 100%; }
 .ez-mid {
-  flex: none; margin-top: 8px; padding: 8px 12px;
+  flex: none; margin-top: 8px; padding: 10px 12px 10px;
   border: 1px solid rgba(255,255,255,0.07); border-radius: 12px;
   background: rgba(255,255,255,0.02);
-  display: flex; flex-direction: column; gap: 6px; max-height: 150px;
+  display: flex; flex-direction: column; gap: 6px;
+  height: auto; min-height: 118px; overflow-x: auto; overflow-y: visible;
 }
 .ez-mid-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
 .edt-faces {
-  display: flex; flex-direction: row; gap: 12px; overflow-x: auto; overflow-y: hidden;
-  padding-bottom: 4px; min-height: 0; align-items: stretch; width: 100%;
+  display: flex; flex-direction: row; gap: 12px; overflow-x: auto; overflow-y: visible;
+  padding-bottom: 10px; min-height: 0; align-items: stretch; width: 100%;
 }
 .edt-face-card {
-  flex: 0 0 auto; width: 92px; display: flex; flex-direction: column; gap: 4px;
+  flex: 0 0 auto; flex-shrink: 0; width: 92px; display: flex; flex-direction: column;
+  align-items: center; gap: 4px;
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 6px 4px;
-  background: rgba(255,255,255,0.03); align-items: center; cursor: pointer;
+  background: rgba(255,255,255,0.03); cursor: pointer;
 }
+.edt-face-card .fz-at,
+.edt-face-card .fz-bt {
+  font-size: 9px; font-weight: 700; padding: 2px 8px; border-radius: 6px;
+  border: 1px solid transparent; cursor: pointer; line-height: 1.4;
+}
+.edt-face-card .fz-at {
+  background: #f59e0b; color: #1a1206; border-color: #f59e0b;
+}
+.edt-face-card .fz-bt {
+  background: rgba(255,255,255,0.04); color: #dce4ef;
+  border-color: rgba(245,158,11,0.65);
+}
+.edt-face-card .fz-at:hover { background: #fbbf24; }
+.edt-face-card .fz-bt:hover { background: rgba(245,158,11,0.15); }
 .edt-face-card:hover { border-color: rgba(245,158,11,0.5); }
 .edt-face-card .fz {
   width: 64px; height: 64px; min-width: 64px; aspect-ratio: 1 / 1;
@@ -3053,7 +3069,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   object-position: center top; display: block; border-radius: 50%;
 }
 .edt-face-lbl {
-  font-size: 10px; font-weight: 700; color: #dce4ef; white-space: nowrap;
+  font-size: 11px; font-weight: 700; color: #e5e7eb; white-space: nowrap;
   overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-align: center;
 }
 .edt-face-card .row { justify-content: center; }
