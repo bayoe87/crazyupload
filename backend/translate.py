@@ -185,7 +185,8 @@ def translate_clip_words(
             f"DAFTAR FRASA ({len(batch)} item):\n" + "\n".join(lines)
         )
         try:
-            raw = chat(provider, model, key, system, user, job)
+            raw = chat(provider, model, key, system, user, job,
+                       timeout_s=12, max_attempts=1)
             data = parse_json(raw)
         except (AuthError, Cancelled):
             raise

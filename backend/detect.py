@@ -15,6 +15,10 @@ from proc import Cancelled
 
 DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65), "60-90": (55, 95)}
 WINDOW_WORDS = 1800
+# Batas waktu total tahap deteksi AI + timeout per panggilan — fallback heatmap
+# + transkrip dipakai otomatis bila AI lambat, sehingga tidak pernah macet.
+AI_BUDGET_S = 30.0
+AI_CALL_TIMEOUT_S = 12.0
 PROVIDER_WINDOW_WORDS = {
     "groq": 3200,        # window besar: video 15-25 mnt cukup 1-2 panggilan API
     "openrouter": 2400,  # aman untuk beragam model gratis di OpenRouter
@@ -268,7 +272,11 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
     cands = []
     titles = []
     failed = []
+    t0 = time.time()
     for wi, idxs in enumerate(wins):
+        if time.time() - t0 > AI_BUDGET_S:
+            emit("log", text="Batas waktu AI tercapai — sisanya dari heatmap/transkrip.")
+            break
         def fmt_line(i):
             u = units[i]
             hv = _heat_max(heatmap, u["s"], u["e"]) if heatmap else 0.0
@@ -285,7 +293,8 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
              detail=f"AI mencari potongan kompilasi bagian {wi + 1} dari {len(wins)}" if len(wins) > 1
              else "AI mencari potongan kompilasi")
         try:
-            raw = chat(provider, model, key, COMPILE_SYSTEM, user, job)
+            raw = chat(provider, model, key, COMPILE_SYSTEM, user, job,
+                       timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1)
             data = parse_json(raw)
         except (AuthError, Cancelled):
             raise
@@ -324,6 +333,9 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
 
     emit("progress", stage="detect", pct=100)
     if not cands:
+        if time.time() - t0 > AI_BUDGET_S or (failed and len(failed) >= len(wins)):
+            emit("log", text="AI kompilasi timeout/gagal — pakai puncak heatmap + transkrip.")
+            return _compile_heat_fallback(heatmap, total_dur, target_dur, units)
         if failed and len(failed) == len(wins):
             raise RuntimeError(f"Semua bagian transkrip gagal dibaca AI. Error terakhir: {failed[-1]} "
                                "Coba lagi, atau ganti model/provider di Pengaturan.")
@@ -437,15 +449,35 @@ def _text_at(units, t):
 
 
 def _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap):
-    """Isi sisa klip secara lokal (tanpa API): segmen ~mid(lo,hi) detik yang
-    tersebar merata dan tidak tumpang tindih dengan klip yang sudah ada."""
+    """Isi sisa klip secara lokal (tanpa API, <1 dtk): kandidat = puncak heatmap
+    YouTube (skor tertinggi dulu) lalu grid merata — tidak pernah menyentuh video."""
     import bisect
-    starts = [u["s"] for u in units]
     target = (lo + hi) / 2.0
+    starts = [u["s"] for u in units]
+
+    # kandidat detik mulai: tengah segmen heatmap terpanas + grid cadangan
+    slots, seen = [], set()
+    hm = sorted(heatmap or [], key=lambda h: -(h.get("v") or 0))
+    for h in hm[:40]:
+        mid = (float(h["s"]) + float(h["e"])) / 2.0
+        for tt in (mid - target * 0.45, mid - target * 0.15, mid):
+            t = round(max(0.0, min(max(0.0, total_dur - target), tt)), 1)
+            if t not in seen:
+                seen.add(t)
+                slots.append(t)
     step = max(target * 0.6, total_dur / max(clip_count * 2, 4))
     t = 0.0
+    while t < total_dur - lo:
+        tt = round(t, 1)
+        if tt not in seen:
+            seen.add(tt)
+            slots.append(tt)
+        t += step
+
     guard = 0
-    while len(chosen) < clip_count and t < total_dur - lo and guard < 400:
+    for t in slots:
+        if len(chosen) >= clip_count or guard > 600:
+            break
         guard += 1
         i = bisect.bisect_right(starts, t) - 1
         i = max(0, min(i, len(units) - 1))
@@ -456,25 +488,66 @@ def _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap):
         j = max(i, min(j, len(units) - 1))
         e = min(total_dur, max(e, units[j]["e"] + 0.3))
         if e - s < lo * 0.6:
-            t += step
             continue
         if e - s > hi:
             e = s + hi
-        if all(e <= o["start_s"] or s >= o["end_s"] for o in chosen):
-            heat = _heat_max(heatmap, s, e) if heatmap else 0.0
-            total = min(100, round(50 + heat * 40))
-            chosen.append({
-                "start_s": round(s, 3), "end_s": round(e, 3),
-                "peak_s": round(_heatmap_peak_s(heatmap, s, e) or (s + (e - s) * 0.5), 3),
-                "heat_score": round(heat * 100),
-                "score_hook": 50, "score_flow": 50, "score_value": 50,
-                "score_total": total,
-                "hook_title": _text_at(units, s)[:80].strip(),
-                "reason": "Segmen lokal pengisi (AI kurang hasil)",
-                "segments": [],
-            })
-        t += step
+        if not all(e <= o["start_s"] or s >= o["end_s"] for o in chosen):
+            continue
+        heat = _heat_max(heatmap, s, e) if heatmap else 0.0
+        total = min(100, round(50 + heat * 40))
+        chosen.append({
+            "start_s": round(s, 3), "end_s": round(e, 3),
+            "peak_s": round(_heatmap_peak_s(heatmap, s, e) or (s + (e - s) * 0.5), 3),
+            "heat_score": round(heat * 100),
+            "score_hook": 50, "score_flow": 50, "score_value": 50,
+            "score_total": total,
+            "hook_title": _text_at(units, s)[:80].strip(),
+            "reason": "Segmen lokal pengisi (AI kurang hasil)",
+            "segments": [],
+        })
     return chosen
+
+
+def _compile_heat_fallback(heatmap, total_dur, target_dur, units):
+    """Fallback kompilasi murni heatmap+transkrip bila AI kehabisan waktu:
+    pilih potongan ~2-14 dtk di sekitar puncak heatmap hingga target durasi."""
+    target = max(10.0, min(60.0, target_dur))
+    cands = []
+    for h in sorted(heatmap or [], key=lambda x: -(x.get("v") or 0))[:30]:
+        mid = (float(h["s"]) + float(h["e"])) / 2.0
+        dur = max(2.0, min(14.0, float(h["e"]) - float(h["s"])))
+        cands.append({"s": max(0.0, mid - dur / 2), "e": min(total_dur, mid + dur / 2),
+                      "heat": float(h.get("v") or 0)})
+    if not cands:  # tanpa heatmap: potongan merata
+        n = max(3, int(target / 12))
+        for i in range(n):
+            s = total_dur * i / n
+            cands.append({"s": s, "e": min(total_dur, s + 12.0), "heat": 0.0})
+    picked, acc = [], 0.0
+    for c in sorted(cands, key=lambda x: -x["heat"]):
+        if acc >= target:
+            break
+        if any(not (c["e"] <= o["s"] or c["s"] >= o["e"]) for o in picked):
+            continue
+        picked.append(c)
+        acc += c["e"] - c["s"]
+    picked.sort(key=lambda x: x["s"])
+    merged = []
+    for p in picked:
+        if merged and p["s"] - merged[-1]["e"] < 1.2:
+            merged[-1]["e"] = p["e"]
+            merged[-1]["heat"] = max(merged[-1]["heat"], p["heat"])
+        else:
+            merged.append(dict(p))
+    segs = [{"s": round(x["s"], 3), "e": round(x["e"], 3), "note": "Puncak heatmap"} for x in merged]
+    return [{
+        "start_s": segs[0]["s"], "end_s": max(segs[-1]["e"], segs[0]["s"] + 1.0),
+        "peak_s": segs[0]["s"], "heat_score": round(max(x["heat"] for x in merged) * 100),
+        "score_hook": 60, "score_flow": 60, "score_value": 60, "score_total": 60,
+        "hook_title": (_text_at(units, segs[0]["s"]) or "Kompilasi momen terbaik")[:80].strip(),
+        "reason": f"Kompilasi {len(segs)} potongan dari heatmap (AI timeout)",
+        "segments": segs,
+    }]
 
 
 def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, job, emit,
@@ -496,7 +569,7 @@ def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, j
     cands = []
     try:
         raw = chat("groq", model, key, FAST_SYSTEM, user, job,
-                   timeout_s=15, max_attempts=1)
+                   timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1)
         data = parse_json(raw)
     except (AuthError, Cancelled):
         raise
@@ -583,7 +656,11 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
         )
     cands = []
     failed = []
+    t0 = time.time()
     for wi, idxs in enumerate(wins):
+        if time.time() - t0 > AI_BUDGET_S:
+            emit("log", text="Batas waktu AI tercapai — melengkapi momen dari heatmap/transkrip.")
+            break
         def fmt_line(i):
             u = units[i]
             hv = _heat_max(heatmap, u["s"], u["e"]) if heatmap else 0.0
@@ -599,7 +676,9 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
         emit("progress", stage="detect", pct=round(wi * 100 / len(wins), 1),
              detail=f"AI membaca transkrip bagian {wi + 1} dari {len(wins)}" if len(wins) > 1 else None)
         try:
-            raw = chat(provider, model, key, sys_prompt, user, job)
+            remaining = max(4.0, AI_BUDGET_S - (time.time() - t0))
+            raw = chat(provider, model, key, sys_prompt, user, job,
+                       timeout_s=min(AI_CALL_TIMEOUT_S, remaining), max_attempts=1)
             data = parse_json(raw)
         except (AuthError, Cancelled):
             raise
@@ -652,6 +731,9 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
             chosen.append(c)
         if len(chosen) >= clip_count:
             break
+    # lengkapi dari heatmap + transkrip (lokal, <1 dtk) bila AI kurang/timeout
+    if len(chosen) < clip_count:
+        _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
     if not chosen:
         if failed and len(failed) == len(wins):
             raise RuntimeError(f"Semua bagian transkrip gagal dibaca AI. Error terakhir: {failed[-1]} "

@@ -139,8 +139,36 @@ def _cache_find(output_dir, url: str) -> dict | None:
         meta = json.loads(meta_p.read_text(encoding="utf-8")) if meta_p.is_file() else {}
     except Exception:  # noqa: BLE001
         meta = {}
+    tr = None
+    tr_p = vd / f"{key}.tr.json"
+    try:
+        if tr_p.is_file():
+            tr = json.loads(tr_p.read_text(encoding="utf-8"))
+            if not (tr.get("words") or []):
+                tr = None
+    except Exception:  # noqa: BLE001
+        tr = None
     return {"path": mp4, "title": meta.get("title") or "", "channel": meta.get("channel") or "",
-            "heatmap": meta.get("heatmap") or [], "url": url}
+            "heatmap": meta.get("heatmap") or [], "url": url, "tr": tr}
+
+
+def _cache_store_tr(output_dir, url: str, tr: dict) -> None:
+    """Simpan transkrip per video_id/URL ke cache lokal (skip Whisper saat diproses ulang)."""
+    try:
+        if not tr or not tr.get("words"):
+            return
+        vd = _cache_dir(output_dir)
+        vd.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "engine": tr.get("engine") or "",
+            "language": tr.get("language") or "",
+            "words": tr.get("words") or [],
+            "segments": tr.get("segments") or [],
+        }
+        (vd / f"{_cache_key(url)}.tr.json").write_text(
+            json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _cache_store(output_dir, url: str, src: Path, meta: dict) -> None:
@@ -516,6 +544,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
             "url": url, "path": got["path"], "title": got["title"],
             "channel": got.get("channel") or "",
             "heatmap": got.get("heatmap") or [], "info": inf, "work": sub_work,
+            "tr": got.get("tr"),
         })
         log_line(sid, f"Sumber {i + 1}/{n}: {got['title']} ({inf['duration']:.0f} dtk)")
 
@@ -530,7 +559,10 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
             else:
                 emit(sid, kind, **d)
         progress(sid, "transcribe", round(i * 100 / n, 1), f"Transkrip video {i + 1} dari {n}", force=True)
-        if s["transcribe_mode"] == "offline":
+        tr = item.get("tr")
+        if tr and tr.get("words"):
+            log_line(sid, f"Transkrip sumber {i + 1}: memakai cache (skip Whisper)")
+        elif s["transcribe_mode"] == "offline":
             from whisper_local import transcribe_offline
             tr = transcribe_offline(
                 item["path"], item["info"]["duration"],
@@ -541,6 +573,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 item["path"], item["info"]["duration"], item["work"],
                 keys.get("groq"), s["language"], job, sub_ev_tr,
             )
+            _cache_store_tr(s.get("output_dir") or DEFAULT_OUTPUT, item["url"], tr)
         item["tr"] = tr
         log_line(sid, f"Transkrip sumber {i + 1}/{n}: {len(tr['words'])} kata")
 
@@ -750,14 +783,30 @@ def _run_pipeline(sid, opts, job: Job):
     log_line(sid, f"Video: {title} | {info['width']}x{info['height']} | {info['duration']:.0f} detik"
                   + (f" | Heatmap YouTube: {len(heatmap)} segmen" if heatmap else ""))
 
-    # 2. transcribe
+    # 2. transcribe — pakai cache transkrip per video / sesi sebelumnya
     _stage(sid, "transcribe")
-    if s["transcribe_mode"] == "offline":
-        from whisper_local import transcribe_offline
-        tr = transcribe_offline(src, info["duration"], db.get_settings().get("whisper_model") or "small",
-                                s["language"], job, ev)
-    else:
-        tr = transcribe_groq(src, info["duration"], work, keys.get("groq"), s["language"], job, ev)
+    tr = got.get("tr") if s["source_type"] == "url" else None
+    if not tr:
+        old_tr = db.one("SELECT engine, words, segments FROM transcripts WHERE session_id=?", (sid,))
+        if old_tr:
+            try:
+                tr = {"engine": old_tr["engine"], "words": json.loads(old_tr["words"] or "[]"),
+                      "segments": json.loads(old_tr["segments"] or "[]")}
+                if tr["words"]:
+                    log_line(sid, "Transkrip: memakai data transkrip sesi sebelumnya (skip Whisper)")
+                else:
+                    tr = None
+            except Exception:  # noqa: BLE001
+                tr = None
+    if not tr:
+        if s["transcribe_mode"] == "offline":
+            from whisper_local import transcribe_offline
+            tr = transcribe_offline(src, info["duration"], db.get_settings().get("whisper_model") or "small",
+                                    s["language"], job, ev)
+        else:
+            tr = transcribe_groq(src, info["duration"], work, keys.get("groq"), s["language"], job, ev)
+        if s["source_type"] == "url":
+            _cache_store_tr(s.get("output_dir") or DEFAULT_OUTPUT, s["source_url"], tr)
     db.exec_("INSERT OR REPLACE INTO transcripts(session_id, engine, words, segments, created_at) VALUES(?,?,?,?,?)",
              (sid, tr["engine"], json.dumps(tr["words"]), json.dumps(tr["segments"]), db.now()))
     if tr.get("language") and not s["language"]:
