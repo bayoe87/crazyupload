@@ -145,7 +145,7 @@ function show(view) {
   if (view !== 'editor') { const v = $('ed-video'); if (v) v.pause(); }
   if (view !== 'edit') pauseAllEditVideos();
   if (view === 'history') loadHistory();
-  if (view === 'edit') { renderEditStrip(); edtControlsSync(); }
+  if (view === 'edit') { renderEditStrip(); edtControlsSync(); edtMaybeRestore(); }
   if (view === 'schedule') loadSchedule();
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
@@ -1423,6 +1423,7 @@ function edtPreviewSync() {
   const frame = $('edt-frame');
   if (!frame || !EDT.sid) return;
   frame.className = `edt-frame ${EDT_FMT_CLS[EDT.format] || 'f-face'}`;
+  scheduleEditSave();
 }
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtTplRender(); edtPreviewSync(); });
@@ -1541,6 +1542,7 @@ function edtSlotSync() {
     if (btn) btn.classList.toggle('hidden', !(f && f.img));
   }
   edtThDraw();
+  scheduleEditSave();
 }
 
 function edtThDraw() {
@@ -1885,6 +1887,7 @@ async function edtGenerateTitle() {
     }
     const mt = $('edt-manual-title');
     if (!mt || !mt.value.trim()) edtThDraw();
+    scheduleEditSave();
     toast('Judul baru dibuat.');
   } finally {
     btn.disabled = false;
@@ -1914,6 +1917,142 @@ function edtProgHide() {
   const p = $('edt-prog');
   if (p) p.classList.remove('on');
 }
+
+// ---------- Edit: auto-save & auto-restore sesi ----------
+const EDT_SAVE_KEY = 'ku_edit_last_session';
+let _edtSaveTimer = null;
+let _edtRestoring = false;
+
+function edtSerializeFace(f) {
+  if (!f) return null;
+  return {
+    t: f.t, crop: f.crop || null, name: f.name || '',
+    live: !!f.live,
+    thumb: f.thumb && String(f.thumb).startsWith('data:') ? f.thumb : null,
+  };
+}
+
+function edtCollectState() {
+  const c = edtActive();
+  return {
+    v: 1,
+    sid: EDT.sid,
+    clip_id: EDT.active,
+    format: EDT.format, face: EDT.face, subs: EDT.subs,
+    style_id: EDT.styleId, custom_style_id: EDT.customStyleId, uni_tpl: EDT.uniTpl,
+    hook_sec: EDT.hookSec, trans: EDT.trans, sound: EDT.sound,
+    manual_title: ($('edt-manual-title') && $('edt-manual-title').value) || '',
+    gen_title: EDT.genTitle || '',
+    th: {
+      top: edtSerializeFace(EDT.th.top),
+      bottom: edtSerializeFace(EDT.th.bottom),
+    },
+    th_pos: JSON.parse(JSON.stringify(EDT.thPos)),
+    title_pos: JSON.parse(JSON.stringify(EDT.titlePos)),
+    faces: (EDT.faceCands || []).map((f) => ({ t: f.t, crop: f.crop || null, name: f.name || '' })),
+    result_clip: c && c.status === 'done' ? c.id : null,
+  };
+}
+
+function scheduleEditSave() {
+  if (!EDT.sid || _edtRestoring) return;
+  clearTimeout(_edtSaveTimer);
+  _edtSaveTimer = setTimeout(() => {
+    const state = edtCollectState();
+    try { localStorage.setItem(EDT_SAVE_KEY, JSON.stringify(state)); } catch { /* abaikan */ }
+    api('/edit/save-session', { method: 'POST', body: state }).catch(() => {});
+  }, 300);
+}
+
+async function edtRestoreFace(which, fd) {
+  if (!fd) return;
+  try {
+    let url = fd.thumb;
+    if (!url && fd.t != null) {
+      const c = edtActive();
+      if (c) {
+        url = `/clips/${c.id}/thumb-frame?at=${Math.max(0, +fd.t || 0).toFixed(2)}`;
+        if (Array.isArray(fd.crop) && fd.crop.length === 4) url += `&crop=${fd.crop.join(',')}`;
+        url = media(url);
+      }
+    }
+    if (!url) return;
+    const blob = await (await fetch(url)).blob();
+    const img = await createImageBitmap(blob);
+    EDT.th[which] = { img, thumb: url, t: fd.t, crop: fd.crop, name: fd.name || '', live: !!fd.live };
+  } catch { /* abaikan */ }
+}
+
+let _edtRestoreTried = false;
+async function edtMaybeRestore() {
+  if (_edtRestoreTried || EDT.sid) return;
+  _edtRestoreTried = true;
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(EDT_SAVE_KEY) || 'null'); } catch { d = null; }
+  if (!d || !d.sid) {
+    try { d = await api('/edit/load-session'); } catch { d = null; }
+    if (!d || !d.sid) return;
+  }
+  _edtRestoring = true;
+  try {
+    const s = await api(`/sessions/${d.sid}`);
+    if (!s || !s.id) return;
+    const clips = (s.clips || []).filter((x) => x.status === 'done');
+    if (!clips.length) return;
+    // muat ulang sesi seperti buka biasa
+    await openEdit(d.sid);
+    // terapkan state tersimpan
+    if (d.clip_id && clips.some((x) => x.id === d.clip_id)) {
+      EDT.active = d.clip_id;
+      renderEditStrip();
+      edtLoadVideo();
+      edtPreviewSync();
+    }
+    if (d.format) EDT.format = d.format;
+    if (typeof d.face === 'boolean') EDT.face = d.face;
+    if (typeof d.subs === 'boolean') EDT.subs = d.subs;
+    if (d.style_id) EDT.styleId = d.style_id;
+    if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
+    if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
+    edtControlsSync();
+    if (d.hook_sec != null) { EDT.hookSec = d.hook_sec; const hk = $('edt-hook-sec'); if (hk) hk.value = String(d.hook_sec); }
+    if (d.trans) { EDT.trans = d.trans; const tr = $('edt-trans'); if (tr) tr.value = d.trans; }
+    if (d.sound) { EDT.sound = d.sound; const sd = $('edt-sound'); if (sd) sd.value = d.sound; }
+    const mt = $('edt-manual-title');
+    if (mt && d.manual_title) mt.value = d.manual_title;
+    EDT.genTitle = d.gen_title || null;
+    if (d.th_pos) EDT.thPos = d.th_pos;
+    if (d.title_pos) EDT.titlePos = d.title_pos;
+    EDT.titleHistory = [];
+    if (Array.isArray(d.faces) && d.faces.length) {
+      EDT.faceCands = d.faces.map((f) => ({ t: f.t, crop: f.crop, name: f.name || '' }));
+      const c = edtActive();
+      if (c) EDT.facesKey = `${c.id}:${c.updated_at || ''}`; // pakai cache, jangan refetch
+    }
+    await edtRestoreFace('top', d.th && d.th.top);
+    await edtRestoreFace('bottom', d.th && d.th.bottom);
+    edtSlotSync();
+    edtFacesRender();
+    edtThDraw();
+    const ai = $('edt-ai-title');
+    if (ai && EDT.genTitle) { ai.textContent = EDT.genTitle; ai.title = `Judul AI — klik untuk memakai: ${EDT.genTitle}`; }
+    if (d.result_clip && d.result_clip === EDT.active) {
+      const v = $('edt-result');
+      const rc = clips.find((x) => x.id === d.result_clip);
+      if (v && rc) v.src = `${media(`/clips/${d.result_clip}/video`)}&v=${encodeURIComponent(rc.updated_at || '')}`;
+    }
+    toast('Sesi edit terakhir dipulihkan.');
+  } catch { /* abaikan */ }
+  _edtRestoring = false;
+  scheduleEditSave();
+}
+
+$('edt-reset-session').onclick = async () => {
+  try { localStorage.removeItem(EDT_SAVE_KEY); } catch { /* abaikan */ }
+  try { await api('/edit/save-session', { method: 'DELETE' }); } catch { /* abaikan */ }
+  _edtRestoreTried = true;
+  toast('Sesi edit direset.');
+};
 
 async function edtRenderCombined() {
   const c = edtActive();
@@ -1955,6 +2094,7 @@ async function edtRenderCombined() {
     await api(`/clips/${c.id}/render`, { method: 'POST' });
     toast(`Klip #${c.rank} dirender ulang dengan hook ${EDT.hookSec} dtk…`);
     edtProgShow();
+    scheduleEditSave();
     edtPollRender(c.id);
   } catch (e) {
     toast(e.message, true);
@@ -5210,6 +5350,7 @@ function edtDirMove(what, dx, dy, rst) {
     return;
   }
   edtThDraw();
+  scheduleEditSave();
 }
 
 document.querySelectorAll('.ez-dirpad').forEach((pad) => {

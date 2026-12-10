@@ -2306,6 +2306,41 @@ def edit_generate_hook_title(req: EditTitleReq):
         return {"title": "", "ai": False}
 
 
+_EDIT_STATE_FILE = config.DATA / "edit_last_session.json"
+
+
+@app.post("/edit/save-session")
+def edit_save_session(body: dict):
+    """Simpan state sesi edit terakhir (auto-save) ke file lokal."""
+    try:
+        config.DATA.mkdir(parents=True, exist_ok=True)
+        _EDIT_STATE_FILE.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True}
+
+
+@app.get("/edit/load-session")
+def edit_load_session():
+    """Muat state sesi edit terakhir."""
+    try:
+        if _EDIT_STATE_FILE.is_file():
+            return json.loads(_EDIT_STATE_FILE.read_text(encoding="utf-8"))
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+@app.delete("/edit/save-session")
+def edit_clear_session():
+    """Hapus state sesi edit terakhir (Reset Sesi)."""
+    try:
+        _EDIT_STATE_FILE.unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    return {"ok": True}
+
+
 @app.put("/clips/{cid}/thumbnail")
 async def clip_thumbnail(cid: str, request: Request):
     """Simpan thumbnail kustom (PNG/JPEG) hasil kanvas editor sebagai thumb klip."""
