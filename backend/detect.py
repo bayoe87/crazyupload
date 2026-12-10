@@ -17,8 +17,8 @@ DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65),
 WINDOW_WORDS = 1800
 # Batas waktu total tahap deteksi AI + timeout per panggilan — fallback heatmap
 # + transkrip dipakai otomatis bila AI lambat, sehingga tidak pernah macet.
-AI_BUDGET_S = 30.0
-AI_CALL_TIMEOUT_S = 12.0
+AI_BUDGET_S = 15.0
+AI_CALL_TIMEOUT_S = 10.0
 PROVIDER_WINDOW_WORDS = {
     "groq": 3200,        # window besar: video 15-25 mnt cukup 1-2 panggilan API
     "openrouter": 2400,  # aman untuk beragam model gratis di OpenRouter
@@ -621,6 +621,19 @@ def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, j
         _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
     emit("progress", stage="detect", pct=100)
     return chosen[:clip_count]
+
+
+def local_fallback(transcript, total_dur, clip_count, clip_duration, heatmap=None, compile_mode=False):
+    """Momen murni lokal dari heatmap YouTube + transkrip (<1 dtk, tanpa AI).
+    Dipakai sebagai fallback saat panggilan AI lambat/gagal."""
+    units = build_units(transcript["words"])
+    if compile_mode:
+        target = COMPILE_TARGETS.get(clip_duration, 55.0)
+        return _compile_heat_fallback(heatmap, total_dur, target, units)
+    lo, hi = DURATIONS.get(clip_duration, DURATIONS["30-60"])
+    chosen = []
+    _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
+    return chosen
 
 
 def detect(transcript, total_dur, clip_count, clip_duration, provider, model, key, job, emit,

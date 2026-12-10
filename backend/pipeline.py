@@ -24,7 +24,7 @@ from pathlib import Path
 import db
 import keys
 from config import COOKIES_FILE, DATA, DEFAULT_OUTPUT, FFMPEG
-from detect import detect
+from detect import detect, local_fallback
 from fetch import download, safe_name
 from proc import Cancelled, Job, probe, replace_file
 from render import clip_segments, render_clip
@@ -237,6 +237,29 @@ def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, chec
 
 
 # ---------- API dipanggil server ----------
+
+DETECT_HARD_TIMEOUT_S = 45.0
+
+
+def _detect_guarded(tr, total_dur, clip_count, clip_duration, provider, model, key, job, ev,
+                    heatmap=None, prompt=None, compile_mode=False):
+    """detect() dengan pagar waktu keras — AI yang macet tidak boleh menggantung
+    pipeline; fallback ke heatmap + transkrip lokal (<1 dtk)."""
+    import concurrent.futures
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    fut = pool.submit(detect, tr, total_dur, clip_count, clip_duration,
+                      provider, model, key, job, ev,
+                      heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
+    try:
+        return fut.result(timeout=DETECT_HARD_TIMEOUT_S)
+    except concurrent.futures.TimeoutError:
+        pool.shutdown(wait=False)  # jangan tunggu thread AI yang macet
+        ev("log", text="AI melebihi batas waktu — momen diambil dari heatmap + transkrip.")
+        return local_fallback(tr, total_dur, clip_count, clip_duration,
+                              heatmap=heatmap, compile_mode=compile_mode)
+    finally:
+        pool.shutdown(wait=False)
+
 
 def _ensure_output_dir(requested: str | None, st: dict) -> Path:
     """Pastikan folder hasil bisa ditulis; jika folder default diblokir (mis. Controlled Folder Access), fallback ke DATA/output."""
@@ -592,7 +615,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
         progress(sid, "detect", round(i * 75 / n, 1), f"AI mencari momen video {i + 1} dari {n}", force=True)
         chosen_list = []
         try:
-            found = detect(
+            found = _detect_guarded(
                 item["tr"], item["info"]["duration"], picks_per_src, per_src_dur,
                 s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                 heatmap=item["heatmap"], prompt=prompt, compile_mode=False,
@@ -820,9 +843,9 @@ def _run_pipeline(sid, opts, job: Job):
     if prompt or compile_mode:
         log_line(sid, ("Mode kompilasi (1 klip)" if compile_mode else "Fokus momen")
                       + (f": {prompt}" if prompt else ""))
-    found = detect(tr, info["duration"], s["clip_count"], s["clip_duration"],
-                   s["provider"], s["model"], keys.get(s["provider"]), job, ev,
-                   heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
+    found = _detect_guarded(tr, info["duration"], s["clip_count"], s["clip_duration"],
+                            s["provider"], s["model"], keys.get(s["provider"]), job, ev,
+                            heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     for rank, c in enumerate(found, 1):

@@ -1002,6 +1002,17 @@ function drawProgress(session) {
   });
   $('s-cancel').classList.toggle('hidden', !running);
   $('s-retry').classList.toggle('hidden', !['error', 'cancelled'].includes(stage));
+  // badge progres di sidebar (nav Proses) — selalu tampil selama proses aktif
+  const np = $('nav-proc-prog');
+  if (np) {
+    const showBadge = running;
+    np.classList.toggle('hidden', !showBadge);
+    if (showBadge) {
+      np.textContent = `${Math.floor(total)}%`;
+      np.style.setProperty('--np', `${total}%`);
+      np.title = `${STAGE_LABEL[stage] || stage} · ${Math.floor(total)}%`;
+    }
+  }
   tickTime();
 }
 
