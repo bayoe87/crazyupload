@@ -1548,16 +1548,41 @@ function edtThDraw() {
   ctx.fillStyle = '#0B0F17';
   ctx.fillRect(0, 0, W, H);
   const seam = H * 0.5;
+  const F = H * 0.08; // setengah bandwidth feather (~76px pada kanvas 960)
   const f1 = EDT.th.top;
   const f2 = EDT.th.bottom;
   const p1 = EDT.thPos.top || { x: 0, y: 0 };
   const p2 = EDT.thPos.bottom || { x: 0, y: 0 };
-  // dua adegan menyatu penuh tanpa celah — sedikit tumpang tindih di sambungan
-  const ov = H * 0.06;
-  if (f1 && f1.img) coverDrawOff(ctx, f1.img, 0, -ov * 0.4, W, seam + ov, p1.x / 100 * W, p1.y / 100 * H);
-  else { ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, W, seam + ov); }
-  if (f2 && f2.img) coverDrawOff(ctx, f2.img, 0, seam - ov * 0.6, W, H - seam + ov, p2.x / 100 * W, p2.y / 100 * H);
-  else { ctx.fillStyle = '#111827'; ctx.fillRect(0, seam - ov * 0.6, W, H - seam + ov); }
+  const mkLayer = (fn) => {
+    const c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    fn(c.getContext('2d'));
+    return c;
+  };
+  const feather = (c, a0, a1) => {
+    const g = c.getContext('2d');
+    g.globalCompositeOperation = 'destination-in';
+    const gr = g.createLinearGradient(0, seam - F, 0, seam + F);
+    gr.addColorStop(0, `rgba(0,0,0,${a0})`);
+    gr.addColorStop(1, `rgba(0,0,0,${a1})`);
+    g.fillStyle = gr;
+    g.fillRect(0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+  };
+  // lapisan atas: solid -> fade-out melintasi pita feather di sekitar seam
+  const topC = mkLayer((g) => {
+    if (f1 && f1.img) coverDrawOff(g, f1.img, 0, -F * 0.5, W, seam + F * 1.5, p1.x / 100 * W, p1.y / 100 * H);
+    else { g.fillStyle = '#111827'; g.fillRect(0, 0, W, seam + F * 1.5); }
+  });
+  feather(topC, 1, 0);
+  // lapisan bawah: fade-in -> solid melintasi pita feather yang sama
+  const botC = mkLayer((g) => {
+    if (f2 && f2.img) coverDrawOff(g, f2.img, 0, seam - F, W, H - seam + F * 1.5, p2.x / 100 * W, p2.y / 100 * H);
+    else { g.fillStyle = '#111827'; g.fillRect(0, seam - F, W, H - seam + F * 1.5); }
+  });
+  feather(botC, 0, 1);
+  ctx.drawImage(topC, 0, 0);
+  ctx.drawImage(botC, 0, 0);
   const tp = EDT.titlePos || { x: 0, y: 0 };
   const tdx = tp.x / 100 * W, tdy = tp.y / 100 * H;
   const title = edtThTitle();
