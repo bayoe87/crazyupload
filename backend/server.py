@@ -8,6 +8,7 @@ import asyncio
 import base64
 import json
 import math
+import os
 import platform
 import re
 import secrets
@@ -914,12 +915,166 @@ def api_history(limit: int = 50, offset: int = 0):
     return list_sessions(limit, offset)
 
 
+_FOLDER_RE = re.compile(r"^(\d{4}-\d{2}-\d{2})\s+(.*?)\s*\(([0-9a-fA-F]{4})\)\s*$")
+
+
+def _norm_folder_title(t: str) -> str:
+    return re.sub(r"\s+", " ", (t or "")).strip().lower()[:20]
+
+
+def _scan_output_folders(root: Path) -> list:
+    """Pindai subfolder level-1 output_dir; kembalikan folder berisi >=1 MP4 valid."""
+    out = []
+    try:
+        entries = list(os.scandir(root))
+    except OSError:
+        return out
+    for e in entries:
+        try:
+            if not e.is_dir():
+                continue
+        except OSError:
+            continue
+        m = _FOLDER_RE.match(e.name)
+        title = m.group(2) if m else e.name
+        files = []
+        try:
+            for f in sorted(Path(e.path).glob("*.mp4")):
+                n = f.name
+                if n.endswith(".part.mp4") or n.startswith("thumb_"):
+                    continue
+                try:
+                    if f.stat().st_size > 100 * 1024:
+                        files.append(f)
+                except OSError:
+                    continue
+        except OSError:
+            pass
+        if files:
+            out.append({
+                "dir": Path(e.path), "name": e.name, "title": title,
+                "date": m.group(1) if m else "", "sid4": (m.group(3) or "").lower() if m else "",
+                "files": files,
+            })
+    return out
+
+
+_CLIP_COLS = ("id", "session_id", "rank", "start_s", "end_s", "score_total", "score_hook",
+              "score_flow", "score_value", "heat_score", "reason", "hook_title", "format",
+              "status", "output_path", "created_at", "updated_at")
+_CLIP_SQL = ("INSERT INTO clips(" + ",".join(_CLIP_COLS) + ") VALUES(" +
+             ",".join("?" for _ in _CLIP_COLS) + ")")
+
+
+def _clip_row_for_file(clips, fp: Path):
+    """Cari clip existing untuk file mp4 (path sama atau rank dari awalan 'NN - ')."""
+    nm = fp.name
+    for c in clips:
+        if c.get("output_path") and Path(c["output_path"]).name == nm:
+            return c
+    m = re.match(r"^(\d+)\s*-\s*", nm)
+    if m:
+        rk = int(m.group(1))
+        for c in clips:
+            try:
+                if int(c["rank"]) == rk:
+                    return c
+            except (TypeError, ValueError):
+                continue
+    return None
+
+
+def _clip_title_from_name(nm: str) -> str:
+    m = re.match(r"^\d+\s*-\s*(.*)\.mp4$", nm, re.I)
+    t = (m.group(1) if m else nm[:-4]).strip()
+    return (t or nm)[:80]
+
+
+def _sync_output_videos(output_dir=None) -> dict:
+    """Sinkronisasi penuh folder OUTPUT HASIL VIDEO dengan riwayat:
+    scan semua subfolder, promosikan/buat entri Berhasil untuk folder
+    berisi MP4 utuh, dan bersihkan entri Gagal yang cocok."""
+    root = Path(output_dir) if output_dir else pipeline.output_root()
+    promoted_clips = _promote_output_folders()
+    folders = _scan_output_folders(root)
+    sessions = db.all_("SELECT * FROM sessions")
+    by_id4 = {}
+    for s in sessions:
+        by_id4.setdefault(str(s["id"])[:4].lower(), s)
+    by_title = {}
+    for s in sessions:
+        by_title.setdefault(_norm_folder_title(s.get("title")), []).append(s)
+    now = db.now()
+    touched = 0
+    for fo in folders:
+        sess = by_id4.get(fo["sid4"]) if fo["sid4"] else None
+        if not sess:
+            for s in by_title.get(_norm_folder_title(fo["title"]), []):
+                if str(s.get("output_dir") or "") == str(root):
+                    sess = s
+                    break
+        clips = db.all_("SELECT * FROM clips WHERE session_id=?", (sess["id"],)) if sess else []
+        if sess:
+            for fp in fo["files"]:
+                c = _clip_row_for_file(clips, fp)
+                if c is None:
+                    nm = fp.name
+                    m = re.match(r"^(\d+)\s*-\s*", nm)
+                    rank = int(m.group(1)) if m else (len(clips) + 1)
+                    cid = db.new_id()
+                    db.exec_(_CLIP_SQL, (cid, sess["id"], rank, 0, 0, 0, 0, 0, 0, 0,
+                                         "", _clip_title_from_name(nm), "face916",
+                                         "done", str(fp), now, now))
+                    clips.append({"id": cid, "rank": rank, "status": "done", "output_path": str(fp)})
+                elif c["status"] != "done" or not c.get("output_path"):
+                    db.update("clips", c["id"], {"status": "done", "output_path": str(fp), "error": None})
+            if sess["stage"] in ("error", "cancelled", "queued"):
+                done_n = db.one("SELECT COUNT(*) AS n FROM clips WHERE session_id=? AND status='done'",
+                                (sess["id"],))
+                if done_n and done_n["n"]:
+                    db.update("sessions", sess["id"], {"stage": "done"})
+            touched += 1
+        else:
+            # folder MP4 yatim (sesi sudah terhapus) -> buat entri sesi baru di Berhasil
+            sid = db.new_id()
+            st = db.get_settings()
+            created = f"{fo['date']}T00:00:00Z" if fo["date"] else now
+            db.exec_(
+                "INSERT INTO sessions(id, source_type, source_url, source_path, title, provider, model, "
+                "transcribe_mode, clip_count, clip_duration, stage, output_dir, opts, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (sid, "folder", None, None, fo["title"][:120],
+                 st.get("provider") or "groq", st.get("model") or "", st.get("transcribe_mode") or "groq",
+                 len(fo["files"]), "30-60", "done", str(root), "{}", created, now))
+            for i, fp in enumerate(fo["files"], 1):
+                nm = fp.name
+                m = re.match(r"^(\d+)\s*-\s*", nm)
+                rank = int(m.group(1)) if m else i
+                db.exec_(_CLIP_SQL, (db.new_id(), sid, rank, 0, 0, 0, 0, 0, 0, 0,
+                                     "", _clip_title_from_name(nm), "face916",
+                                     "done", str(fp), now, now))
+            touched += 1
+    return {"ok": True, "folders": len(folders), "touched": touched,
+            "promoted_clips": promoted_clips}
+
+
+@app.post("/api/videos/sync")
+async def api_videos_sync(request: Request):
+    """Sinkronisasi instan folder OUTPUT HASIL VIDEO -> daftar Berhasil/Gagal."""
+    output_dir = None
+    try:
+        body = await request.json()
+        if isinstance(body, dict) and body.get("output_dir"):
+            output_dir = str(body["output_dir"]).strip() or None
+    except Exception:  # noqa: BLE001
+        pass
+    return _sync_output_videos(output_dir)
+
+
 @app.post("/api/history/resync")
 def api_history_resync():
-    """Pindai ulang folder OUTPUT HASIL VIDEO secara instan: klip MP4 utuh
-    (>100 KB, bukan .part/thumb_*) dipromosikan ke Berhasil."""
-    n = _promote_output_folders()
-    return {"ok": True, "promoted": n}
+    """Alias lama: sinkronisasi folder output (sama dengan /api/videos/sync)."""
+    return _sync_output_videos()
 
 
 @app.post("/api/history/delete")

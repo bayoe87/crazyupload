@@ -1191,8 +1191,11 @@ function hvBindTabs() {
       const old = ref.textContent;
       ref.textContent = 'Memindai...';
       try {
-        const r = await api('/api/history/resync', { method: 'POST' });
-        toast(r && r.promoted ? `Daftar hasil video diperbarui (${r.promoted} klip dipulihkan).` : 'Daftar hasil video diperbarui.');
+        const outDir = ($('outdir') && ($('outdir').title || $('outdir').textContent || '').trim())
+          || (() => { try { return localStorage.getItem('klipku_output_dir') || ''; } catch { return ''; } })();
+        const r = await api('/api/videos/sync', { method: 'POST', body: { output_dir: outDir || undefined } });
+        const n = (r && (r.touched || r.promoted)) || 0;
+        toast(n ? `Daftar hasil video diperbarui (${n} proyek disinkronkan).` : 'Daftar hasil video diperbarui.');
       } catch (e) {
         toast(e.message, true);
       } finally {
