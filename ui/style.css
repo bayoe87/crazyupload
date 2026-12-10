@@ -3007,10 +3007,10 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   background: rgba(255,255,255,0.02); align-items: center;
 }
 .ez-slot-img {
-  width: 58px; height: 58px; min-width: 58px; aspect-ratio: 1 / 1; border-radius: 50%;
+  width: 64px; height: 64px; min-width: 64px; aspect-ratio: 1 / 1; border-radius: 50%;
   overflow: hidden; padding: 0;
   background: #111827; display: flex; align-items: center; justify-content: center;
-  border: 2px solid rgba(255,255,255,0.14);
+  border: 2px solid #f59e0b;
 }
 .ez-slot-img img {
   width: 100%; height: 100%; object-fit: cover; object-position: center top;
@@ -3029,7 +3029,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   flex: none; margin-top: 8px; padding: 8px 12px;
   border: 1px solid rgba(255,255,255,0.07); border-radius: 12px;
   background: rgba(255,255,255,0.02);
-  display: flex; flex-direction: column; gap: 6px; max-height: 108px;
+  display: flex; flex-direction: column; gap: 6px; max-height: 150px;
 }
 .ez-mid-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
 .edt-faces {
@@ -3037,15 +3037,15 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   padding-bottom: 4px; min-height: 0; align-items: stretch; width: 100%;
 }
 .edt-face-card {
-  flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; gap: 4px;
+  flex: 0 0 auto; width: 92px; display: flex; flex-direction: column; gap: 4px;
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 6px 4px;
   background: rgba(255,255,255,0.03); align-items: center; cursor: pointer;
 }
 .edt-face-card:hover { border-color: rgba(245,158,11,0.5); }
 .edt-face-card .fz {
-  width: 58px; height: 58px; min-width: 58px; aspect-ratio: 1 / 1;
+  width: 64px; height: 64px; min-width: 64px; aspect-ratio: 1 / 1;
   border-radius: 50%; overflow: hidden; padding: 0; flex: none;
-  background: #000; border: 2px solid rgba(255,255,255,0.16);
+  background: #000; border: 2px solid #f59e0b;
   display: flex; align-items: center; justify-content: center;
 }
 .edt-face-card .fz img {
