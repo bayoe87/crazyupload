@@ -1333,6 +1333,8 @@ async function openEdit(sid) {
 }
 
 function edtActive() { return EDT.clips.find((c) => c.id === EDT.active) || null; }
+// klip 'done' atau 'failed' yang masih punya file output bisa dipilih & dirender ulang
+function edtClipReady(c) { return !!c && (c.status === 'done' || (c.status === 'failed' && !!c.output_path)); }
 
 function edtClipDur(c) {
   const segs = clipSegs(c);
@@ -1387,7 +1389,7 @@ function edtLoadVideo() {
   const v = $('edt-video');
   if (!v) return;
   v.pause();
-  if (!c || c.status !== 'done') {
+  if (!edtClipReady(c)) {
     v.removeAttribute('src');
     try { v.load(); } catch { /* abaikan */ }
     const sh = $('edt-stage-hint');
@@ -1510,7 +1512,7 @@ function edtControlsSync() {
 
 async function edtPutThumb(blob) {
   const c = edtActive();
-  if (!c || c.status !== 'done') return toast('Pilih klip selesai dulu.', true);
+  if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
   const res = await fetch(`${B.url}/clips/${c.id}/thumbnail`, {
     method: 'PUT', headers: { 'X-Klipku-Token': B.token }, body: blob,
   });
@@ -1670,7 +1672,7 @@ function edtThOnClip() {
 
 async function edtFacesLoad() {
   const c = edtActive();
-  if (!c || c.status !== 'done') { EDT.faceCands = []; edtFacesRender(); return; }
+  if (!edtClipReady(c)) { EDT.faceCands = []; edtFacesRender(); return; }
   const key = `${c.id}:${c.updated_at || ''}`;
   if (EDT.facesKey === key) { edtFacesRender(); return; }
   EDT.facesKey = key;
@@ -1695,7 +1697,7 @@ function edtFacesRender() {
   if (!box) return;
   box.innerHTML = '';
   const c = edtActive();
-  if (!c || c.status !== 'done') {
+  if (!edtClipReady(c)) {
     box.append(el('p', { class: 'hint' }, 'Pilih klip selesai untuk memuat wajah terdeteksi.'));
     return;
   }
@@ -1761,7 +1763,7 @@ async function edtSetFace(which, f) {
 $('edt-th-now').onclick = async () => {
   const v = $('edt-video');
   const c = edtActive();
-  if (!c || c.status !== 'done') return toast('Pilih klip selesai dulu.', true);
+  if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
   if (!v.videoWidth) return toast('Video belum siap — tunggu beberapa detik.', true);
   try {
     const cv = document.createElement('canvas');
@@ -2019,7 +2021,7 @@ async function edtMaybeRestore() {
   try {
     const s = await api(`/sessions/${d.sid}`);
     if (!s || !s.id) return;
-    const clips = (s.clips || []).filter((x) => x.status === 'done');
+    const clips = (s.clips || []).filter((x) => x.status === 'done' || (x.status === 'failed' && x.output_path));
     if (!clips.length) return;
     // muat ulang sesi seperti buka biasa
     await openEdit(d.sid);
@@ -2082,7 +2084,7 @@ $('edt-reset-session').onclick = async () => {
 
 async function edtRenderCombined() {
   const c = edtActive();
-  if (!c || c.status !== 'done') return toast('Pilih klip selesai dulu.', true);
+  if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
   const btn = $('btn-edit-render-combined');
   btn.disabled = true;
   const btnLbl = btn.querySelector('span');

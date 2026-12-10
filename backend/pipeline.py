@@ -866,39 +866,45 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
     pic_idx = 4 if sound_path else 3
     args += ["-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover)]
 
-    fc = (
-        f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
-        f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
-        f"trim=duration={hook_s:.2f},setpts=PTS-STARTPTS,settb=AVTB[vh];"
-        f"[2:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vv];"
-    )
-    if trans == "none":
-        fc += "[vh][vv]concat=n=2:v=1:a=0[vout];"
-        fc += (f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS[ha];"
-               f"[2:a]asetpts=PTS-STARTPTS[va];"
-               f"[ha][va]concat=n=2:v=0:a=1[acat];")
-    else:
-        fc += (f"[vh][vv]xfade=transition={trans}:duration={xd:.2f}:offset={off:.3f}[vout];"
-               f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS[ha];"
-               f"[2:a]asetpts=PTS-STARTPTS[va];"
-               f"[ha][va]acrossfade=d={xd:.2f}:c1=tri:c2=tri[acat];")
-    if sound_path:
-        ms = int(max(0.0, off) * 1000)
-        fc += (f"[{snd_idx}:a]adelay={ms}|{ms},volume=0.9[sd];"
-               f"[acat][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
-    else:
-        fc += "[acat]acopy[aout];"
+    def _build_fc(tr, xd_, off_):
+        fc = (
+            f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
+            f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
+            f"trim=duration={hook_s:.2f},setpts=PTS-STARTPTS,settb=AVTB[vh];"
+            f"[2:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vv];"
+            f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS,"
+            f"aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[ha];"
+            f"[2:a]asetpts=PTS-STARTPTS,"
+            f"aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[va];"
+        )
+        if tr == "none":
+            fc += "[vh][vv]concat=n=2:v=1:a=0[vout];"
+            fc += "[ha][va]concat=n=2:v=0:a=1[acat];"
+        else:
+            fc += (f"[vh][vv]xfade=transition={tr}:duration={xd_:.2f}:offset={off_:.3f}[vout];"
+                   f"[ha][va]acrossfade=d={xd_:.2f}:c1=tri:c2=tri[acat];")
+        if sound_path:
+            ms = int(max(0.0, off_) * 1000)
+            fc += (f"[{snd_idx}:a]adelay={ms}|{ms},volume=0.9[sd];"
+                   f"[acat][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
+        else:
+            fc += "[acat]acopy[aout];"
+        return fc
 
-    args += [
-        "-filter_complex", fc,
+    base_args = args + [
         "-map", "[vout]", "-map", "[aout]", "-map", f"{pic_idx}:v",
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-        "-c:a", "aac", "-b:a", "160k",
+        "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
         "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic",
         "-movflags", "+faststart", str(tmp),
     ]
     try:
-        job.run(args, timeout=900)
+        try:
+            job.run(base_args[:-1] + [_build_fc(trans, xd, off)] + base_args[-1:], timeout=900)
+        except Exception:  # noqa: BLE001  xfade gagal -> fallback concat bersih
+            if trans == "none":
+                raise
+            job.run(base_args[:-1] + [_build_fc("none", 0.0, hook_s)] + base_args[-1:], timeout=900)
         replace_file(tmp, out)
     finally:
         if sound_path:
