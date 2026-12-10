@@ -2122,6 +2122,9 @@ async function edtRenderCombined() {
       },
     });
     // 3) render ulang klip -> pipeline menempel hook + transisi + cover
+    // lepaskan file video lama agar Windows tidak menolak overwrite (WinError 5)
+    const rv = $('edt-result');
+    if (rv) { try { rv.pause(); rv.removeAttribute('src'); rv.load(); } catch { /* abaikan */ } }
     await api(`/clips/${c.id}/render`, { method: 'POST' });
     toast(`Klip #${c.rank} dirender ulang dengan hook ${hookSec} dtk…`);
     edtProgShow();

@@ -26,7 +26,7 @@ import keys
 from config import COOKIES_FILE, DATA, DEFAULT_OUTPUT, FFMPEG
 from detect import detect
 from fetch import download, safe_name
-from proc import Cancelled, Job, probe
+from proc import Cancelled, Job, probe, replace_file
 from render import clip_segments, render_clip
 import styles
 from tracking import analyze
@@ -899,7 +899,7 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
     ]
     try:
         job.run(args, timeout=900)
-        os.replace(tmp, out)
+        replace_file(tmp, out)
     finally:
         if sound_path:
             sound_path.unlink(missing_ok=True)
@@ -950,7 +950,7 @@ def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):
         "-movflags", "+faststart", str(tmp),
     ]
     job.run(args, timeout=600)
-    os.replace(tmp, out)
+    replace_file(tmp, out)
 
 
 def _run_render(sid, clip_ids, job: Job, info=None):

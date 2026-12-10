@@ -13,6 +13,7 @@ import pngbox
 import tracking
 from captions import ass_color, build_ass
 from config import CUSTOM_FONTS, FFMPEG, FONTS
+from proc import replace_file
 
 SIZES = {
     "916": {"720p": (720, 1280), "1080p": (1080, 1920), "2k": (1440, 2560), "4k": (2160, 3840)},
@@ -1422,7 +1423,7 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
     except BaseException:
         tmp.unlink(missing_ok=True)  # batal / gagal: jangan tinggalkan file setengah jadi
         raise
-    os.replace(tmp, out_path)
+    replace_file(tmp, out_path)
 
     thumb = work / f"thumb_{clip['id']}.jpg"
     job.run([FFMPEG, "-hide_banner", "-y", "-ss", f"{min(1.5, dur / 2):.2f}", "-i", out_path,

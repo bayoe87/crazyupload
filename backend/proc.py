@@ -1,6 +1,7 @@
 """Menjalankan executable bundel (ffmpeg/ffprobe) tanpa shell, bisa dibatalkan."""
 from fractions import Fraction
 import json
+import os
 import re
 import subprocess
 import threading
@@ -88,6 +89,21 @@ class Job:
         if p.returncode != 0:
             raise RuntimeError(text.strip().splitlines()[-1] if text.strip() else f"exit {p.returncode}")
         return text
+
+
+def replace_file(src, dst, tries: int = 15, delay: float = 0.4):
+    """os.replace dengan retry — Windows menolak replace file video yang masih
+    dibuka/diputar oleh elemen <video> (WinError 5 Access is denied)."""
+    src, dst = str(src), str(dst)
+    last = None
+    for _ in range(tries):
+        try:
+            os.replace(src, dst)
+            return
+        except OSError as e:  # noqa: BLE001
+            last = e
+            time.sleep(delay)
+    raise last
 
 
 def display_size(stream):
