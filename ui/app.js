@@ -1933,16 +1933,18 @@ function edtSerializeFace(f) {
   return {
     t: f.t, crop: f.crop || null, name: f.name || '',
     live: !!f.live,
-    thumb: f.thumb && String(f.thumb).startsWith('data:') ? f.thumb : null,
+    has_img: !!f.img,
   };
 }
 
 function edtCollectState() {
   const c = edtActive();
-  return {
-    v: 1,
+  const v = $('edt-video');
+  const st = {
+    v: 2,
     sid: EDT.sid,
     clip_id: EDT.active,
+    video_time: v ? Math.round(v.currentTime * 10) / 10 : 0,
     format: EDT.format, face: EDT.face, subs: EDT.subs,
     style_id: EDT.styleId, custom_style_id: EDT.customStyleId, uni_tpl: EDT.uniTpl,
     hook_sec: EDT.hookSec, trans: EDT.trans, sound: EDT.sound,
@@ -1957,6 +1959,12 @@ function edtCollectState() {
     faces: (EDT.faceCands || []).map((f) => ({ t: f.t, crop: f.crop || null, name: f.name || '' })),
     result_clip: c && c.status === 'done' ? c.id : null,
   };
+  // gambar wajah live (dataURL kanvas) dikirim terpisah agar tersimpan sbg PNG di disk
+  for (const [which, key] of [['top', 'top_face_data'], ['bottom', 'bottom_face_data']]) {
+    const f = EDT.th[which];
+    if (f && f.img && f.thumb && String(f.thumb).startsWith('data:')) st[key] = f.thumb;
+  }
+  return st;
 }
 
 function scheduleEditSave() {
@@ -1969,11 +1977,16 @@ function scheduleEditSave() {
   }, 300);
 }
 
-async function edtRestoreFace(which, fd) {
-  if (!fd) return;
+async function edtRestoreFace(which, fd, saved) {
+  if (!fd) { if (which === 'top') EDT.th.top = null; else EDT.th.bottom = null; return; }
+  if (fd.has_img === false) { if (which === 'top') EDT.th.top = null; else EDT.th.bottom = null; return; }
   try {
-    let url = fd.thumb;
-    if (!url && fd.t != null) {
+    let url = null;
+    // 1) gambar PNG hasil simpan sesi (untuk frame live / fallback)
+    const pngKey = which === 'top' ? 'top_face_url' : 'bottom_face_url';
+    if (saved && saved[pngKey]) url = media(saved[pngKey]);
+    // 2) frame artis -> regenerasi thumb-frame dari t+crop
+    if (!url && !fd.live && fd.t != null) {
       const c = edtActive();
       if (c) {
         url = `/clips/${c.id}/thumb-frame?at=${Math.max(0, +fd.t || 0).toFixed(2)}`;
@@ -1991,13 +2004,17 @@ async function edtRestoreFace(which, fd) {
 let _edtRestoreTried = false;
 async function edtMaybeRestore() {
   if (_edtRestoreTried || EDT.sid) return;
+  // localStorage = metadata cepat; backend = sumber utama (gambar PNG ada di disk)
+  let meta = null;
+  try { meta = JSON.parse(localStorage.getItem(EDT_SAVE_KEY) || 'null'); } catch { meta = null; }
+  let srv = null;
+  try { srv = await api('/edit/load-session'); } catch { srv = null; }
+  const d = (srv && srv.sid) ? srv : meta;
+  if (!d || !d.sid) return;
+  // pakai metadata lokal sebagai pelengkap (bisa lebih baru) + URL gambar dari server
+  const merged = { ...(meta || {}), ...(d || {}) };
+  if (meta && !srv) merged.top_face_url = meta.top_face_url;
   _edtRestoreTried = true;
-  let d = null;
-  try { d = JSON.parse(localStorage.getItem(EDT_SAVE_KEY) || 'null'); } catch { d = null; }
-  if (!d || !d.sid) {
-    try { d = await api('/edit/load-session'); } catch { d = null; }
-    if (!d || !d.sid) return;
-  }
   _edtRestoring = true;
   try {
     const s = await api(`/sessions/${d.sid}`);
@@ -2012,6 +2029,10 @@ async function edtMaybeRestore() {
       renderEditStrip();
       edtLoadVideo();
       edtPreviewSync();
+      const vv = $('edt-video');
+      if (vv && d.video_time > 0) {
+        vv.addEventListener('loadedmetadata', () => { try { vv.currentTime = d.video_time; } catch { /* abaikan */ } }, { once: true });
+      }
     }
     if (d.format) EDT.format = d.format;
     if (typeof d.face === 'boolean') EDT.face = d.face;
@@ -2034,8 +2055,8 @@ async function edtMaybeRestore() {
       const c = edtActive();
       if (c) EDT.facesKey = `${c.id}:${c.updated_at || ''}`; // pakai cache, jangan refetch
     }
-    await edtRestoreFace('top', d.th && d.th.top);
-    await edtRestoreFace('bottom', d.th && d.th.bottom);
+    await edtRestoreFace('top', merged.th && merged.th.top, merged);
+    await edtRestoreFace('bottom', merged.th && merged.th.bottom, merged);
     edtSlotSync();
     edtFacesRender();
     edtThDraw();
@@ -2127,6 +2148,7 @@ async function edtPollRender(cid, tries = 0) {
       toast('Render gabungan selesai.');
       const idx = EDT.clips.findIndex((x) => x.id === cid);
       if (idx >= 0) { EDT.clips[idx].status = 'done'; EDT.clips[idx].output_path = r.output_path; renderEditStrip(); }
+      scheduleEditSave();
       return;
     }
     if (r.status === 'failed' || r.status === 'cancelled') {

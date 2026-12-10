@@ -5,6 +5,7 @@ atau query ?t= untuk <video>/<img> yang tidak bisa kirim header).
 """
 import argparse
 import asyncio
+import base64
 import json
 import math
 import platform
@@ -2306,15 +2307,36 @@ def edit_generate_hook_title(req: EditTitleReq):
         return {"title": "", "ai": False}
 
 
-_EDIT_STATE_FILE = config.DATA / "edit_last_session.json"
+_EDIT_DIR = config.DATA / "edit_session"
+_EDIT_JSON = _EDIT_DIR / "last_session.json"
+_EDIT_FACE_FILES = {"top_face.png": "top_face_data", "bottom_face.png": "bottom_face_data"}
 
 
 @app.post("/edit/save-session")
-def edit_save_session(body: dict):
-    """Simpan state sesi edit terakhir (auto-save) ke file lokal."""
+async def edit_save_session(request: Request):
+    """Simpan state sesi edit + gambar wajah ke disk lokal."""
     try:
-        config.DATA.mkdir(parents=True, exist_ok=True)
-        _EDIT_STATE_FILE.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        return {"ok": False}
+    if not isinstance(body, dict):
+        return {"ok": False}
+    try:
+        _EDIT_DIR.mkdir(parents=True, exist_ok=True)
+        for fn, key in _EDIT_FACE_FILES.items():
+            data = body.pop(key, None)
+            if data:
+                b64 = str(data).split(",", 1)[-1]
+                try:
+                    (_EDIT_DIR / fn).write_bytes(base64.b64decode(b64))
+                except Exception:  # noqa: BLE001
+                    pass
+        else:
+            # hapus file lama bila slot dikosongkan
+            for fn, key in _EDIT_FACE_FILES.items():
+                if key not in body and not (_EDIT_DIR / fn).exists():
+                    continue
+        _EDIT_JSON.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True}
@@ -2322,20 +2344,38 @@ def edit_save_session(body: dict):
 
 @app.get("/edit/load-session")
 def edit_load_session():
-    """Muat state sesi edit terakhir."""
+    """Muat state sesi edit terakhir + URL gambar wajah yang tersimpan."""
     try:
-        if _EDIT_STATE_FILE.is_file():
-            return json.loads(_EDIT_STATE_FILE.read_text(encoding="utf-8"))
+        if _EDIT_JSON.is_file():
+            d = json.loads(_EDIT_JSON.read_text(encoding="utf-8"))
+            if isinstance(d, dict):
+                for fn in _EDIT_FACE_FILES:
+                    if (_EDIT_DIR / fn).is_file():
+                        d[fn.replace(".png", "_url")] = f"/edit/session-image/{fn}"
+                return d
     except Exception:  # noqa: BLE001
         pass
     return {}
 
 
+@app.get("/edit/session-image/{name}")
+def edit_session_image(name: str):
+    """Sajikan gambar wajah sesi edit yang tersimpan."""
+    if name not in _EDIT_FACE_FILES:
+        raise HTTPException(404, "tidak ada")
+    p = _EDIT_DIR / name
+    if not p.is_file():
+        raise HTTPException(404, "gambar tidak ada")
+    return FileResponse(p)
+
+
 @app.delete("/edit/save-session")
 def edit_clear_session():
-    """Hapus state sesi edit terakhir (Reset Sesi)."""
+    """Hapus state + gambar sesi edit terakhir (Reset Sesi)."""
     try:
-        _EDIT_STATE_FILE.unlink(missing_ok=True)
+        for fn in _EDIT_FACE_FILES:
+            (_EDIT_DIR / fn).unlink(missing_ok=True)
+        _EDIT_JSON.unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True}
