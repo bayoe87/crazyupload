@@ -1637,8 +1637,9 @@ async function edtFacesLoad() {
 function edtFaceImgUrl(f) {
   const c = edtActive();
   if (!c) return '';
-  let url = `/clips/${c.id}/thumb-frame?at=${Math.max(0, f.t).toFixed(2)}`;
-  if (f.crop) url += `&crop=${f.crop.join(',')}`;
+  const t = Number.isFinite(+f.t) ? Math.max(0, +f.t) : 0;
+  let url = `/clips/${c.id}/thumb-frame?at=${t.toFixed(2)}`;
+  if (Array.isArray(f.crop) && f.crop.length === 4) url += `&crop=${f.crop.join(',')}`;
   return media(url);
 }
 
@@ -1670,13 +1671,27 @@ function edtFacesRender() {
 }
 
 async function edtSetFace(which, f) {
-  try {
-    const blob = await (await fetch(edtFaceImgUrl(f))).blob();
-    const img = await createImageBitmap(blob);
-    const thumbUrl = edtFaceImgUrl(f);
-    EDT.th[which] = { img, thumb: thumbUrl, t: f.t, crop: f.crop, name: f.name || '' };
-    edtSlotSync();
-  } catch (e) { toast(e.message, true); }
+  if (which !== 'top' && which !== 'bottom') return;
+  const c = edtActive();
+  if (!c || !f) return;
+  const t = Number.isFinite(+f.t) ? Math.max(0, +f.t) : 0;
+  const cropQ = Array.isArray(f.crop) && f.crop.length === 4 ? `&crop=${f.crop.join(',')}` : '';
+  const urls = [
+    `/clips/${c.id}/thumb-frame?at=${t.toFixed(2)}${cropQ}`,
+    `/clips/${c.id}/thumb-frame?at=${t.toFixed(2)}`,
+    `/clips/${c.id}/thumb`,
+  ];
+  for (const u of urls) {
+    try {
+      const blob = await (await fetch(media(u))).blob();
+      if (!blob || !blob.size) continue;
+      const img = await createImageBitmap(blob);
+      EDT.th[which] = { img, thumb: media(u), t, crop: f.crop || null, name: f.name || '' };
+      edtSlotSync();
+      return;
+    } catch { /* coba URL cadangan berikutnya */ }
+  }
+  toast('Frame artis gagal dimuat.', true);
 }
 
 $('edt-th-now').onclick = async () => {

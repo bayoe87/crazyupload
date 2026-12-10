@@ -2961,7 +2961,9 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   box-shadow: 0 10px 34px rgba(0,0,0,0.55); background: #000;
 }
 .ez-opts { width: 300px; flex: none; }
-.edt-sec.ez-optsec { flex: 1; min-height: 0; overflow-y: auto; }
+.edt-sec.ez-optsec { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 14px; }
+.ez-optsec .ez-grid2 { margin-top: 2px; }
+.ez-optsec .ez-grid2 select { min-height: 30px; font-size: 11px; }
 .ez-rendercol { width: 110px; flex: none; justify-content: center; }
 .ez-render-btn {
   width: 110px; height: 48px; align-self: center; flex: none;
