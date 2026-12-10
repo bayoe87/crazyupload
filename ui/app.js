@@ -1282,6 +1282,7 @@ const EDT = {
   sid: null, session: null, clips: [], active: null,
   format: 'template916', face: true, subs: true, styleId: null,
   uniTpl: '', uniTpls: [], customStyleId: null,
+  hookSec: 3, trans: 'fade', sound: 'none',
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
@@ -1652,13 +1653,17 @@ function edtThOnClip() {
   const SND = ['none', 'pop', 'ding', 'whoosh', 'riser'];
   const hk = $('edt-hook-sec');
   if (hk && c) {
-    const hs = Math.round(Number(c.hook_seconds) || 0);
-    hk.value = ['0', '1', '2', '3', '5'].includes(String(hs)) ? String(hs) : '3';
+    const hs = c.hook_seconds;
+    const hsn = hs == null || hs === '' ? NaN : Math.round(Number(hs));
+    hk.value = ['0', '1', '2', '3', '5'].includes(String(hsn)) ? String(hsn) : '3';
   }
   const tr = $('edt-trans');
   if (tr) tr.value = c && TRANS.includes(c.hook_transition) ? c.hook_transition : 'fade';
   const sd = $('edt-sound');
   if (sd) sd.value = c && SND.includes(c.hook_sound) ? c.hook_sound : 'none';
+  EDT.hookSec = hk ? (parseFloat(hk.value) || 0) : 3;
+  EDT.trans = tr ? tr.value : 'fade';
+  EDT.sound = sd ? sd.value : 'none';
   edtSlotSync();
   edtFacesRender();
 }
@@ -2082,17 +2087,20 @@ async function edtRenderCombined() {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
     fo[fmt] = cur;
+    // hook minimal 1.2 dtk bila kanvas thumbnail punya konten (wajah/judul)
+    const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
+    const hookSec = hasThumb ? Math.max(1.2, Number(EDT.hookSec) || 0) : (Number(EDT.hookSec) || 0);
     await api(`/clips/${c.id}`, {
       method: 'PATCH',
       body: {
         format: fmt, face_tracking: EDT.face, subtitle_on: EDT.subs,
         caption_style_id: styleId, format_options: fo,
-        hook_seconds: EDT.hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
+        hook_seconds: hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
       },
     });
     // 3) render ulang klip -> pipeline menempel hook + transisi + cover
     await api(`/clips/${c.id}/render`, { method: 'POST' });
-    toast(`Klip #${c.rank} dirender ulang dengan hook ${EDT.hookSec} dtk…`);
+    toast(`Klip #${c.rank} dirender ulang dengan hook ${hookSec} dtk…`);
     edtProgShow();
     scheduleEditSave();
     edtPollRender(c.id);
