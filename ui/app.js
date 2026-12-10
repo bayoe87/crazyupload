@@ -1194,8 +1194,9 @@ function hvBindTabs() {
         const outDir = ($('outdir') && ($('outdir').title || $('outdir').textContent || '').trim())
           || (() => { try { return localStorage.getItem('klipku_output_dir') || ''; } catch { return ''; } })();
         const r = await api('/api/videos/sync', { method: 'POST', body: { output_dir: outDir || undefined } });
-        const n = (r && (r.touched || r.promoted)) || 0;
-        toast(n ? `Daftar hasil video diperbarui (${n} proyek disinkronkan).` : 'Daftar hasil video diperbarui.');
+        const n = (r && (r.touched || (r.completed || []).length || r.promoted)) || 0;
+        const extra = r && r.removed_failed ? `, ${r.removed_failed} entri Gagal dibersihkan` : '';
+        toast(n ? `Daftar hasil video diperbarui (${n} proyek disinkronkan${extra}).` : `Daftar hasil video diperbarui${extra}.`);
       } catch (e) {
         toast(e.message, true);
       } finally {

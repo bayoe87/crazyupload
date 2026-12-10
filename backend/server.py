@@ -879,7 +879,10 @@ def _promote_output_folders(limit_sessions: int = 300):
 @app.get("/sessions")
 def list_sessions(limit: int = 50, offset: int = 0):
     _cleanup_failed_duplicates()
-    _promote_output_folders()
+    try:
+        _sync_output_videos()
+    except Exception:  # noqa: BLE001
+        _promote_output_folders()
     rows = db.all_(
         "SELECT s.*, (SELECT COUNT(*) FROM clips c WHERE c.session_id=s.id AND c.status='done') AS done_count, "
         "(SELECT c.id FROM clips c WHERE c.session_id=s.id AND c.thumb_path IS NOT NULL ORDER BY c.rank LIMIT 1) AS cover_clip "
@@ -1006,56 +1009,86 @@ def _sync_output_videos(output_dir=None) -> dict:
         by_title.setdefault(_norm_folder_title(s.get("title")), []).append(s)
     now = db.now()
     touched = 0
+    completed = []
     for fo in folders:
-        sess = by_id4.get(fo["sid4"]) if fo["sid4"] else None
-        if not sess:
-            for s in by_title.get(_norm_folder_title(fo["title"]), []):
-                if str(s.get("output_dir") or "") == str(root):
-                    sess = s
-                    break
-        clips = db.all_("SELECT * FROM clips WHERE session_id=?", (sess["id"],)) if sess else []
-        if sess:
-            for fp in fo["files"]:
-                c = _clip_row_for_file(clips, fp)
-                if c is None:
+        try:
+            sess = by_id4.get(fo["sid4"]) if fo["sid4"] else None
+            if not sess:
+                for s in by_title.get(_norm_folder_title(fo["title"]), []):
+                    if str(s.get("output_dir") or "") == str(root):
+                        sess = s
+                        break
+            clips = db.all_("SELECT * FROM clips WHERE session_id=?", (sess["id"],)) if sess else []
+            if sess:
+                for fp in fo["files"]:
+                    c = _clip_row_for_file(clips, fp)
+                    if c is None:
+                        nm = fp.name
+                        m = re.match(r"^(\d+)\s*-\s*", nm)
+                        rank = int(m.group(1)) if m else (len(clips) + 1)
+                        cid = db.new_id()
+                        db.exec_(_CLIP_SQL, (cid, sess["id"], rank, 0, 1, 0, 0, 0, 0, 0,
+                                             "", _clip_title_from_name(nm), "face916",
+                                             "done", str(fp), now, now))
+                        clips.append({"id": cid, "rank": rank, "status": "done", "output_path": str(fp)})
+                    elif c["status"] != "done" or not c.get("output_path"):
+                        db.update("clips", c["id"], {"status": "done", "output_path": str(fp), "error": None})
+                if sess["stage"] in ("error", "cancelled", "queued"):
+                    done_n = db.one("SELECT COUNT(*) AS n FROM clips WHERE session_id=? AND status='done'",
+                                    (sess["id"],))
+                    if done_n and done_n["n"]:
+                        db.update("sessions", sess["id"], {"stage": "done"})
+                touched += 1
+                completed.append(fo["title"])
+            else:
+                # folder MP4 yatim (sesi sudah terhapus) -> buat entri sesi baru di Berhasil
+                sid = db.new_id()
+                st = db.get_settings()
+                created = f"{fo['date']}T00:00:00Z" if fo["date"] else now
+                db.exec_(
+                    "INSERT INTO sessions(id, source_type, source_url, source_path, title, provider, model, "
+                    "transcribe_mode, clip_count, clip_duration, stage, output_dir, opts, created_at, updated_at) "
+                    "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (sid, "file", None, str(fo["dir"]), fo["title"][:120],
+                     st.get("provider") or "groq", st.get("model") or "", st.get("transcribe_mode") or "groq",
+                     min(len(fo["files"]), 20), "30-60", "done", str(root), "{}", created, now))
+                for i, fp in enumerate(fo["files"], 1):
                     nm = fp.name
                     m = re.match(r"^(\d+)\s*-\s*", nm)
-                    rank = int(m.group(1)) if m else (len(clips) + 1)
-                    cid = db.new_id()
-                    db.exec_(_CLIP_SQL, (cid, sess["id"], rank, 0, 0, 0, 0, 0, 0, 0,
+                    rank = int(m.group(1)) if m else i
+                    db.exec_(_CLIP_SQL, (db.new_id(), sid, rank, 0, 1, 0, 0, 0, 0, 0,
                                          "", _clip_title_from_name(nm), "face916",
                                          "done", str(fp), now, now))
-                    clips.append({"id": cid, "rank": rank, "status": "done", "output_path": str(fp)})
-                elif c["status"] != "done" or not c.get("output_path"):
-                    db.update("clips", c["id"], {"status": "done", "output_path": str(fp), "error": None})
-            if sess["stage"] in ("error", "cancelled", "queued"):
-                done_n = db.one("SELECT COUNT(*) AS n FROM clips WHERE session_id=? AND status='done'",
-                                (sess["id"],))
-                if done_n and done_n["n"]:
-                    db.update("sessions", sess["id"], {"stage": "done"})
-            touched += 1
-        else:
-            # folder MP4 yatim (sesi sudah terhapus) -> buat entri sesi baru di Berhasil
-            sid = db.new_id()
-            st = db.get_settings()
-            created = f"{fo['date']}T00:00:00Z" if fo["date"] else now
-            db.exec_(
-                "INSERT INTO sessions(id, source_type, source_url, source_path, title, provider, model, "
-                "transcribe_mode, clip_count, clip_duration, stage, output_dir, opts, created_at, updated_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (sid, "folder", None, None, fo["title"][:120],
-                 st.get("provider") or "groq", st.get("model") or "", st.get("transcribe_mode") or "groq",
-                 len(fo["files"]), "30-60", "done", str(root), "{}", created, now))
-            for i, fp in enumerate(fo["files"], 1):
-                nm = fp.name
-                m = re.match(r"^(\d+)\s*-\s*", nm)
-                rank = int(m.group(1)) if m else i
-                db.exec_(_CLIP_SQL, (db.new_id(), sid, rank, 0, 0, 0, 0, 0, 0, 0,
-                                     "", _clip_title_from_name(nm), "face916",
-                                     "done", str(fp), now, now))
-            touched += 1
+                touched += 1
+                completed.append(fo["title"])
+        except Exception:  # noqa: BLE001
+            # satu folder bermasalah tidak boleh menghentikan sinkronisasi folder lain
+            continue
+    # hapus entri Gagal yang judulnya cocok dengan folder yang sudah Berhasil
+    ok_titles = {_norm_folder_title(fo["title"]) for fo in folders}
+    removed_fail = 0
+    try:
+        for s in db.all_("SELECT id, title FROM sessions WHERE stage IN ('error','cancelled')"):
+            if _norm_folder_title(s.get("title")) in ok_titles:
+                db.exec_("DELETE FROM sessions WHERE id=?", (s["id"],))
+                removed_fail += 1
+    except Exception:  # noqa: BLE001
+        pass
+    failed_now = db.all_("SELECT title FROM sessions WHERE stage IN ('error','cancelled') LIMIT 200")
     return {"ok": True, "folders": len(folders), "touched": touched,
-            "promoted_clips": promoted_clips}
+            "promoted_clips": promoted_clips, "removed_failed": removed_fail,
+            "completed": completed, "failed": [s["title"] for s in failed_now if s.get("title")]}
+
+
+@app.get("/api/videos")
+def api_videos(limit: int = 100, offset: int = 0):
+    """Daftar hasil video — membaca langsung subfolder OUTPUT HASIL VIDEO
+    (sinkronisasi folder->DB) lalu mengembalikan sesi terbaru."""
+    try:
+        _sync_output_videos()
+    except Exception:  # noqa: BLE001
+        _promote_output_folders()
+    return list_sessions(limit, offset)
 
 
 @app.post("/api/videos/sync")
