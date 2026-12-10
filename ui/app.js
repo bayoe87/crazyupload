@@ -1546,8 +1546,8 @@ function edtSlotSync() {
   scheduleEditSave();
 }
 
-function edtThDraw() {
-  const cv = $('edt-th-canvas');
+function edtThDraw(cv) {
+  cv = cv || $('edt-th-canvas');
   if (!cv) return;
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
@@ -2088,12 +2088,14 @@ async function edtRenderCombined() {
   const btnLbl = btn.querySelector('span');
   if (btnLbl) btnLbl.textContent = 'Merender…';
   try {
-    // 1) render kanvas thumbnail -> simpan sebagai thumb_custom klip
+    // 1) render kanvas thumbnail -> PNG 1080x1920 (identik dgn layar) -> thumb_intro klip
     edtThDraw();
-    const cv = $('edt-th-canvas');
-    const blob = await new Promise((res) => cv.toBlob(res, 'image/jpeg', 0.92));
-    if (!blob) throw new Error('Kanvas thumbnail kosong');
-    await edtPutThumb(blob);
+    const off = document.createElement('canvas');
+    off.width = 1080; off.height = 1920;
+    edtThDraw(off);
+    const pngBlob = await new Promise((res) => off.toBlob(res, 'image/png'));
+    if (!pngBlob) throw new Error('Kanvas thumbnail kosong');
+    await edtPutThumb(pngBlob);
     // 2) simpan pengaturan format/subtitle + hook ke klip aktif
     const styleId = await edtResolveStyleId();
     if (!styleId) throw new Error('Gaya subtitle tidak valid');
@@ -2145,7 +2147,8 @@ async function edtPollRender(cid, tries = 0) {
       setTimeout(edtProgHide, 500);
       const v = $('edt-result');
       v.src = `${media(`/clips/${cid}/video`)}&v=${Date.now()}`;
-      toast('Render gabungan selesai.');
+      if (r.error) toast(`Render selesai, namun: ${r.error}`, true);
+      else toast('Render gabungan selesai.');
       const idx = EDT.clips.findIndex((x) => x.id === cid);
       if (idx >= 0) { EDT.clips[idx].status = 'done'; EDT.clips[idx].output_path = r.output_path; renderEditStrip(); }
       scheduleEditSave();

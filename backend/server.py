@@ -2391,18 +2391,33 @@ async def clip_thumbnail(cid: str, request: Request):
     if not data or len(data) > 20 * 1024 * 1024:
         raise HTTPException(400, "body thumbnail tidak valid")
     tmp = Path(tempfile.gettempdir()) / f"ku_thumbup_{cid}.img"
-    dst = (Path(row["output_path"]).parent / f"thumb_custom_{cid}.jpg") if row["output_path"] else None
-    if not dst:
+    if not row["output_path"]:
         raise HTTPException(400, "klip belum punya hasil render")
+    out_dir = Path(row["output_path"]).parent
+    dst = out_dir / f"thumb_custom_{cid}.jpg"
+    intro = out_dir / f"thumb_intro_{cid}.png"
+    is_png = data[:8] == b"\x89PNG\r\n\x1a\n"
     try:
         tmp.write_bytes(data)
+        # JPG selalu dibuat (untuk attached_pic / fallback); PNG 1080x1920 jadi intro video
         subprocess.run(
             [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp),
              "-vf", "scale=1280:-2", "-q:v", "3", str(dst)],
             check=True, capture_output=True, timeout=30, creationflags=NO_WINDOW,
         )
-        db.update("clips", cid, {"thumb_path": str(dst)})
-        return {"ok": True, "thumb_path": str(dst)}
+        if is_png:
+            subprocess.run(
+                [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp),
+                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                 "-frames:v", "1", str(intro)],
+                check=True, capture_output=True, timeout=30, creationflags=NO_WINDOW,
+            )
+        db.update("clips", cid, {"thumb_path": str(intro) if intro.exists() else str(dst)})
+        return {"ok": True, "thumb_path": str(dst), "intro": str(intro) if intro.exists() else None}
+    except subprocess.CalledProcessError as e:
+        detail = (e.stderr or b"").decode("utf-8", "replace")[-300:]
+        raise HTTPException(500, f"gagal simpan thumbnail: {detail}") from None
     except Exception as e:  # noqa: BLE001
         raise HTTPException(500, f"gagal simpan thumbnail: {e}") from None
     finally:

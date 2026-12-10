@@ -909,8 +909,11 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
 def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):
     """Tempel cover thumbnail ke video: hook opsional + frame pembuka + attached_pic."""
     cover = None
+    intro = out.parent / f"thumb_intro_{clip['id']}.png"
     custom = out.parent / f"thumb_custom_{clip['id']}.jpg"
-    if custom.exists():
+    if intro.exists():
+        cover = intro
+    elif custom.exists():
         cover = custom
     elif auto_thumb and Path(auto_thumb).exists():
         cover = Path(auto_thumb)
@@ -1020,7 +1023,8 @@ def _run_render(sid, clip_ids, job: Job, info=None):
                     "status": "done", "output_path": str(out),
                     "thumb_path": str(custom) if custom.exists() else str(thumb)})
             except Exception as e:  # noqa: BLE001  cover gagal tidak membatalkan klip
-                db.update("clips", c["id"], {"status": "done", "output_path": str(out), "thumb_path": str(thumb)})
+                db.update("clips", c["id"], {"status": "done", "output_path": str(out),
+                                             "thumb_path": str(thumb), "error": f"cover thumbnail: {e}"})
                 log_line(sid, f"Klip {c['rank']}: cover thumbnail dilewati ({str(e)[:120]})")
             emit(sid, "clip", id=c["id"], status="done")
             log_line(sid, f"Klip {c['rank']} selesai ({time.time() - t0:.0f} dtk): {out.name}")
