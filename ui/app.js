@@ -1762,8 +1762,10 @@ $('edt-sound').addEventListener('change', (ev) => { EDT.sound = ev.target.value;
 async function edtRenderCombined() {
   const c = edtActive();
   if (!c || c.status !== 'done') return toast('Pilih klip selesai dulu.', true);
-  const btn = $('edt-render2');
+  const btn = $('btn-edit-render-combined');
   btn.disabled = true;
+  const btnLbl = btn.querySelector('span');
+  if (btnLbl) btnLbl.textContent = 'Merender…';
   try {
     // 1) render kanvas thumbnail -> simpan sebagai thumb_custom klip
     edtThDraw();
@@ -1801,9 +1803,10 @@ async function edtRenderCombined() {
     toast(e.message, true);
   } finally {
     btn.disabled = false;
+    if (btnLbl) btnLbl.textContent = 'Render';
   }
 }
-$('edt-render2').onclick = edtRenderCombined;
+$('btn-edit-render-combined').onclick = edtRenderCombined;
 
 async function edtPollResult(cid, tries = 0) {
   const hint = $('edt-result-hint');

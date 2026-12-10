@@ -2884,7 +2884,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 /* ===== Edit: studio 3 zona ===== */
 .ez-top {
   flex: none; min-height: 375px; display: flex; gap: 12px; overflow: hidden;
-  align-items: stretch;
+  align-items: flex-end;
 }
 .ez-card {
   display: flex; flex-direction: row; gap: 14px; align-items: stretch;
@@ -2947,7 +2947,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .edt-pick.on .edt-clip-rank { background: var(--accent); color: #0b0f19; }
 .ez-left .ez-main { flex: 1; }
-.ez-thcard .ez-opts { flex: 1; width: auto; }
+.ez-thcard .ez-opts { flex: 1; width: auto; min-width: 245px; }
 .ez-list { width: 190px; flex: none; }
 .ez-thumbcol { width: 190px; flex: none; }
 .ez-thumb-box {
@@ -2964,14 +2964,13 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-sec.ez-optsec { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 14px; }
 .ez-optsec .ez-grid2 { margin-top: 2px; }
 .ez-optsec .ez-grid2 select { min-height: 30px; font-size: 11px; }
-.ez-rendercol { width: 110px; flex: none; justify-content: center; }
 .ez-render-btn {
-  width: 110px; height: 48px; align-self: center; flex: none;
+  width: 100%; height: 42px; flex: none; align-self: stretch;
   display: flex; align-items: center; justify-content: center; gap: 8px;
-  font-size: 14px; font-weight: 800; letter-spacing: .5px;
-  border-radius: 12px; border: 1px solid rgba(251,191,36,0.55);
+  font-size: 13px; font-weight: 800; letter-spacing: .5px;
+  border-radius: 10px; border: 1px solid rgba(251,191,36,0.55);
   background: linear-gradient(160deg, #fbbf24 0%, #f59e0b 55%, #d97706 100%);
-  color: #1c1206; cursor: pointer;
+  color: #1c1206; cursor: pointer; margin-bottom: 8px;
   box-shadow: 0 8px 24px rgba(245,158,11,0.35), inset 0 1px 0 rgba(255,255,255,0.4);
   transition: transform .12s ease, box-shadow .12s ease;
 }
@@ -3150,13 +3149,13 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 @media (max-width: 1200px) {
   .ez-top { flex-direction: column; overflow-y: auto; }
   .ez-card { flex-direction: column; }
-  .ez-main, .ez-list, .ez-thumbcol, .ez-opts, .ez-rendercol, .ez-resultcol { width: auto; flex: none; }
+  .ez-main, .ez-list, .ez-thumbcol, .ez-opts, .ez-resultcol { width: auto; flex: none; }
   .ez-main { min-height: 320px; }
   .edt-frame-wrap { min-height: 320px; }
   .ez-list .edt-strip { flex-direction: row; overflow-x: auto; overflow-y: hidden; }
   .edt-pick { width: auto; }
   .ez-thumb-box canvas { height: 300px; }
-  .ez-rendercol { min-height: 90px; }
+  .ez-resultcol { min-height: 90px; }
   .ez-result-box { min-height: 220px; }
   .ez-mid { max-height: none; }
   .edt-faces { flex-wrap: wrap; overflow-y: auto; }
