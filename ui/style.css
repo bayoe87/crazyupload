@@ -2883,13 +2883,17 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 /* ---------- Edit studio 3 zona ---------- */
 /* ===== Edit: studio 3 zona ===== */
 .ez-top {
-  flex: none; min-height: 375px; display: flex; gap: 12px; overflow: hidden;
-  align-items: flex-end;
+  flex: none; min-height: 0; display: grid; grid-template-columns: auto 1fr auto;
+  gap: 14px; align-items: stretch; overflow: hidden; margin-top: 0; padding-top: 0;
 }
 .ez-card {
   display: flex; flex-direction: row; gap: 14px; align-items: stretch;
   padding: 12px; border-radius: 14px; min-height: 0; min-width: 0;
   border: 1px solid rgba(255,255,255,0.1); background: rgba(255,255,255,0.02);
+  box-sizing: border-box;
+}
+.ez-card.ez-left, .ez-card.ez-thcard {
+  height: 405px; min-height: 405px; max-height: 405px;
 }
 .ez-left { flex: 0 0 auto; }
 .ez-thcard { flex: 1; }
@@ -2900,7 +2904,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   flex: none; height: 16px; display: flex; align-items: center;
   font-size: 11px; font-weight: 600; color: #dce4ef;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  padding: 0 2px;
+  max-width: 185px; margin: 0 0 6px 0; padding: 0 2px;
 }
 .edt-frame-wrap {
   flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
@@ -2949,7 +2953,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-left .ez-main { flex: 1; }
 .ez-thcard .ez-opts { flex: 1; width: auto; min-width: 245px; }
 .ez-list { width: 155px; flex: none; max-height: 328px; }
-.ez-list .edt-strip { max-height: 328px; }
+.ez-list .edt-strip { height: 328px; max-height: 328px; }
 .ez-thumbcol { width: 190px; flex: none; }
 .ez-thumb-box {
   flex: none; width: 190px; height: 338px; min-height: 338px; max-height: 338px;
@@ -3148,8 +3152,9 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-sec .row.wrap { flex: none; }
 .edt-sec .row.wrap .ghost.sm { font-size: 10px; padding: 4px 8px; }
 @media (max-width: 1200px) {
-  .ez-top { flex-direction: column; overflow-y: auto; }
+  .ez-top { grid-template-columns: 1fr; }
   .ez-card { flex-direction: column; }
+  .ez-card.ez-left, .ez-card.ez-thcard { height: auto; min-height: 0; max-height: none; }
   .ez-main, .ez-list, .ez-thumbcol, .ez-opts, .ez-resultcol { width: auto; flex: none; }
   .ez-main { min-height: 320px; }
   .edt-frame-wrap { min-height: 320px; }
