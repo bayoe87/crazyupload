@@ -1889,8 +1889,8 @@ def _sample_faces_fallback(row: dict):
     if total <= 0:
         return []
     out = []
-    for frac in (0.15, 0.32, 0.5, 0.68, 0.85):
-        at = total * frac
+    for i in range(14):
+        at = total * (0.05 + i * (0.9 / 13))
         acc, src_t = 0.0, segs[0][0]
         for ss, se in segs:
             d = max(0.0, se - ss)
@@ -1909,7 +1909,7 @@ def _sample_faces_fallback(row: dict):
         if p.returncode != 0 or not p.stdout:
             continue
         out.append({"t": round(at, 2), "crop": _yunet_crop(p.stdout)})
-        if len(out) >= 6:
+        if len(out) >= 14:
             break
     return out
 
@@ -1950,10 +1950,10 @@ def _clip_faces(cid: str):
     faces.sort(key=lambda f: f["t"])
     out, last = [], -99.0
     for f in faces:
-        if f["t"] - last >= 2.5 or not out:
+        if f["t"] - last >= 1.8 or not out:
             out.append(f)
             last = f["t"]
-        if len(out) >= 8:
+        if len(out) >= 14:
             break
     if not out:
         # tanpa crop_tracks: sampling frame + deteksi wajah YuNet langsung

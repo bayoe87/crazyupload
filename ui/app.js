@@ -1656,11 +1656,12 @@ function edtFacesRender() {
       title: `${f.name || 'Artis'} — klik untuk slot Atas`,
       onclick: () => edtSetFace('top', f),
       onkeydown: (ev) => { if (ev.key === 'Enter') edtSetFace('top', f); } },
-      el('img', { src: edtFaceImgUrl(f), alt: f.name || '', loading: 'lazy' }),
+      el('div', { class: 'fz' },
+        el('img', { src: edtFaceImgUrl(f), alt: f.name || '', loading: 'lazy' })),
       el('span', { class: 'edt-face-lbl' }, f.name || `Artis ${i + 1}`),
       el('div', { class: 'row gap-s' },
-        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('top', f); } }, '↑'),
-        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('bottom', f); } }, '↓')));
+        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('top', f); } }, 'Atas'),
+        el('button', { class: 'ghost sm', type: 'button', onclick: (ev) => { ev.stopPropagation(); edtSetFace('bottom', f); } }, 'Bawah')));
     box.append(card);
   });
   if (!EDT.faceCands.length) {

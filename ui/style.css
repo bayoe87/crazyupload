@@ -2998,11 +2998,15 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   background: rgba(255,255,255,0.02); align-items: center;
 }
 .ez-slot-img {
-  width: 56px; height: 56px; border-radius: 50%; overflow: hidden;
+  width: 58px; height: 58px; min-width: 58px; aspect-ratio: 1 / 1; border-radius: 50%;
+  overflow: hidden; padding: 0;
   background: #111827; display: flex; align-items: center; justify-content: center;
   border: 2px solid rgba(255,255,255,0.14);
 }
-.ez-slot-img img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.ez-slot-img img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center top;
+  border-radius: 50%; display: block;
+}
 .ez-slot-img:empty::after { content: '—'; color: var(--faint); font-size: 14px; }
 .ez-slot-name {
   font-size: 10px; font-weight: 700; color: #dce4ef; text-align: center;
@@ -3020,18 +3024,24 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .ez-mid-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
 .edt-faces {
-  display: flex; flex-direction: row; gap: 8px; overflow-x: auto; overflow-y: hidden;
-  padding-bottom: 2px; min-height: 0; align-items: stretch;
+  display: flex; flex-direction: row; gap: 12px; overflow-x: auto; overflow-y: hidden;
+  padding-bottom: 4px; min-height: 0; align-items: stretch; width: 100%;
 }
 .edt-face-card {
-  flex: 0 0 auto; width: 78px; display: flex; flex-direction: column; gap: 4px;
+  flex: 0 0 auto; width: 84px; display: flex; flex-direction: column; gap: 4px;
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 6px 4px;
   background: rgba(255,255,255,0.03); align-items: center; cursor: pointer;
 }
 .edt-face-card:hover { border-color: rgba(245,158,11,0.5); }
-.edt-face-card img {
-  width: 56px; height: 56px; object-fit: cover; border-radius: 50%;
-  background: #000; display: block; border: 2px solid rgba(255,255,255,0.16);
+.edt-face-card .fz {
+  width: 58px; height: 58px; min-width: 58px; aspect-ratio: 1 / 1;
+  border-radius: 50%; overflow: hidden; padding: 0; flex: none;
+  background: #000; border: 2px solid rgba(255,255,255,0.16);
+  display: flex; align-items: center; justify-content: center;
+}
+.edt-face-card .fz img {
+  width: 100%; height: 100%; object-fit: cover;
+  object-position: center top; display: block; border-radius: 50%;
 }
 .edt-face-lbl {
   font-size: 10px; font-weight: 700; color: #dce4ef; white-space: nowrap;
