@@ -1636,6 +1636,7 @@ function edtThOnClip() {
   EDT.titlePos = { x: 0, y: 0 };
   EDT.genTitle = null;
   EDT.titleHistory = [];
+  edtProgHide();
   EDT.faceCands = [];
   EDT.facesKey = '';
   const mt = $('edt-manual-title');
@@ -1895,6 +1896,25 @@ $('edt-hook-sec').addEventListener('change', (ev) => { EDT.hookSec = parseFloat(
 $('edt-trans').addEventListener('change', (ev) => { EDT.trans = ev.target.value; });
 $('edt-sound').addEventListener('change', (ev) => { EDT.sound = ev.target.value; });
 
+function edtProgShow() {
+  const p = $('edt-prog');
+  if (p) p.classList.add('on');
+  edtProgSet(0, 'Menyiapkan render…');
+}
+function edtProgSet(pct, stage) {
+  const el = $('edt-prog-pct');
+  const f = $('edt-prog-fill');
+  const s = $('edt-prog-stage');
+  const v = Math.max(0, Math.min(100, Math.round(pct || 0)));
+  if (el) el.textContent = `${v}%`;
+  if (f) f.style.width = `${v}%`;
+  if (s) s.textContent = stage || 'Memproses…';
+}
+function edtProgHide() {
+  const p = $('edt-prog');
+  if (p) p.classList.remove('on');
+}
+
 async function edtRenderCombined() {
   const c = edtActive();
   if (!c || c.status !== 'done') return toast('Pilih klip selesai dulu.', true);
@@ -1934,7 +1954,8 @@ async function edtRenderCombined() {
     // 3) render ulang klip -> pipeline menempel hook + transisi + cover
     await api(`/clips/${c.id}/render`, { method: 'POST' });
     toast(`Klip #${c.rank} dirender ulang dengan hook ${EDT.hookSec} dtk…`);
-    edtPollResult(c.id);
+    edtProgShow();
+    edtPollRender(c.id);
   } catch (e) {
     toast(e.message, true);
   } finally {
@@ -1943,6 +1964,32 @@ async function edtRenderCombined() {
   }
 }
 $('btn-edit-render-combined').onclick = edtRenderCombined;
+
+async function edtPollRender(cid, tries = 0) {
+  try {
+    const r = await api(`/clips/${cid}/render-status`);
+    const pct = Number(r.percent) || 0;
+    const stageTxt = r.detail || r.stage || '';
+    edtProgSet(pct, stageTxt || 'Merender…');
+    if (r.status === 'done' && r.output_path) {
+      edtProgSet(100, 'Selesai!');
+      setTimeout(edtProgHide, 500);
+      const v = $('edt-result');
+      v.src = `${media(`/clips/${cid}/video`)}&v=${Date.now()}`;
+      toast('Render gabungan selesai.');
+      const idx = EDT.clips.findIndex((x) => x.id === cid);
+      if (idx >= 0) { EDT.clips[idx].status = 'done'; EDT.clips[idx].output_path = r.output_path; renderEditStrip(); }
+      return;
+    }
+    if (r.status === 'failed' || r.status === 'cancelled') {
+      edtProgHide();
+      toast(`Render gagal: ${r.error || r.status}`, true);
+      return;
+    }
+  } catch { /* coba lagi */ }
+  if (tries > 240) { edtProgHide(); edtPollResult(cid); return; }
+  setTimeout(() => edtPollRender(cid, tries + 1), 500);
+}
 
 async function edtPollResult(cid, tries = 0) {
   const hint = $('edt-result-hint');

@@ -1374,6 +1374,24 @@ def render_clip(cid: str):
     return {"ok": True}
 
 
+@app.get("/clips/{cid}/render-status")
+def clip_render_status(cid: str):
+    """Status render klip + progres sesi terakhir untuk overlay Hasil Gabungan."""
+    c = db.one("SELECT id, status, session_id, rank, output_path, updated_at, error "
+               "FROM clips WHERE id=?", (cid,))
+    if not c:
+        raise HTTPException(404, "klip tidak ada")
+    prog = pipeline.last_progress(c["session_id"]) or {}
+    return {
+        "status": c["status"],
+        "percent": prog.get("pct", 0),
+        "stage": prog.get("stage") or "",
+        "detail": prog.get("detail") or "",
+        "output_path": c["output_path"],
+        "error": c["error"],
+    }
+
+
 @app.get("/clips/{cid}/words")
 def clip_words(cid: str, start_s: float | None = None, end_s: float | None = None, segments: str | None = None,
                hook_clip_on: bool | None = None, peak_s: float | None = None):
