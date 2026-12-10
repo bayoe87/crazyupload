@@ -484,16 +484,40 @@
           <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
                title="Klik untuk memakai judul AI di kanvas">—</div>
           <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
+          <div class="ez-dirrow">
+            <span class="ez-dirrow-lbl">Posisi Judul:</span>
+            <div class="ez-dirpad" data-what="title">
+              <button type="button" data-dx="0" data-dy="-1" title="Geser judul ke atas">▲</button>
+              <button type="button" data-dx="0" data-dy="1" title="Geser judul ke bawah">▼</button>
+              <button type="button" data-dx="-1" data-dy="0" title="Geser judul ke kiri">◀</button>
+              <button type="button" data-dx="1" data-dy="0" title="Geser judul ke kanan">▶</button>
+              <button type="button" data-reset title="Reset posisi judul">↺</button>
+            </div>
+          </div>
           <div class="ez-face-slots">
             <div class="ez-face-slot" id="edt-slot-top">
               <div class="ez-slot-img"><img id="edt-slot-top-img" alt=""></div>
               <span class="ez-slot-name" id="edt-slot-top-name">Wajah Atas</span>
               <button class="ghost sm hidden" id="edt-slot-top-x" type="button">Hapus</button>
+              <div class="ez-dirpad" data-what="top">
+                <button type="button" data-dx="0" data-dy="-1" title="Geser adegan atas ke atas">▲</button>
+                <button type="button" data-dx="0" data-dy="1" title="Geser adegan atas ke bawah">▼</button>
+                <button type="button" data-dx="-1" data-dy="0" title="Geser adegan atas ke kiri">◀</button>
+                <button type="button" data-dx="1" data-dy="0" title="Geser adegan atas ke kanan">▶</button>
+                <button type="button" data-reset title="Reset posisi">↺</button>
+              </div>
             </div>
             <div class="ez-face-slot" id="edt-slot-bot">
               <div class="ez-slot-img"><img id="edt-slot-bot-img" alt=""></div>
               <span class="ez-slot-name" id="edt-slot-bot-name">Wajah Bawah</span>
               <button class="ghost sm hidden" id="edt-slot-bot-x" type="button">Hapus</button>
+              <div class="ez-dirpad" data-what="bottom">
+                <button type="button" data-dx="0" data-dy="-1" title="Geser adegan bawah ke atas">▲</button>
+                <button type="button" data-dx="0" data-dy="1" title="Geser adegan bawah ke bawah">▼</button>
+                <button type="button" data-dx="-1" data-dy="0" title="Geser adegan bawah ke kiri">◀</button>
+                <button type="button" data-dx="1" data-dy="0" title="Geser adegan bawah ke kanan">▶</button>
+                <button type="button" data-reset title="Reset posisi">↺</button>
+              </div>
             </div>
           </div>
           <div class="ez-grid2">

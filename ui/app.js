@@ -1283,6 +1283,8 @@ const EDT = {
   format: 'template916', face: true, subs: true, styleId: null,
   uniTpl: '', uniTpls: [], customStyleId: null,
   th: { top: null, bottom: null },
+  thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
+  titlePos: { x: 0, y: 0 },
   faceCands: [], facesKey: '',
 };
 
@@ -1546,14 +1548,18 @@ function edtThDraw() {
   ctx.fillStyle = '#0B0F17';
   ctx.fillRect(0, 0, W, H);
   const seam = H * 0.5;
-  const f1 = EDT.th.top && EDT.th.top.img;
-  const f2 = EDT.th.bottom && EDT.th.bottom.img;
+  const f1 = EDT.th.top;
+  const f2 = EDT.th.bottom;
+  const p1 = EDT.thPos.top || { x: 0, y: 0 };
+  const p2 = EDT.thPos.bottom || { x: 0, y: 0 };
   // dua adegan menyatu penuh tanpa celah — sedikit tumpang tindih di sambungan
   const ov = H * 0.06;
-  if (f1) coverDraw(ctx, f1, 0, -ov * 0.4, W, seam + ov);
+  if (f1 && f1.img) coverDrawOff(ctx, f1.img, 0, -ov * 0.4, W, seam + ov, p1.x / 100 * W, p1.y / 100 * H);
   else { ctx.fillStyle = '#111827'; ctx.fillRect(0, 0, W, seam + ov); }
-  if (f2) coverDraw(ctx, f2, 0, seam - ov * 0.6, W, H - seam + ov);
+  if (f2 && f2.img) coverDrawOff(ctx, f2.img, 0, seam - ov * 0.6, W, H - seam + ov, p2.x / 100 * W, p2.y / 100 * H);
   else { ctx.fillStyle = '#111827'; ctx.fillRect(0, seam - ov * 0.6, W, H - seam + ov); }
+  const tp = EDT.titlePos || { x: 0, y: 0 };
+  const tdx = tp.x / 100 * W, tdy = tp.y / 100 * H;
   const title = edtThTitle();
   if (title) {
     ensureFont('Poppins');
@@ -1584,10 +1590,10 @@ function edtThDraw() {
     ctx.lineWidth = Math.max(4, size * 0.16);
     ctx.lineJoin = 'round';
     const lineH = size * 1.12;
-    let y = seam - ((lines.length - 1) * lineH) / 2;
+    let y = seam - ((lines.length - 1) * lineH) / 2 + tdy;
     for (const ln of lines) {
-      ctx.strokeText(ln, W / 2, y);
-      ctx.fillText(ln, W / 2, y);
+      ctx.strokeText(ln, W / 2 + tdx, y);
+      ctx.fillText(ln, W / 2 + tdx, y);
       y += lineH;
     }
   }
@@ -1597,6 +1603,9 @@ function edtThOnClip() {
   const c = edtActive();
   EDT.th.top = null;
   EDT.th.bottom = null;
+  EDT.thPos.top = { x: 0, y: 0 };
+  EDT.thPos.bottom = { x: 0, y: 0 };
+  EDT.titlePos = { x: 0, y: 0 };
   EDT.faceCands = [];
   EDT.facesKey = '';
   const mt = $('edt-manual-title');
@@ -4968,6 +4977,50 @@ function coverDraw(ctx, img, x, y, w, h) {
   const dw = img.width * s, dh = img.height * s;
   ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
+
+function coverDrawOff(ctx, img, x, y, w, h, ox, oy) {
+  const s = Math.max(w / img.width, h / img.height) * 1.12;
+  const dw = img.width * s, dh = img.height * s;
+  ctx.drawImage(img, x + (w - dw) / 2 + (ox || 0), y + (h - dh) / 2 + (oy || 0), dw, dh);
+}
+
+function edtDirMove(what, dx, dy, rst) {
+  const clamp = (v) => Math.max(-40, Math.min(40, v));
+  if (rst) {
+    if (what === 'title') EDT.titlePos = { x: 0, y: 0 };
+    else if (EDT.thPos[what]) EDT.thPos[what] = { x: 0, y: 0 };
+  } else if (what === 'title') {
+    EDT.titlePos.x = clamp(EDT.titlePos.x + dx * 4);
+    EDT.titlePos.y = clamp(EDT.titlePos.y + dy * 4);
+  } else if (EDT.thPos[what]) {
+    EDT.thPos[what].x = clamp(EDT.thPos[what].x + dx * 4);
+    EDT.thPos[what].y = clamp(EDT.thPos[what].y + dy * 4);
+  } else {
+    return;
+  }
+  edtThDraw();
+}
+
+document.querySelectorAll('.ez-dirpad').forEach((pad) => {
+  const what = pad.dataset.what;
+  pad.querySelectorAll('button').forEach((b) => {
+    const dx = Number(b.dataset.dx) || 0;
+    const dy = Number(b.dataset.dy) || 0;
+    const rst = b.hasAttribute('data-reset');
+    let iv = null;
+    const apply = () => edtDirMove(what, dx, dy, rst);
+    const stop = () => { if (iv) { clearInterval(iv); iv = null; } };
+    b.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      apply();
+      stop();
+      iv = setInterval(apply, 110);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((ev) =>
+      b.addEventListener(ev, stop));
+    b.addEventListener('click', (ev) => { if (ev.detail === 0) apply(); });
+  });
+});
 
 async function thLoadFaces() {
   if (!ED.clip) return;
