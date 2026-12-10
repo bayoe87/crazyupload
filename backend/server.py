@@ -90,11 +90,51 @@ async def check_token(request: Request, call_next):
         return JSONResponse({"detail": f"Kesalahan server ({exc.__class__.__name__}): {exc}"}, status_code=500)
 
 
+# ---------- config user persisten (output_dir dsb) ----------
+
+_USER_CFG = config.DATA / "user_config.json"
+
+
+def _user_cfg_read() -> dict:
+    try:
+        if _USER_CFG.is_file():
+            d = json.loads(_USER_CFG.read_text(encoding="utf-8"))
+            return d if isinstance(d, dict) else {}
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+def _user_cfg_write(patch: dict) -> None:
+    try:
+        d = _user_cfg_read()
+        d.update({k: v for k, v in patch.items() if v is not None})
+        _USER_CFG.parent.mkdir(parents=True, exist_ok=True)
+        _USER_CFG.write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _restore_output_dir() -> None:
+    """Pulihkan output_dir dari user_config.json bila pengaturan DB kosong,
+    dan sinkronkan dua arah agar path tidak pernah hilang."""
+    try:
+        saved = str(_user_cfg_read().get("output_dir") or "").strip()
+        cur = str(db.get_settings().get("output_dir") or "").strip()
+        if saved and not cur:
+            db.set_setting("output_dir", saved)
+        elif cur:
+            _user_cfg_write({"output_dir": cur})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 @app.on_event("startup")
 def startup():
     db.init()
     styles.seed()
     pipeline.start_worker()
+    _restore_output_dir()
 
 
 # ---------- sistem ----------
@@ -168,6 +208,8 @@ def get_settings():
     import fetch
     import whisper_local
     st = db.get_settings()
+    _restore_output_dir()  # file user_config.json adalah sumber cadangan path output
+    st = db.get_settings()
     st["output_dir_effective"] = str(pipeline.output_root())
     st["watermark_image"] = pipeline.WATERMARK_IMG.exists()
     st["cookies_file"] = fetch.cookies_file_info(COOKIES_FILE)
@@ -219,6 +261,8 @@ def put_settings(body: SettingsIn):
             raise HTTPException(400, f"Folder output tidak bisa ditulis: {e}") from None
     for k, v in data.items():
         db.set_setting(k, v)
+    if data.get("output_dir"):
+        _user_cfg_write({"output_dir": data["output_dir"]})
     return get_settings()
 
 

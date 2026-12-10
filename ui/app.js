@@ -2497,7 +2497,13 @@ $('gmodel').addEventListener('change', async () => {
 $('pick-out').onclick = async () => {
   const p = await K.pickFolder();
   if (!p) return;
-  try { await api('/settings', { method: 'PUT', body: { output_dir: p } }); loadSettings(); toast('Folder hasil diganti.'); } catch (e) { toast(e.message, true); }
+  try {
+    await api('/settings', { method: 'PUT', body: { output_dir: p } });
+    try { localStorage.setItem('klipku_output_dir', p); } catch { /* abaikan */ }
+    const ob = $('outdir');
+    if (ob) { ob.textContent = p; ob.title = p; }
+    loadSettings(); toast('Folder hasil diganti.');
+  } catch (e) { toast(e.message, true); }
 };
 
 
@@ -5765,6 +5771,26 @@ async function checkWelcome() {
 
 // ---------- start ----------
 
+async function loadOutdir() {
+  const box = $('outdir');
+  if (!box) return;
+  // isi segera dari localStorage agar tidak tampil '…', lalu konfirmasi ke server
+  let p = '';
+  try { p = localStorage.getItem('klipku_output_dir') || ''; } catch { /* abaikan */ }
+  try {
+    const st = await api('/settings');
+    const eff = st && st.settings && st.settings.output_dir_effective;
+    if (eff) p = eff;
+  } catch { /* backend belum siap — pakai cache lokal */ }
+  if (p) {
+    box.textContent = p;
+    box.title = p;
+    try { localStorage.setItem('klipku_output_dir', p); } catch { /* abaikan */ }
+  }
+  // sinkronkan ulang folder hasil video secara instan
+  try { await api('/api/history/resync', { method: 'POST' }); } catch { /* abaikan */ }
+}
+
 async function init() {
   if (isWeb) {
     document.querySelectorAll('.desktop-only').forEach((node) => node.classList.add('hidden'));
@@ -5788,6 +5814,7 @@ async function init() {
       loadStyles();
       loadRecentLinks();
       loadUniversal();
+      loadOutdir();
       updateMoreSummary();
       pollActive();
       checkWelcome();

@@ -167,7 +167,16 @@ ipcMain.handle('social:openLogin', (_e, platform) => {
 
 ipcMain.handle('dialog:pickFolder', async () => {
   const r = await dialog.showOpenDialog({ properties: ['openDirectory', 'createDirectory'] });
-  return r.canceled ? null : r.filePaths[0];
+  if (r.canceled || !r.filePaths[0]) return null;
+  // simpan permanen ke userData/config.json agar path output tidak reset
+  try {
+    const cfgPath = path.join(app.getPath('userData'), 'config.json');
+    let cfg = {};
+    try { cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); } catch { /* file belum ada */ }
+    cfg.output_dir = r.filePaths[0];
+    fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2), 'utf8');
+  } catch { /* abaikan */ }
+  return r.filePaths[0];
 });
 
 const gotLock = app.requestSingleInstanceLock();
