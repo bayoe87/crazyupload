@@ -759,9 +759,82 @@ def _cleanup_failed_duplicates() -> int:
         return 0
 
 
+def _promote_output_folders(limit_sessions: int = 300):
+    """Auto-scan folder hasil: subfolder sesi yang berisi klip .mp4 utuh
+    (>100 KB, bukan .part/thumb_*) dipromosikan ke status done agar muncul
+    di tab Berhasil & Edit — meski status sesi/klip tercatat gagal."""
+    try:
+        sessions = db.all_(
+            "SELECT id, stage, output_dir, title, created_at FROM sessions "
+            "ORDER BY created_at DESC LIMIT ?", (limit_sessions,))
+    except Exception:  # noqa: BLE001
+        return 0
+    promoted = 0
+    for s in sessions:
+        try:
+            clips = db.all_("SELECT id, rank, status, output_path FROM clips WHERE session_id=?", (s["id"],))
+        except Exception:  # noqa: BLE001
+            continue
+        if not clips:
+            continue
+        res = None
+        try:
+            res = pipeline.result_dir(s)
+        except Exception:  # noqa: BLE001
+            res = None
+        files = {}
+        if res and Path(res).is_dir():
+            try:
+                for f in Path(res).glob("*.mp4"):
+                    if f.name.endswith(".part.mp4") or f.name.startswith("thumb_"):
+                        continue
+                    try:
+                        if f.stat().st_size > 100 * 1024:
+                            files[f.name] = f
+                    except OSError:
+                        continue
+            except OSError:
+                pass
+        changed = False
+        for c in clips:
+            # hanya klip yang benar-benar gagal/batal — jangan ganggu yang sedang render
+            if c["status"] not in ("failed", "cancelled", "skipped"):
+                continue
+            ok = False
+            p = c.get("output_path")
+            if p:
+                fp = Path(p)
+                try:
+                    ok = fp.is_file() and fp.stat().st_size > 100 * 1024 and ".part." not in fp.name
+                except OSError:
+                    ok = False
+            if not ok and files:
+                try:
+                    prefix = f"{int(c['rank']):02d} - "
+                except (TypeError, ValueError):
+                    prefix = ""
+                hit = next((f for n, f in files.items() if prefix and n.startswith(prefix)), None)
+                if hit:
+                    db.update("clips", c["id"], {"output_path": str(hit), "status": "done", "error": None})
+                    changed = True
+                    promoted += 1
+                    continue
+            if ok:
+                db.update("clips", c["id"], {"status": "done", "error": None})
+                changed = True
+                promoted += 1
+        if changed and s["stage"] in ("error", "cancelled"):
+            done_n = db.one("SELECT COUNT(*) AS n FROM clips WHERE session_id=? AND status='done'",
+                            (s["id"],))
+            if done_n and done_n["n"]:
+                db.update("sessions", s["id"], {"stage": "done"})
+    return promoted
+
+
 @app.get("/sessions")
 def list_sessions(limit: int = 50, offset: int = 0):
     _cleanup_failed_duplicates()
+    _promote_output_folders()
     rows = db.all_(
         "SELECT s.*, (SELECT COUNT(*) FROM clips c WHERE c.session_id=s.id AND c.status='done') AS done_count, "
         "(SELECT c.id FROM clips c WHERE c.session_id=s.id AND c.thumb_path IS NOT NULL ORDER BY c.rank LIMIT 1) AS cover_clip "
