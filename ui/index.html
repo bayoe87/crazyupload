@@ -462,7 +462,6 @@
               <video id="edt-video" controls playsinline preload="metadata"></video>
             </div>
           </div>
-          <p class="hint" id="edt-stage-hint">Pilih klip di kolom Klips untuk memuat preview.</p>
         </div>
 
         <div class="ez-col ez-list">
@@ -475,25 +474,11 @@
         <div class="ez-col ez-thumbcol">
           <div class="ez-col-h">Thumbnail</div>
           <div class="ez-thumb-box"><canvas id="edt-th-canvas" width="540" height="960"></canvas></div>
-          <p class="hint">Hook 9:16 — frame adegan utuh atas/bawah + pita judul tengah.</p>
         </div>
 
         <div class="ez-col ez-opts">
           <div class="panel edt-sec ez-optsec">
             <h2><span class="num">⚡</span>Hook &amp; Thumbnail</h2>
-          <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
-               title="Klik untuk memakai judul AI di kanvas">—</div>
-          <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
-          <div class="ez-dirrow">
-            <span class="ez-dirrow-lbl">Posisi Judul:</span>
-            <div class="ez-dirpad" data-what="title">
-              <button type="button" data-dx="0" data-dy="-1" title="Geser judul ke atas">▲</button>
-              <button type="button" data-dx="0" data-dy="1" title="Geser judul ke bawah">▼</button>
-              <button type="button" data-dx="-1" data-dy="0" title="Geser judul ke kiri">◀</button>
-              <button type="button" data-dx="1" data-dy="0" title="Geser judul ke kanan">▶</button>
-              <button type="button" data-reset title="Reset posisi judul">↺</button>
-            </div>
-          </div>
           <div class="ez-face-slots">
             <div class="ez-face-slot" id="edt-slot-top">
               <div class="ez-slot-img"><img id="edt-slot-top-img" alt=""></div>
@@ -555,14 +540,27 @@
 
       <div class="ez-col ez-resultcol">
         <div class="ez-col-h">Hasil Gabungan</div>
+        <div class="ez-result-box">
+          <video id="edt-result" controls playsinline preload="metadata"></video>
+        </div>
         <button class="ez-render-btn" id="btn-edit-render-combined" type="button">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none"/></svg>
           <span>Render</span>
         </button>
-        <div class="ez-result-box">
-          <video id="edt-result" controls playsinline preload="metadata"></video>
-        </div>
-        <p class="hint" id="edt-result-hint">Hasil render gabungan (hook + transisi + format + subtitle) muncul di sini.</p>
+      </div>
+    </div>
+
+    <div class="ez-titlebar">
+      <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
+           title="Klik untuk memakai judul AI di kanvas">—</div>
+      <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
+      <span class="ez-dirrow-lbl">Posisi Judul:</span>
+      <div class="ez-dirpad" data-what="title">
+        <button type="button" data-dx="0" data-dy="-1" title="Geser judul ke atas">▲</button>
+        <button type="button" data-dx="0" data-dy="1" title="Geser judul ke bawah">▼</button>
+        <button type="button" data-dx="-1" data-dy="0" title="Geser judul ke kiri">◀</button>
+        <button type="button" data-dx="1" data-dy="0" title="Geser judul ke kanan">▶</button>
+        <button type="button" data-reset title="Reset posisi judul">↺</button>
       </div>
     </div>
 

@@ -1388,11 +1388,13 @@ function edtLoadVideo() {
   if (!c || c.status !== 'done') {
     v.removeAttribute('src');
     try { v.load(); } catch { /* abaikan */ }
-    $('edt-stage-hint').textContent = 'Pilih klip di atas untuk memuat preview.';
+    const sh = $('edt-stage-hint');
+    if (sh) sh.textContent = 'Pilih klip di atas untuk memuat preview.';
     return;
   }
   v.src = `${media(`/clips/${c.id}/video`)}&v=${encodeURIComponent(c.updated_at || '')}`;
-  $('edt-stage-hint').textContent = `Klip #${c.rank} — ${c.hook_title || ''}`;
+  const sh2 = $('edt-stage-hint');
+  if (sh2) sh2.textContent = `Klip #${c.rank} — ${c.hook_title || ''}`;
 }
 
 const EDT_FMT_CLS = {
