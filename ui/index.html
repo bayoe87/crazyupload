@@ -551,9 +551,16 @@
     </div>
 
     <div class="ez-titlebar">
-      <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
-           title="Klik untuk memakai judul AI di kanvas">—</div>
-      <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
+      <div class="ez-tcol">
+        <span class="ez-tcol-lbl">Judul AI</span>
+        <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
+             title="Klik untuk memakai judul AI di kanvas">—</div>
+      </div>
+      <button class="ez-gen-btn" id="btn-generate-title" type="button">✨ Generate</button>
+      <div class="ez-tcol">
+        <span class="ez-tcol-lbl">Judul Manual</span>
+        <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
+      </div>
       <span class="ez-dirrow-lbl">Posisi Judul:</span>
       <div class="ez-dirpad" data-what="title">
         <button type="button" data-dx="0" data-dy="-1" title="Geser judul ke atas">▲</button>

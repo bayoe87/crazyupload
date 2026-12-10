@@ -1285,6 +1285,7 @@ const EDT = {
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
+  genTitle: null, titleHistory: [],
   faceCands: [], facesKey: '',
 };
 
@@ -1521,7 +1522,7 @@ async function edtPutThumb(blob) {
 function edtThTitle() {
   const man = ($('edt-manual-title') && $('edt-manual-title').value || '').trim();
   const c = edtActive();
-  return man || (c && c.hook_title) || '';
+  return man || EDT.genTitle || (c && c.hook_title) || '';
 }
 
 function edtSlotSync() {
@@ -1633,6 +1634,8 @@ function edtThOnClip() {
   EDT.thPos.top = { x: 0, y: 0 };
   EDT.thPos.bottom = { x: 0, y: 0 };
   EDT.titlePos = { x: 0, y: 0 };
+  EDT.genTitle = null;
+  EDT.titleHistory = [];
   EDT.faceCands = [];
   EDT.facesKey = '';
   const mt = $('edt-manual-title');
@@ -1757,6 +1760,73 @@ $('edt-ai-title').onclick = () => {
   mt.value = c.hook_title;
   edtThDraw();
 };
+
+function edtLocalTitle(c, artists, prev) {
+  const A = (artists[0] || 'ARTIS A').toUpperCase();
+  const B = (artists[1] || 'LAWAN').toUpperCase();
+  const pool = [
+    () => `${A} SKAKMAT ${B}?!`,
+    () => `${A} NGAMUK BONGKAR AIB ${B}?!`,
+    () => `DUEL PANAS ${A} VS ${B}!`,
+    () => `${B} TERIMA BALAS TELAK DARI ${A}!`,
+    () => `${A} BANTAH TELAK TUDUHAN ${B}?`,
+    () => `TERNYATA INI ALASAN SEBENARNYA?!`,
+    () => `NGGAK NYANGKA ISINYA BEGINI!`,
+    () => `DETIK-DETIK SEMUA PANIK!`,
+    () => `RAHASIA ${A} BARU TERUNGKAP?!`,
+    () => `AKHIRNYA ${A} BIKIN GEGER!`,
+    () => `INI YANG TERJADI SAAT ${A} DIAM?`,
+    () => `FAKTA ${A} YANG JARANG ORANG TAHU!`,
+  ];
+  const ok = pool.filter((fn) => !prev.includes(fn()));
+  const fn = ok.length ? ok[Math.floor(Math.random() * ok.length)] : pool[Math.floor(Math.random() * pool.length)];
+  return fn().slice(0, 60);
+}
+
+async function edtGenerateTitle() {
+  const btn = $('btn-generate-title');
+  const c = edtActive();
+  if (!btn || !c) return;
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '…';
+  try {
+    const artists = [...new Set(EDT.faceCands.map((f) => (f.name || '').trim()).filter(Boolean))];
+    const prev = EDT.titleHistory.slice(-6);
+    let title = '';
+    try {
+      const r = await api('/edit/generate-hook-title', {
+        method: 'POST',
+        body: {
+          clip_id: c.id,
+          session_title: (EDT.session && EDT.session.title) || c.hook_title || '',
+          artists, previous: prev,
+        },
+      });
+      title = String((r && r.title) || '').trim();
+    } catch { /* fallback lokal */ }
+    if (!title) title = edtLocalTitle(c, artists, prev);
+    let guard = 0;
+    while (EDT.titleHistory.includes(title) && guard++ < 10) {
+      title = edtLocalTitle(c, artists, [...prev, title]);
+    }
+    EDT.titleHistory.push(title);
+    if (EDT.titleHistory.length > 14) EDT.titleHistory.shift();
+    EDT.genTitle = title;
+    const ai = $('edt-ai-title');
+    if (ai) {
+      ai.textContent = title;
+      ai.title = `Judul AI — klik untuk memakai: ${title}`;
+    }
+    const mt = $('edt-manual-title');
+    if (!mt || !mt.value.trim()) edtThDraw();
+    toast('Judul baru dibuat.');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old || '✨ Generate';
+  }
+}
+$('btn-generate-title').onclick = edtGenerateTitle;
 $('edt-hook-sec').addEventListener('change', (ev) => { EDT.hookSec = parseFloat(ev.target.value) || 0; });
 $('edt-trans').addEventListener('change', (ev) => { EDT.trans = ev.target.value; });
 $('edt-sound').addEventListener('change', (ev) => { EDT.sound = ev.target.value; });

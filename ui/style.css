@@ -3044,15 +3044,31 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-grid2 .lbl { display: flex; flex-direction: column; gap: 3px; }
 .ez-grid2 select { font-size: 11px; padding: 4px 6px; min-height: 28px; width: 100%; }
 .ez-titlebar {
-  flex: none; display: flex; align-items: center; gap: 10px;
-  margin-top: 10px; width: 100%;
+  flex: none; display: grid; grid-template-columns: 1fr auto 1fr auto auto;
+  align-items: end; gap: 10px; margin-top: 10px; width: 100%;
 }
-.ez-titlebar .ez-ai-title { flex: 0 1 240px; min-width: 0; }
+.ez-tcol { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ez-tcol-lbl {
+  font-size: 9px; font-weight: 700; color: var(--faint);
+  text-transform: uppercase; letter-spacing: .3px;
+}
+.ez-tcol .ez-ai-title { width: 100%; min-width: 0; }
 .ez-titlebar input#edt-manual-title {
-  flex: 1; min-width: 0; font-size: 12px; padding: 7px 10px;
+  width: 100%; min-width: 0; font-size: 12px; padding: 7px 10px;
   border-radius: 8px; border: 1px solid rgba(255,255,255,0.14);
   background: rgba(255,255,255,0.05); color: #e5e7eb;
 }
+.ez-gen-btn {
+  flex-shrink: 0; height: 34px; padding: 0 12px; border-radius: 8px;
+  border: none; cursor: pointer; white-space: nowrap;
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #111; font-weight: 700; font-size: 12px;
+  box-shadow: 0 4px 14px rgba(245,158,11,0.35);
+  transition: transform .12s ease, filter .12s ease;
+}
+.ez-gen-btn:hover { transform: translateY(-1px); filter: brightness(1.08); }
+.ez-gen-btn:active { transform: translateY(0); }
+.ez-gen-btn:disabled { opacity: .6; cursor: default; transform: none; }
 .ez-titlebar .ez-dirpad { flex: none; }
 .ez-mid {
   flex: none; margin-top: 16px; padding: 10px 12px 10px;

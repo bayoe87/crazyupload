@@ -2022,6 +2022,47 @@ def clip_artists(cid: str):
     return {"artists": artists}
 
 
+class EditTitleReq(BaseModel):
+    clip_id: str
+    session_title: str = ""
+    artists: list = Field(default_factory=list)
+    previous: list = Field(default_factory=list)
+
+
+@app.post("/edit/generate-hook-title")
+def edit_generate_hook_title(req: EditTitleReq):
+    """Generate judul thumbnail viral (adu domba/penasaran) via AI; kosong bila tanpa key."""
+    st = db.get_settings()
+    provider = st["provider"]
+    model = st["model"]
+    key = keys.get(provider)
+    if not key:
+        return {"title": "", "ai": False}
+    context = " | ".join(x for x in [
+        req.session_title or "",
+        ", ".join(str(a) for a in (req.artists or [])[:3]),
+        ", ".join(str(p) for p in (req.previous or [])[-6:])] if x)
+    system = (
+        "Kamu penulis judul thumbnail video pendek viral. Buat SATU judul thumbnail "
+        "Bahasa Indonesia yang singkat (3-6 kata, HURUF KAPITAL semua, boleh ada "
+        "tanda ?! atau !) yang memancing klik. Rotasi dua gaya: (1) ADU DOMBA/DRAMA "
+        "- ketegangan, sindiran, atau pertentangan antar tokoh/artis; (2) PENASARAN "
+        "- curiosity gap tanpa membocorkan akhir. Jangan mengulang judul sebelumnya. "
+        "Jawab HANYA JSON: {\"title\": \"JUDUL\"}")
+    try:
+        from detect import chat
+        from proc import Job
+        raw = chat(provider, model, key, system, context or "video klip",
+                   Job(), json_mode=True, timeout_s=25, max_attempts=1)
+        data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
+        title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip(" .")[:60]
+        if not title:
+            return {"title": "", "ai": False}
+        return {"title": title.upper(), "ai": True}
+    except Exception:  # noqa: BLE001
+        return {"title": "", "ai": False}
+
+
 @app.put("/clips/{cid}/thumbnail")
 async def clip_thumbnail(cid: str, request: Request):
     """Simpan thumbnail kustom (PNG/JPEG) hasil kanvas editor sebagai thumb klip."""
