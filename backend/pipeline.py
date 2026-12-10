@@ -902,7 +902,10 @@ def _synth_sound(kind: str, path: Path, dur: float = 1.2):
 
 
 def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
-    """Prepend hook thumbnail (cover full-frame) hook_s detik + transisi + suara opsional."""
+    """Prepend hook thumbnail (cover full-frame) hook_s detik + transisi + suara opsional.
+
+    Dua tahap: (1) encode segmen intro thumb_intro.mp4 CFR 30fps + audio
+    (anullsrc + SFX transisi), (2) xfade/concat intro + video utama."""
     hook_s = min(max(0.5, hook_s), 10.0)
     trans = str(clip.get("hook_transition") or "fade").lower()
     if trans not in HOOK_TRANSITIONS:
@@ -916,72 +919,91 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
         return
     W, H = info["width"], info["height"]
     tmp = out.with_name(out.stem + ".hook.mp4")
+    intro = out.with_name(out.stem + ".intro.mp4")
     xd = 0.4 if trans != "none" else 0.0
     off = max(0.0, hook_s - xd)
-
-    args = [
-        FFMPEG, "-hide_banner", "-y",
-        "-loop", "1", "-framerate", "30", "-t", f"{hook_s:.2f}", "-i", str(cover),
-        "-f", "lavfi", "-t", f"{hook_s:.2f}", "-i", "anullsrc=r=48000:cl=stereo",
-        "-i", str(out),
-    ]
     sound_path = None
-    snd_idx = None
-    if sound != "none":
-        try:
-            sound_path = Path(tempfile.gettempdir()) / f"ku_hook_{clip['id']}.{sound}.wav"
-            _synth_sound(sound, sound_path)
-            args += ["-i", str(sound_path)]
-            snd_idx = 3
-        except Exception:  # noqa: BLE001
-            sound_path = None
-    pic_idx = 4 if sound_path else 3
-    args += ["-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover)]
-
-    def _build_fc(tr, xd_, off_):
-        fc = (
+    try:
+        # ---- tahap 1: intro.mp4 (video loop cover + audio netral + SFX) ----
+        a_args = [
+            FFMPEG, "-hide_banner", "-y",
+            "-loop", "1", "-framerate", "30", "-t", f"{hook_s:.2f}", "-i", str(cover),
+            "-f", "lavfi", "-t", f"{hook_s:.2f}", "-i", "anullsrc=r=44100:cl=stereo",
+        ]
+        if sound != "none":
+            try:
+                sound_path = Path(tempfile.gettempdir()) / f"ku_hook_{clip['id']}.{sound}.wav"
+                _synth_sound(sound, sound_path)
+                a_args += ["-i", str(sound_path)]
+            except Exception:  # noqa: BLE001
+                sound_path = None
+        snd_idx = 2 if sound_path else None
+        fc1 = (
             f"[0:v]scale={W}:{H}:force_original_aspect_ratio=decrease,"
             f"pad={W}:{H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p,"
-            f"trim=duration={hook_s:.2f},setpts=PTS-STARTPTS,settb=AVTB[vh];"
-            f"[2:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vv];"
+            f"trim=duration={hook_s:.2f},setpts=PTS-STARTPTS,settb=AVTB[vout];"
             f"[1:a]atrim=0:{hook_s:.2f},asetpts=PTS-STARTPTS,"
             f"aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[ha];"
-            f"[2:a]asetpts=PTS-STARTPTS,"
-            f"aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo[va];"
         )
-        if tr == "none":
-            fc += "[vh][vv]concat=n=2:v=1:a=0[vout];"
-            fc += "[ha][va]concat=n=2:v=0:a=1[acat];"
-        else:
-            fc += (f"[vh][vv]xfade=transition={tr}:duration={xd_:.2f}:offset={off_:.3f}[vout];"
-                   f"[ha][va]acrossfade=d={xd_:.2f}:c1=tri:c2=tri[acat];")
         if sound_path:
-            ms = int(max(0.0, off_) * 1000)
-            fc += (f"[{snd_idx}:a]adelay={ms}|{ms},volume=0.9[sd];"
-                   f"[acat][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
+            ms = int(max(0.0, off) * 1000)
+            fc1 += (f"[{snd_idx}:a]adelay={ms}|{ms},volume=0.9[sd];"
+                    f"[ha][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
         else:
-            fc += "[acat]acopy[aout];"
-        return fc
+            fc1 += "[ha]acopy[aout];"
+        job.run(a_args + [
+            "-filter_complex", fc1,
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
+            "-movflags", "+faststart", str(intro),
+        ], timeout=300)
 
-    base_args = args + [
-        "-map", "[vout]", "-map", "[aout]", "-map", f"{pic_idx}:v",
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-        "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
-        "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic",
-        "-movflags", "+faststart", str(tmp),
-    ]
-    try:
+        # ---- tahap 2: xfade/concat intro.mp4 + video utama ----
+        args = [FFMPEG, "-hide_banner", "-y", "-i", str(intro), "-i", str(out),
+                "-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover)]
+        def _build_fc2(tr, xd_, off_):
+            fc = (
+                "[0:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vh];"
+                "[1:v]setsar=1,fps=30,format=yuv420p,settb=AVTB[vv];"
+                "[0:a]asetpts=PTS-STARTPTS,aresample=44100,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo[ha];"
+                "[1:a]asetpts=PTS-STARTPTS,aresample=44100,"
+                "aformat=sample_fmts=fltp:channel_layouts=stereo[va];"
+            )
+            if tr == "none":
+                fc += "[vh][vv]concat=n=2:v=1:a=0[vout];"
+                fc += "[ha][va]concat=n=2:v=0:a=1[acat];"
+            else:
+                fc += (f"[vh][vv]xfade=transition={tr}:duration={xd_:.2f}:offset={off_:.3f}[vout];"
+                       f"[ha][va]acrossfade=d={xd_:.2f}:c1=tri:c2=tri[acat];")
+            fc += "[acat]acopy[aout];"
+            return fc
+        tail = (["-map", "[vout]", "-map", "[aout]", "-map", "2:v",
+                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+                 "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
+                 "-c:v:1", "mjpeg", "-disposition:v:1", "attached_pic",
+                 "-movflags", "+faststart", str(tmp)])
+
+        def _run_fc(fc):
+            job.run(args + ["-filter_complex", fc] + tail, timeout=900)
+
         try:
-            job.run(base_args[:-1] + [_build_fc(trans, xd, off)] + base_args[-1:], timeout=900)
-        except Exception:  # noqa: BLE001  xfade gagal -> fallback concat bersih
-            if trans == "none":
-                raise
-            job.run(base_args[:-1] + [_build_fc("none", 0.0, hook_s)] + base_args[-1:], timeout=900)
-        replace_file(tmp, out)
+            try:
+                _run_fc(_build_fc2(trans, xd, off))
+            except Exception:  # noqa: BLE001  xfade gagal -> fallback concat bersih
+                if trans == "none":
+                    raise
+                _run_fc(_build_fc2("none", 0.0, hook_s))
+            replace_file(tmp, out)
+        finally:
+            tmp.unlink(missing_ok=True)
+            intro.unlink(missing_ok=True)
     finally:
         if sound_path:
             sound_path.unlink(missing_ok=True)
-        tmp.unlink(missing_ok=True)
+        intro.unlink(missing_ok=True)
 
 
 def _embed_cover(out: Path, clip: dict, auto_thumb, job: Job):

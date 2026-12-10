@@ -2156,6 +2156,15 @@ def clip_video(cid: str):
     return FileResponse(_clip_file(cid, "output_path"), media_type="video/mp4")
 
 
+@app.get("/api/video-file")
+def video_file(path: str):
+    """Streaming file video lokal (mendukung HTTP Range 206) untuk pemutar Edit."""
+    p = Path(path).expanduser()
+    if not p.is_file() or p.suffix.lower() != ".mp4":
+        raise HTTPException(404, "file video tidak ada")
+    return FileResponse(str(p), media_type="video/mp4")
+
+
 @app.get("/clips/{cid}/thumb")
 def clip_thumb(cid: str):
     return FileResponse(_clip_file(cid, "thumb_path"), media_type="image/jpeg")
@@ -2752,6 +2761,89 @@ def edit_detect_faces(req: DetectFacesReq):
         raise HTTPException(404, "file video klip tidak ditemukan")
     faces = _detect_faces_cached(Path(path), title)
     return {"faces": faces, "count": len(faces)}
+
+
+class EditRenderReq(BaseModel):
+    clip_id: str | None = None
+    video_path: str = ""
+    thumbnail_png_base64: str = ""
+    hook_duration: float = 0.0
+    transition_effect: str = "fade"
+    transition_sound: str = "none"
+
+
+@app.post("/api/edit/render")
+def edit_render_combined(req: EditRenderReq):
+    """Gabungkan Thumbnail Hook (PNG 1080x1920) + efek transisi + suara transisi
+    ke video klip menjadi 1 file MP4 utuh — bekerja langsung pada file video
+    (termasuk klip hasil scan folder yang tidak punya transkrip sesi)."""
+    import shutil
+    from proc import Job, replace_file
+    from urllib.parse import quote
+
+    video = Path((req.video_path or "").strip()).expanduser()
+    if req.clip_id and (not video.is_file() or video.suffix.lower() != ".mp4"):
+        crow = db.one("SELECT output_path FROM clips WHERE id=?", (req.clip_id,))
+        if crow and crow.get("output_path"):
+            video = Path(crow["output_path"])
+    if not video.is_file() or video.suffix.lower() != ".mp4":
+        raise HTTPException(404, "file video klip tidak ditemukan")
+
+    cover = None
+    tmp_png = None
+    b64 = (req.thumbnail_png_base64 or "").strip()
+    if b64:
+        try:
+            raw = base64.b64decode(b64.split(",", 1)[-1])
+        except Exception:
+            raise HTTPException(400, "thumbnail_png_base64 tidak valid") from None
+        if raw[:8] != b"\x89PNG\r\n\x1a\n":
+            raise HTTPException(400, "thumbnail harus berupa PNG")
+        tmp_png = Path(tempfile.gettempdir()) / f"ku_editintro_{db.new_id()[:8]}.png"
+        tmp_png.write_bytes(raw)
+        norm = tmp_png.with_name(tmp_png.stem + "_1080.png")
+        try:
+            subprocess.run(
+                [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp_png),
+                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                 "-frames:v", "1", str(norm)],
+                check=True, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+        except subprocess.CalledProcessError as e:
+            detail = (e.stderr or b"").decode("utf-8", "replace")[-300:]
+            raise HTTPException(500, f"gagal menormalkan thumbnail: {detail}") from None
+        cover = norm
+    elif req.clip_id:
+        cand = video.parent / f"thumb_intro_{req.clip_id}.png"
+        if cand.is_file():
+            cover = cand
+
+    hook_s = float(req.hook_duration or 0)
+    if cover is None or hook_s <= 0.2:
+        # tidak ada intro -> kembalikan video sumber apa adanya
+        return {"ok": True, "merged": False, "path": str(video),
+                "url": "/api/video-file?path=" + quote(str(video))}
+
+    work = video.parent / (video.stem + ".combine_src.mp4")
+    out = video.parent / (video.stem + "_gabungan.mp4")
+    try:
+        shutil.copy2(video, work)
+        clip = {"id": req.clip_id or video.stem,
+                "hook_transition": str(req.transition_effect or "fade").lower(),
+                "hook_sound": str(req.transition_sound or "none").lower()}
+        pipeline._embed_hook(work, clip, cover, hook_s, Job())
+        replace_file(work, out)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        work.unlink(missing_ok=True)
+        raise HTTPException(500, f"gagal menggabungkan thumbnail: {e}") from None
+    finally:
+        if tmp_png:
+            tmp_png.unlink(missing_ok=True)
+            tmp_png.with_name(tmp_png.stem + "_1080.png").unlink(missing_ok=True)
+    return {"ok": True, "merged": True, "path": str(out),
+            "url": "/api/video-file?path=" + quote(str(out))}
 
 
 class EditTitleReq(BaseModel):

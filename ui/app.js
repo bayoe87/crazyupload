@@ -2165,9 +2165,9 @@ async function edtRenderCombined() {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
     fo[fmt] = cur;
-    // hook minimal 1.2 dtk bila kanvas thumbnail punya konten (wajah/judul)
+    // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
-    const hookSec = hasThumb ? Math.max(1.2, Number(EDT.hookSec) || 0) : (Number(EDT.hookSec) || 0);
+    const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
     await api(`/clips/${c.id}`, {
       method: 'PATCH',
       body: {
@@ -2176,15 +2176,42 @@ async function edtRenderCombined() {
         hook_seconds: hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
       },
     });
-    // 3) render ulang klip -> pipeline menempel hook + transisi + cover
+    // 3) render gabungan langsung ke file video klip: thumbnail 1080x1920 + transisi + suara
     // lepaskan file video lama agar Windows tidak menolak overwrite (WinError 5)
     const rv = $('edt-result');
     if (rv) { try { rv.pause(); rv.removeAttribute('src'); rv.load(); } catch { /* abaikan */ } }
-    await api(`/clips/${c.id}/render`, { method: 'POST' });
-    toast(`Klip #${c.rank} dirender ulang dengan hook ${hookSec} dtk…`);
-    edtProgShow();
+    const b64 = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || '').split(',')[1] || '');
+      fr.onerror = () => rej(new Error('Gagal membaca kanvas thumbnail'));
+      fr.readAsDataURL(pngBlob);
+    });
+    edtProgSet(5, 'Merender gabungan…');
+    const r = await api('/api/edit/render', {
+      method: 'POST',
+      body: {
+        clip_id: c.id,
+        video_path: c.output_path || '',
+        thumbnail_png_base64: b64,
+        hook_duration: hookSec,
+        transition_effect: EDT.trans,
+        transition_sound: EDT.sound,
+      },
+    });
+    edtProgSet(100, 'Selesai!');
+    setTimeout(edtProgHide, 500);
+    const v = $('edt-result');
+    if (v && r.url) {
+      v.src = `${B.url}${r.url}&t=${Date.now()}`;
+      try { v.load(); } catch { /* abaikan */ }
+    }
+    if (r.merged) {
+      toast(`Render gabungan selesai — hook ${hookSec} dtk + ${EDT.trans}/${EDT.sound}.`);
+      renderEditStrip();
+    } else {
+      toast('Video dimuat tanpa intro thumbnail.');
+    }
     scheduleEditSave();
-    edtPollRender(c.id);
   } catch (e) {
     toast(e.message, true);
   } finally {
