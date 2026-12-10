@@ -1183,6 +1183,25 @@ function ytVideoId(u) {
 }
 
 function hvBindTabs() {
+  const ref = $('hv-refresh');
+  if (ref && !ref._hvBound) {
+    ref._hvBound = true;
+    ref.onclick = async () => {
+      ref.disabled = true;
+      const old = ref.textContent;
+      ref.textContent = 'Memindai...';
+      try {
+        const r = await api('/api/history/resync', { method: 'POST' });
+        toast(r && r.promoted ? `Daftar hasil video diperbarui (${r.promoted} klip dipulihkan).` : 'Daftar hasil video diperbarui.');
+      } catch (e) {
+        toast(e.message, true);
+      } finally {
+        ref.disabled = false;
+        ref.textContent = old || '↻ Perbarui';
+      }
+      loadHistory();
+    };
+  }
   document.querySelectorAll('.hv-tabs [data-hv]').forEach((b) => {
     if (b._hvBound) return;
     b._hvBound = true;

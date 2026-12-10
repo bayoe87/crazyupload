@@ -1121,7 +1121,10 @@
   <section id="view-history" class="view">
     <div class="row between wrap hv-head">
       <h1>Hasil video</h1>
-      <button class="ghost sm hidden" id="hv-del-fail" type="button">Hapus Semua Gagal</button>
+      <div class="row gap-s wrap">
+        <button class="ghost sm" id="hv-refresh" type="button" title="Pindai ulang folder hasil">↻ Perbarui</button>
+        <button class="ghost sm hidden" id="hv-del-fail" type="button">Hapus Semua Gagal</button>
+      </div>
     </div>
     <div class="tab-bar hv-tabs" role="tablist" aria-label="Filter hasil">
       <button type="button" role="tab" class="tab-btn on" data-hv="ok" aria-selected="true">Berhasil <span class="badge" id="hv-ok-n">0</span></button>

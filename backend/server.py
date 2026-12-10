@@ -870,6 +870,14 @@ def api_history(limit: int = 50, offset: int = 0):
     return list_sessions(limit, offset)
 
 
+@app.post("/api/history/resync")
+def api_history_resync():
+    """Pindai ulang folder OUTPUT HASIL VIDEO secara instan: klip MP4 utuh
+    (>100 KB, bukan .part/thumb_*) dipromosikan ke Berhasil."""
+    n = _promote_output_folders()
+    return {"ok": True, "promoted": n}
+
+
 @app.post("/api/history/delete")
 def api_history_delete(body: dict):
     """Hapus permanen item riwayat gagal berdasarkan id / video_id / title.
