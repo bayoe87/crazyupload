@@ -1714,6 +1714,23 @@ async function edtFacesLoad() {
     const r = await api(`/clips/${c.id}/artists`);
     EDT.faceCands = r.artists || r.faces || [];
   } catch { EDT.faceCands = []; }
+  if (!EDT.faceCands.length) {
+    // klip tanpa metadata wajah (mis. hasil scan folder) -> deteksi otomatis
+    EDT.facesBusy = true;
+    edtFacesRender();
+    try {
+      const r2 = await api('/api/edit/detect-faces', {
+        method: 'POST',
+        body: {
+          clip_id: c.id,
+          video_path: c.output_path || '',
+          group_title: (EDT.session && EDT.session.title) || c.hook_title || '',
+        },
+      });
+      EDT.faceCands = r2.faces || [];
+    } catch { /* biarkan kosong */ }
+    EDT.facesBusy = false;
+  }
   edtFacesRender();
 }
 
@@ -1753,7 +1770,9 @@ function edtFacesRender() {
     box.append(card);
   });
   if (!EDT.faceCands.length) {
-    box.append(el('p', { class: 'hint' }, 'Belum ada data wajah — gunakan tombol "Ambil frame saat ini".'));
+    box.append(el('p', { class: 'hint' }, EDT.facesBusy
+      ? 'Mendeteksi wajah dalam klip...'
+      : 'Belum ada data wajah — gunakan tombol "Ambil frame saat ini".'));
   }
 }
 

@@ -2175,9 +2175,12 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
         raise HTTPException(404, "klip tidak ada")
     src = Path(row["source_path"] or "")
     if not src.is_file():
+        # sesi hasil scan folder: source_path adalah direktori — pakai file klip itu sendiri
+        src = Path(row.get("output_path") or "")
+    if not src.is_file():
         raise HTTPException(404, "Video sumber sudah tidak tersedia")
     from render import clip_segments
-    segs = clip_segments(row, row["duration_s"])
+    segs = clip_segments(row, row["duration_s"] or (row.get("end_s", 0) - row.get("start_s", 0)) or None)
     if not segs:
         raise HTTPException(422, "Klip tidak punya segmen valid")
     acc, src_t = 0.0, segs[0][0]
@@ -2250,9 +2253,12 @@ def _sample_faces_fallback(row: dict):
     """Ambil frame FFmpeg di beberapa titik klip + deteksi wajah YuNet (fallback tanpa crop_tracks)."""
     src = Path(row.get("source_path") or "")
     if not src.is_file():
+        # sesi hasil scan folder: source_path direktori — sampling langsung dari file klip
+        src = Path(row.get("output_path") or "")
+    if not src.is_file():
         return []
     from render import clip_segments
-    segs = clip_segments(row, row.get("duration_s"))
+    segs = clip_segments(row, row.get("duration_s") or (row.get("end_s", 0) - row.get("start_s", 0)) or None)
     if not segs:
         return []
     total = sum(max(0.0, e - s) for s, e in segs)
@@ -2284,11 +2290,40 @@ def _sample_faces_fallback(row: dict):
     return out
 
 
+def _face_cache_fp(row: dict) -> str:
+    fp = str(row.get("updated_at") or "")
+    for k in ("output_path", "source_path"):
+        p = row.get(k)
+        if p:
+            try:
+                st = Path(p).stat()
+                fp += f"|{int(st.st_mtime)}:{st.st_size}"
+                break
+            except OSError:
+                continue
+    return fp
+
+
+def _face_cache_path(key: str) -> Path:
+    d = config.DATA / "face_cache"
+    d.mkdir(parents=True, exist_ok=True)
+    return d / f"{key}.json"
+
+
 def _clip_faces(cid: str):
     row = db.one("SELECT c.*, s.source_path, s.duration_s FROM clips c "
                  "JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
     if not row:
         return []
+    cf = _face_cache_path(cid)
+    fp = _face_cache_fp(row)
+    try:
+        if cf.is_file():
+            d = json.loads(cf.read_text(encoding="utf-8"))
+            if d.get("fp") == fp and isinstance(d.get("faces"), list):
+                return d["faces"]
+    except Exception:  # noqa: BLE001
+        pass
     faces = []
     track = db.one("SELECT path FROM crop_tracks WHERE clip_id=?", (cid,))
     path = track["path"] if track else None
@@ -2328,6 +2363,10 @@ def _clip_faces(cid: str):
     if not out:
         # tanpa crop_tracks: sampling frame + deteksi wajah YuNet langsung
         out = _sample_faces_fallback(row)
+    try:
+        cf.write_text(json.dumps({"fp": fp, "faces": out}, ensure_ascii=False), encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 
@@ -2614,6 +2653,105 @@ def clip_artists(cid: str):
         used[bi] = True
         artists.append({**rep, "name": mentions[bi]["name"]})
     return {"artists": artists}
+
+
+def _sample_video_faces(video: Path, want: int = 12) -> list:
+    """Sampling 10-12 frame merata sepanjang file mp4 + deteksi wajah YuNet."""
+    import proc
+    try:
+        dur = float(proc.probe(video)["duration"])
+    except Exception:  # noqa: BLE001
+        try:
+            import cv2
+            cap = cv2.VideoCapture(str(video))
+            fps = cap.get(cv2.CAP_PROP_FPS) or 30
+            n = cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0
+            cap.release()
+            dur = n / fps if fps else 0
+        except Exception:  # noqa: BLE001
+            dur = 0
+    if dur <= 0:
+        return []
+    out = []
+    for i in range(want):
+        at = dur * (0.04 + (0.92 * i) / max(1, want - 1))
+        try:
+            p = subprocess.run(
+                [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{at:.3f}",
+                 "-i", str(video), "-frames:v", "1", "-vf", "scale=640:-2",
+                 "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
+                capture_output=True, timeout=30, creationflags=NO_WINDOW)
+        except Exception:  # noqa: BLE001
+            continue
+        if p.returncode != 0 or not p.stdout:
+            continue
+        crop = _yunet_crop(p.stdout)
+        if crop:
+            out.append({"t": round(at, 2), "crop": crop})
+    dedup, last = [], -99.0
+    for f in out:
+        if f["t"] - last >= 1.5 or not dedup:
+            dedup.append(f)
+            last = f["t"]
+    return dedup[:12]
+
+
+def _detect_faces_cached(video: Path, title: str = "") -> list:
+    """Deteksi wajah per file video dengan cache JSON (fingerprint mtime+size)."""
+    import hashlib
+    try:
+        st = video.stat()
+        fp = f"{int(st.st_mtime)}:{st.st_size}"
+    except OSError:
+        fp = ""
+    key = hashlib.sha1(str(video).lower().encode("utf-8")).hexdigest()[:16]
+    cf = _face_cache_path("v_" + key)
+    if fp and cf.is_file():
+        try:
+            d = json.loads(cf.read_text(encoding="utf-8"))
+            if d.get("fp") == fp and isinstance(d.get("faces"), list):
+                return d["faces"]
+        except Exception:  # noqa: BLE001
+            pass
+    faces = _sample_video_faces(video)
+    names = _extract_person_names(title, limit=len(faces))
+    if len(names) < len(faces):
+        names += _role_labels({"session_title": title, "hook_title": "", "reason": ""},
+                              len(faces) - len(names))
+    out = [{"t": f["t"], "crop": f["crop"],
+            "name": names[i] if i < len(names) else f"Wajah {i + 1}"}
+           for i, f in enumerate(faces)]
+    if fp:
+        try:
+            cf.write_text(json.dumps({"fp": fp, "faces": out}, ensure_ascii=False), encoding="utf-8")
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+class DetectFacesReq(BaseModel):
+    clip_id: str | None = None
+    video_path: str = ""
+    group_title: str = ""
+
+
+@app.post("/api/edit/detect-faces")
+def edit_detect_faces(req: DetectFacesReq):
+    """Deteksi wajah otomatis untuk klip (termasuk file hasil scan folder);
+    hasil di-cache per file video sehingga panggilan berikutnya instan (<0.1 dtk)."""
+    path = (req.video_path or "").strip()
+    title = (req.group_title or "").strip()
+    if req.clip_id:
+        row = db.one("SELECT c.output_path, c.hook_title, s.title AS session_title "
+                     "FROM clips c JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (req.clip_id,))
+        if row:
+            if not path:
+                path = row.get("output_path") or ""
+            title = title or row.get("session_title") or row.get("hook_title") or ""
+    if not path or not Path(path).is_file():
+        raise HTTPException(404, "file video klip tidak ditemukan")
+    faces = _detect_faces_cached(Path(path), title)
+    return {"faces": faces, "count": len(faces)}
 
 
 class EditTitleReq(BaseModel):
