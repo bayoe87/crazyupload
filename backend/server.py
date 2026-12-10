@@ -2074,6 +2074,67 @@ def _artist_names(row: dict, count: int) -> list:
         return names
 
 
+def _role_labels(row: dict, count: int) -> list:
+    """Label peran kontekstual bila tak ada nama orang sama sekali (Host/Tamu/dll)."""
+    if count <= 0:
+        return []
+    ctx = " ".join(x for x in [
+        row.get("session_title") or "", row.get("hook_title") or "",
+        row.get("reason") or ""] if x).lower()
+    try:
+        ctx += " " + " ".join(w.get("t", "") for w in clip_words(row["id"])["words"])[:2000].lower()
+    except Exception:  # noqa: BLE001
+        pass
+    if any(k in ctx for k in ["podcast", "wawancara", "interview", "talkshow", "talk show", "bedah"]):
+        base = ["Host", "Tamu", "Narasumber"]
+    elif any(k in ctx for k in ["sepak", "bola", "badminton", "bulutangkis", "motogp", "liga", "olahraga", "wasit"]):
+        base = ["Pemain", "Wasit", "Pelatih", "Manajer"]
+    elif any(k in ctx for k in ["sinetron", "drama", "komedi", "sitkom", "pemeran"]):
+        base = ["Pemeran", "Karakter", "Figur"]
+    elif any(k in ctx for k in ["gaming", "gamer", "streamer", "ranked", "main game"]):
+        base = ["Pemain", "Host", "Narasumber"]
+    else:
+        base = ["Pembawa Acara", "Figur", "Narator"]
+    return [base[i % len(base)] + (f" {i // len(base) + 1}" if i >= len(base) else "")
+            for i in range(count)]
+
+
+def _artist_mentions(row: dict, count: int) -> list:
+    """Nama tokoh + timestamp penyebutan pertama di transkrip (waktu relatif klip)."""
+    names = _artist_names(row, count)
+    try:
+        cw = clip_words(row["id"])["words"]
+    except Exception:  # noqa: BLE001
+        cw = []
+    out = []
+    for n in names[:count]:
+        first = (n.split()[0] if n else "").lower()
+        t = None
+        if first:
+            for w in cw:
+                if first in (w.get("t") or "").lower():
+                    t = w.get("s")
+                    break
+        out.append({"name": n, "t": t})
+    # pad dengan label peran bila nama kurang dari jumlah wajah
+    if len(out) < count:
+        roles = _role_labels(row, count - len(out))
+        for r in roles:
+            out.append({"name": r, "t": None})
+    return out[:count]
+
+
+def _cluster_faces(faces: list, gap: float = 1.6) -> list:
+    """Cluster wajah berurutan dengan jarak waktu kecil (kemungkinan orang/shot sama)."""
+    clusters = []
+    for f in sorted(faces, key=lambda x: x["t"]):
+        if clusters and f["t"] - clusters[-1][-1]["t"] <= gap:
+            clusters[-1].append(f)
+        else:
+            clusters.append([f])
+    return [cl[len(cl) // 2] for cl in clusters] or list(faces)
+
+
 @app.get("/clips/{cid}/artists")
 def clip_artists(cid: str):
     """Artis terdeteksi: wajah perorangan (crop frame) + nama dari judul/transkrip via AI."""
@@ -2082,10 +2143,24 @@ def clip_artists(cid: str):
     if not row:
         raise HTTPException(404, "klip tidak ada")
     faces = _clip_faces(cid)
-    names = _artist_names(row, len(faces))
+    reps = _cluster_faces(faces)
+    mentions = _artist_mentions(row, len(reps))
+    # cocokkan nama ke wajah: greedy nearest berdasarkan timestamp penyebutan
+    used = [False] * len(mentions)
     artists = []
-    for i, f in enumerate(faces):
-        artists.append({**f, "name": names[i] if i < len(names) else ""})
+    for rep in sorted(reps, key=lambda x: x["t"]):
+        best, bi = None, -1
+        for i, m in enumerate(mentions):
+            if used[i]:
+                continue
+            mt = m["t"] if m["t"] is not None else 1e9
+            d = abs(mt - rep["t"])
+            if best is None or d < best:
+                best, bi = d, i
+        if bi < 0:
+            break
+        used[bi] = True
+        artists.append({**rep, "name": mentions[bi]["name"]})
     return {"artists": artists}
 
 

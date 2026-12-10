@@ -1810,7 +1810,7 @@ function edtRealNames() {
   const names = [];
   const push = (n) => {
     n = String(n || '').trim();
-    if (!n || /^(artis|tokoh|wajah)\b/i.test(n) || names.some((x) => x.toLowerCase() === n.toLowerCase())) return;
+    if (!n || /^(artis|tokoh|wajah|host|tamu|narasumber|pemain|wasit|pelatih|manajer|pemeran|karakter|figur|pembawa acara|narator)\b/i.test(n) || names.some((x) => x.toLowerCase() === n.toLowerCase())) return;
     names.push(n);
   };
   for (const w of ['top', 'bottom']) {
