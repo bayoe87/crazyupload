@@ -908,7 +908,17 @@ $('run').onclick = async () => {
   const cb = $('auto-full');
   if (!cb) return;
   cb.checked = localStorage.getItem('klipku_auto_full') === '1';
-  cb.addEventListener('change', () => localStorage.setItem('klipku_auto_full', cb.checked ? '1' : '0'));
+  const syncAutoFullUi = () => {
+    const box = $('auto-full-box');
+    if (box) box.classList.toggle('on', cb.checked);
+    const run = $('run');
+    if (run) run.textContent = cb.checked ? 'Buat klip otomatis →' : 'Buat klip →';
+  };
+  cb.addEventListener('change', () => {
+    localStorage.setItem('klipku_auto_full', cb.checked ? '1' : '0');
+    syncAutoFullUi();
+  });
+  syncAutoFullUi();
   if (window.klipku) klipku.setPowerSave(false); // pastikan tidak tertinggal dari sesi sebelumnya
 })();
 
