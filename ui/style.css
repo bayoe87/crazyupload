@@ -552,6 +552,9 @@ button.danger {
 button.danger:not(:disabled):hover { background: rgba(251, 113, 133, 0.25); }
 button.sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
 
+/* Panel 4-9 halaman Download Momen disimpan tapi disembunyikan — hapus rule ini untuk menampilkan lagi */
+#view-create .panel.dm-extra { display: none; }
+
 /* CTA besar untuk aksi per-video (Download Momen dkk) — mengikuti --accent tema */
 button.tool-cta {
   width: 100%;
