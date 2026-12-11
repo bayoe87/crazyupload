@@ -2274,7 +2274,10 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 /* Riwayat Link Tersimpan (quick-pick) */
 .recent-links { margin-top: 10px; }
 .recent-links-title { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
-.recent-links-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.recent-links-row {
+  display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
+  max-height: 104px; overflow-y: auto; padding-right: 4px;
+}
 .recent-chip {
   display: inline-flex; align-items: center; gap: 7px; max-width: 340px;
   padding: 6px 10px; border-radius: 9px; cursor: pointer; text-align: left;
