@@ -422,6 +422,10 @@
         <span class="hint tnum" id="proc-next-count"></span>
       </div>
     </div>
+    <div class="tab-bar hv-tabs" role="tablist" aria-label="Filter hasil">
+      <button type="button" role="tab" class="tab-btn on" data-hv="ok" aria-selected="true">Berhasil <span class="badge" id="hv-ok-n">0</span></button>
+      <button type="button" role="tab" class="tab-btn" data-hv="fail" aria-selected="false">Gagal <span class="badge" id="hv-fail-n">0</span></button>
+    </div>
     <div class="panel mt">
       <h2>Riwayat proses</h2>
       <div id="proc-list" class="proc-list"><p class="hint">Memuat…</p></div>
@@ -1164,10 +1168,6 @@
         <button class="ghost sm" id="hv-refresh" type="button" title="Pindai ulang folder hasil">↻ Perbarui</button>
         <button class="ghost sm hidden" id="hv-del-fail" type="button">Hapus Semua Gagal</button>
       </div>
-    </div>
-    <div class="tab-bar hv-tabs" role="tablist" aria-label="Filter hasil">
-      <button type="button" role="tab" class="tab-btn on" data-hv="ok" aria-selected="true">Berhasil <span class="badge" id="hv-ok-n">0</span></button>
-      <button type="button" role="tab" class="tab-btn" data-hv="fail" aria-selected="false">Gagal <span class="badge" id="hv-fail-n">0</span></button>
     </div>
     <div id="history-list" class="list"></div>
   </section>
