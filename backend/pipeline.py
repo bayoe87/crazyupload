@@ -915,8 +915,8 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
         sound = "none"
     try:
         info = probe(out)
-    except Exception:  # noqa: BLE001
-        return
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(f"ffprobe gagal membaca video sumber: {exc}") from exc
     W, H = info["width"], info["height"]
     tmp = out.with_name(out.stem + ".hook.mp4")
     intro = out.with_name(out.stem + ".intro.mp4")

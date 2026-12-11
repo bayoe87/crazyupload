@@ -87,7 +87,11 @@ class Job:
         self.check()
         text = "\n".join(tail)
         if p.returncode != 0:
-            raise RuntimeError(text.strip().splitlines()[-1] if text.strip() else f"exit {p.returncode}")
+            detail = text.strip()[-1200:] if text.strip() else f"exit {p.returncode}"
+            err = RuntimeError(detail)
+            err.output = text  # stderr/stdout lengkap untuk logging
+            err.returncode = p.returncode
+            raise err
         return text
 
 

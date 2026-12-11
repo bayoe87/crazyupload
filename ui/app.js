@@ -2202,11 +2202,13 @@ async function edtRenderCombined() {
     setTimeout(edtProgHide, 500);
     const v = $('edt-result');
     if (v && r.url) {
-      v.src = `${B.url}${r.url}&t=${Date.now()}`;
+      // 't' = token backend (wajib untuk <video> tanpa header), 'v' = cache-buster
+      v.src = `${B.url}${r.url}&t=${B.token}&v=${Date.now()}`;
       try { v.load(); } catch { /* abaikan */ }
     }
     if (r.merged) {
-      toast(`Render gabungan selesai — hook ${hookSec} dtk + ${EDT.trans}/${EDT.sound}.`);
+      toast(`Render gabungan selesai — hook ${hookSec} dtk + ${EDT.trans}/${EDT.sound}.` +
+            (r.log_path ? ` Log: ${r.log_path}` : ''));
       renderEditStrip();
     } else {
       toast('Video dimuat tanpa intro thumbnail.');

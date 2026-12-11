@@ -2776,10 +2776,49 @@ class EditRenderReq(BaseModel):
 def edit_render_combined(req: EditRenderReq):
     """Gabungkan Thumbnail Hook (PNG 1080x1920) + efek transisi + suara transisi
     ke video klip menjadi 1 file MP4 utuh — bekerja langsung pada file video
-    (termasuk klip hasil scan folder yang tidak punya transkrip sesi)."""
+    (termasuk klip hasil scan folder yang tidak punya transkrip sesi).
+
+    Setiap perintah FFmpeg dicatat lengkap (args + output/error) ke file log
+    di DATA/logs/ dan diverifikasi exit code + file hasil >0 byte."""
     import shutil
-    from proc import Job, replace_file
+    import time as _time
+    from proc import Job, probe, replace_file
     from urllib.parse import quote
+
+    log_lines = []
+
+    class _LogJob(Job):
+        def run(self, args, **kw):
+            cmd = " ".join(str(a) for a in args)
+            log_lines.append(f"$ {cmd}")
+            try:
+                out_txt = super().run(args, **kw)
+                tail = (out_txt or "").strip()
+                log_lines.append(tail[-4000:] if tail else "(ffmpeg tanpa output)")
+                return out_txt
+            except Exception as exc:
+                full = getattr(exc, "output", "") or str(exc)
+                log_lines.append(f"!!! FFMPEG GAGAL (exit {getattr(exc, 'returncode', '?')}):\n{full[-6000:]}")
+                raise
+
+    def _write_log(result: str):
+        try:
+            d = config.DATA / "logs"
+            d.mkdir(parents=True, exist_ok=True)
+            lp = d / f"edit_render_{int(_time.time())}_{db.new_id()[:6]}.log"
+            head = [
+                f"# Klipku render gabungan — {db.now()}",
+                f"clip_id: {req.clip_id or '-'}",
+                f"video_path: {video}",
+                f"hook_duration: {req.hook_duration} | transition: {req.transition_effect} | sound: {req.transition_sound}",
+                f"thumbnail_png: {'ada' if req.thumbnail_png_base64 else 'tidak ada'}",
+                f"hasil: {result}",
+                "",
+            ]
+            lp.write_text("\n".join(head + log_lines), encoding="utf-8")
+            return lp
+        except Exception:  # noqa: BLE001
+            return None
 
     video = Path((req.video_path or "").strip()).expanduser()
     if req.clip_id and (not video.is_file() or video.suffix.lower() != ".mp4"):
@@ -2787,7 +2826,8 @@ def edit_render_combined(req: EditRenderReq):
         if crow and crow.get("output_path"):
             video = Path(crow["output_path"])
     if not video.is_file() or video.suffix.lower() != ".mp4":
-        raise HTTPException(404, "file video klip tidak ditemukan")
+        lp = _write_log("video tidak ditemukan")
+        raise HTTPException(404, "file video klip tidak ditemukan" + (f" (log: {lp})" if lp else ""))
 
     cover = None
     tmp_png = None
@@ -2802,27 +2842,31 @@ def edit_render_combined(req: EditRenderReq):
         tmp_png = Path(tempfile.gettempdir()) / f"ku_editintro_{db.new_id()[:8]}.png"
         tmp_png.write_bytes(raw)
         norm = tmp_png.with_name(tmp_png.stem + "_1080.png")
+        norm_cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp_png),
+                    "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
+                           "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
+                    "-frames:v", "1", str(norm)]
+        log_lines.append("$ " + " ".join(str(a) for a in norm_cmd))
         try:
-            subprocess.run(
-                [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-i", str(tmp_png),
-                 "-vf", "scale=1080:1920:force_original_aspect_ratio=decrease,"
-                        "pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1",
-                 "-frames:v", "1", str(norm)],
-                check=True, capture_output=True, timeout=60, creationflags=NO_WINDOW)
-        except subprocess.CalledProcessError as e:
-            detail = (e.stderr or b"").decode("utf-8", "replace")[-300:]
-            raise HTTPException(500, f"gagal menormalkan thumbnail: {detail}") from None
+            p = subprocess.run(norm_cmd, capture_output=True, timeout=60, creationflags=NO_WINDOW)
+            log_lines.append((p.stderr or b"").decode("utf-8", "replace")[-2000:] or f"exit {p.returncode}")
+            if p.returncode != 0:
+                raise RuntimeError("normalisasi thumbnail gagal")
+        except subprocess.CalledProcessError:
+            raise
         cover = norm
     elif req.clip_id:
         cand = video.parent / f"thumb_intro_{req.clip_id}.png"
         if cand.is_file():
             cover = cand
+            log_lines.append(f"cover dipakai dari disk: {cand}")
 
     hook_s = float(req.hook_duration or 0)
     if cover is None or hook_s <= 0.2:
-        # tidak ada intro -> kembalikan video sumber apa adanya
+        lp = _write_log("tanpa intro — video sumber dikembalikan")
         return {"ok": True, "merged": False, "path": str(video),
-                "url": "/api/video-file?path=" + quote(str(video))}
+                "url": "/api/video-file?path=" + quote(str(video)),
+                "log_path": str(lp) if lp else None}
 
     work = video.parent / (video.stem + ".combine_src.mp4")
     out = video.parent / (video.stem + "_gabungan.mp4")
@@ -2831,19 +2875,35 @@ def edit_render_combined(req: EditRenderReq):
         clip = {"id": req.clip_id or video.stem,
                 "hook_transition": str(req.transition_effect or "fade").lower(),
                 "hook_sound": str(req.transition_sound or "none").lower()}
-        pipeline._embed_hook(work, clip, cover, hook_s, Job())
+        log_lines.append(f"# merge: hook_s={hook_s} trans={clip['hook_transition']} sound={clip['hook_sound']}")
+        pipeline._embed_hook(work, clip, cover, hook_s, _LogJob())
         replace_file(work, out)
+        # verifikasi file hasil benar-benar ada, >0 byte, dan bisa di-probe
+        if not out.is_file() or out.stat().st_size <= 0:
+            raise RuntimeError(f"file hasil tidak valid: {out} "
+                               f"(ada={out.is_file()}, size={out.stat().st_size if out.is_file() else 0})")
+        try:
+            vinfo = probe(out)
+            log_lines.append(f"# output OK: {out} size={out.stat().st_size} dur={vinfo['duration']:.2f}s")
+        except Exception as exc:  # noqa: BLE001
+            log_lines.append(f"# ffprobe output memperingatkan: {exc}")
     except HTTPException:
         raise
     except Exception as e:  # noqa: BLE001
         work.unlink(missing_ok=True)
-        raise HTTPException(500, f"gagal menggabungkan thumbnail: {e}") from None
+        lp = _write_log(f"GAGAL: {e}")
+        detail = str(e)
+        if lp:
+            detail += f" — log: {lp}"
+        raise HTTPException(500, detail) from None
     finally:
         if tmp_png:
             tmp_png.unlink(missing_ok=True)
             tmp_png.with_name(tmp_png.stem + "_1080.png").unlink(missing_ok=True)
+    lp = _write_log(f"OK -> {out}")
     return {"ok": True, "merged": True, "path": str(out),
-            "url": "/api/video-file?path=" + quote(str(out))}
+            "url": "/api/video-file?path=" + quote(str(out)),
+            "log_path": str(lp) if lp else None}
 
 
 class EditTitleReq(BaseModel):
