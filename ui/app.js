@@ -3575,6 +3575,53 @@ function syncPresetForm() {
   $('ed-preset-st').textContent = p ? '' : 'Pilih preset atau buat baru.';
 }
 
+// Mirror backend pngbox.fit_title: estimasi lebar + wrap per kata +
+// perkecil font sampai <=3 baris & kotak muat (min_size = batas terbaca).
+function tplEstW(text, fs) {
+  let caps = 0;
+  for (const ch of text) {
+    if (!/[A-Za-z]/.test(ch) || (ch >= 'A' && ch <= 'Z')) caps++;
+  }
+  return text.length * fs * 0.52 + caps * fs * 0.06;
+}
+function tplWrapEst(txt, fs, maxW) {
+  const words = (txt || '').trim().split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? `${cur} ${w}` : w;
+    if (cur && tplEstW(t, fs) > maxW) { lines.push(cur); cur = w; }
+    else cur = t;
+  }
+  if (cur) lines.push(cur);
+  return lines.length ? lines : [txt || ''];
+}
+function tplFitTitle(title, width, fs0, maxLines = 3, minSize = 38, maxBoxH = 653) {
+  const txt = (title || '').trim();
+  let fs = Math.max(Math.round(fs0), minSize);
+  let padX, padY, lineH, lines, boxH, innerW;
+  for (;;) {
+    padX = Math.round(fs * 1.0); padY = Math.round(fs * 0.75); lineH = Math.round(fs * 1.30);
+    innerW = Math.max(40, width - 2 * padX);
+    lines = tplWrapEst(txt, fs, innerW);
+    boxH = lines.length * lineH + 2 * padY;
+    if ((lines.length <= maxLines && boxH <= maxBoxH) || fs <= minSize) break;
+    fs = Math.max(minSize, Math.trunc(fs * 0.92));
+  }
+  if (lines.length > maxLines) {
+    lines = lines.slice(0, maxLines);
+    let last = lines[lines.length - 1];
+    while (last && tplEstW(last + ' …', fs) > innerW) {
+      const i = last.lastIndexOf(' ');
+      if (i < 0) break;
+      last = last.slice(0, i);
+    }
+    lines[lines.length - 1] = `${last} …`.trim();
+    boxH = lines.length * lineH + 2 * padY;
+  }
+  return { tsize: fs, lines, lineH, boxH, padX, padY };
+}
+
 // Susunannya otomatis: Source di puncak → kotak putih judul → video 16:9 →
 // nama channel samar di dalam video (selaras dengan backend render.py).
 function drawTemplateFrame(ctx, video, shot, w, h) {
@@ -3601,12 +3648,16 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
   const name = (preset?.channel_name || '').trim();
   const title = (opts.title || '').trim() || (clip.hook_title || '').trim();
 
-  // --- metrik kotak judul (sama dengan backend pngbox.box_metrics) ---
-  const tsize = Math.round(Math.min(76, Math.max(44, vh_f * 0.115)));
-  const padX = tsize, padY = tsize * 0.75, lineH = tsize * 1.30;
-  const cpl = Math.max(8, Math.floor((1080 - 2 * padX) / (tsize * 0.55)));
-  const nlines = title ? Math.max(1, Math.ceil(title.length / cpl)) : 0;
-  const boxH_f = nlines ? nlines * lineH + 2 * padY : 0;
+  // --- metrik kotak judul: font menyusut agar <=3 baris muat (mirror backend fit_title) ---
+  const usz = parseInt(opts.title_size, 10) || 0;
+  const tsize0 = usz ? Math.max(24, Math.min(200, usz))
+                     : Math.round(Math.min(162, Math.max(44, vh_f * 0.30)));
+  const fit = title ? tplFitTitle(title, 1080, tsize0) : null;
+  const tsize = fit ? fit.tsize : tsize0;
+  const padX = fit ? fit.padX : tsize, padY = fit ? fit.padY : tsize * 0.75;
+  const lineH = fit ? fit.lineH : tsize * 1.30;
+  const titleLines = fit ? fit.lines : [];
+  const boxH_f = titleLines.length ? fit.boxH : 0;
   const gap_f = 58;                                // H*0.03
   // posisi video: didorong ke bawah bila kotak judul tinggi (area aman);
   // default digeser ±3–4% ke atas, subtitle ikut naik (lihat drawOverlay)
@@ -3655,23 +3706,16 @@ function drawTemplateFrame(ctx, video, shot, w, h) {
     ctx.roundRect(0, box_top, w, boxH, r);
     ctx.fill();
     ctx.restore();
-    // judul: wrap proporsional di dalam kotak, blok di tengah vertikal
+    // judul: baris hasil fit_title (sudah dipecah per kata, <=3 baris),
+    // blok di tengah vertikal kotak — sama dengan baris Dialogue backend
     ctx.save();
     ctx.fillStyle = tcolor;
     ctx.font = `800 ${Math.round(tsize * k)}px "${tfont}", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const maxW = w - 2 * padX * k;
-    const lines = [''];
-    for (const wd of title.split(' ')) {
-      const li = lines.length - 1;
-      const test = lines[li] ? lines[li] + ' ' + wd : wd;
-      if (ctx.measureText(test).width > maxW && lines[li]) lines.push(wd);
-      else lines[li] = test;
-    }
     const lh = lineH * k;
-    const y0 = box_top + boxH / 2 - (lines.length - 1) * lh / 2;
-    lines.forEach((ln, i) => ctx.fillText(ln, w / 2, y0 + i * lh));
+    const y0 = box_top + boxH / 2 - (titleLines.length - 1) * lh / 2;
+    titleLines.forEach((ln, i) => ctx.fillText(ln, w / 2, y0 + i * lh));
     ctx.restore();
   }
 

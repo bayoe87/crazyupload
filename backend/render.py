@@ -402,7 +402,12 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
     vh = _tpl_video_h(src_w, src_h, W, H)
     title = (opts.get("title") or clip.get("hook_title") or "").strip()
     tsize = title_size_px or round(min(162, max(44, vh * 0.30)))
-    bm = pngbox.box_metrics(title, W, tsize) if title else None
+    fit = (pngbox.fit_title(title, W, tsize, max_lines=3,
+                            min_size=max(30, round(H * 0.02)),
+                            max_box_h=round(H * 0.34)) if title else None)
+    if fit:
+        tsize = fit["tsize"]
+    bm = fit
     box_h = bm["box_h"] if bm else 0
     gap = round(H * 0.03)
     # zona header: kotak judul mulai ±19% (ada judul) / ±12% (tanpa judul)
@@ -413,7 +418,9 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
     # teks Source rata tengah tepat di atas kotak judul
     src_y = max(round(H * 0.10), box_top - 52)
     return {"vh": vh, "vy": vy, "tsize": tsize, "box_h": box_h,
-            "box_top": box_top, "src_y": src_y, "title": title}
+            "box_top": box_top, "src_y": src_y, "title": title,
+            "title_lines": (fit or {}).get("lines"),
+            "title_lh": (fit or {}).get("line_h")}
 
 
 def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
@@ -1221,9 +1228,15 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
                   or _contrast_color(str(opts.get("box_color") or "#FFFFFF")))
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
         tags = f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0&\\fs{lay['tsize']}"
-        items.append({"text": lay["title"], "x": W // 2,
-                      "y": lay["box_top"] + lay["box_h"] // 2, "an": 5,
-                      "style": "BrandTitle", "tags": tags})
+        # satu Dialogue per baris — libass tidak auto-wrap untuk \an5+\pos,
+        # sehingga baris dipecah eksplisit sesuai fit_title (mirror preview)
+        tlines = lay.get("title_lines") or [lay["title"]]
+        tlh = int(lay.get("title_lh") or round(lay["tsize"] * 1.30))
+        tcy = lay["box_top"] + lay["box_h"] // 2
+        ty0 = tcy - (len(tlines) - 1) * tlh / 2
+        for i, ln in enumerate(tlines):
+            items.append({"text": ln, "x": W // 2, "y": int(ty0 + i * tlh),
+                          "an": 5, "style": "BrandTitle", "tags": tags})
     return items or None
 
 

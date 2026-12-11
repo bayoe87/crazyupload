@@ -64,3 +64,56 @@ def box_metrics(title: str, width: int, font_size: int):
     box_h = n * line_h + 2 * pad_y
     return {"lines": n, "box_h": box_h, "line_h": line_h,
             "pad_x": pad_x, "pad_y": pad_y, "chars_per_line": chars_per_line}
+
+
+def _est_w(text: str, fs: int) -> float:
+    """Estimasi lebar teks (em: kapital ~0.58, lain ~0.52) — mirror render._est_w."""
+    caps = sum(1 for c in text if c.isupper() or not c.isalpha())
+    return len(text) * fs * 0.52 + caps * fs * 0.06
+
+
+def _wrap_est(txt: str, fs: int, max_w: float) -> list:
+    """Pecah per kata selama estimasi lebar muat — tidak pernah potong kata."""
+    words = (txt or "").split()
+    lines, cur = [], ""
+    for w in words:
+        t = f"{cur} {w}".strip()
+        if cur and _est_w(t, fs) > max_w:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines or [txt or ""]
+
+
+def fit_title(title: str, width: int, font_size: int, max_lines: int = 3,
+              min_size: int = 30, max_box_h: int = 10 ** 9) -> dict:
+    """Ukuran font + baris judul yang muat: maks max_lines baris, tinggi kotak
+    <= max_box_h, font tidak lebih kecil dari min_size (kalau tetap tidak
+    muat -> baris dipotong di batas kata + elipsis)."""
+    title = (title or "").strip()
+    fs = max(int(font_size), int(min_size))
+    while True:
+        pad_x = round(fs * 1.0)
+        pad_y = round(fs * 0.75)
+        line_h = round(fs * 1.30)
+        inner_w = max(40.0, width - 2 * pad_x)
+        lines = _wrap_est(title, fs, inner_w)
+        box_h = len(lines) * line_h + 2 * pad_y
+        if (len(lines) <= max_lines and box_h <= max_box_h) or fs <= min_size:
+            break
+        fs = max(int(min_size), int(fs * 0.92))
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        last = lines[-1]
+        while last and _est_w(last + " …", fs) > inner_w:
+            parts = last.rsplit(" ", 1)
+            if len(parts) < 2:
+                break
+            last = parts[0]
+        lines[-1] = (last + " …").strip()
+        box_h = len(lines) * line_h + 2 * pad_y
+    return {"tsize": fs, "lines": lines, "line_h": line_h, "box_h": box_h,
+            "pad_x": pad_x, "pad_y": pad_y}
