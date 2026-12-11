@@ -2301,6 +2301,26 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 }
 .recent-chip .rc-del:hover { background: rgba(239,68,68,.18); color: #f87171; }
 
+/* Aksi cepat per video (download/transkrip/momen) */
+.tool-out {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: var(--input, rgba(255,255,255,.04)); border: 1px solid var(--line-2);
+  font-size: 12px; max-height: 320px; overflow-y: auto;
+}
+.tool-out .tool-head { font-weight: 700; margin-bottom: 6px; color: var(--text); }
+.tool-out .tool-log {
+  margin: 0 0 8px; padding: 8px; border-radius: 8px; white-space: pre-wrap;
+  background: rgba(0,0,0,.25); color: var(--muted); font-size: 11px;
+  max-height: 140px; overflow-y: auto;
+}
+.tool-out .tool-text {
+  margin: 0 0 8px; padding: 8px; border-radius: 8px; white-space: pre-wrap;
+  background: rgba(0,0,0,.25); font-size: 11px; max-height: 160px; overflow-y: auto;
+}
+.tool-out .tool-moments { display: flex; flex-direction: column; gap: 3px; }
+.tool-out .tool-moment { padding: 3px 0; border-bottom: 1px dashed var(--line-2); }
+.tool-out .tool-err { color: #f87171; font-weight: 600; }
+
 /* Tombol aksi baris sumber (Paste / Clear / Pilih file) */
 .source-alt-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
 #clear-url { color: var(--muted); }

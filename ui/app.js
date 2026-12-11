@@ -742,6 +742,108 @@ function subStyleOpts() {
 
 const trChoice = choice('trprov', () => {});
 
+// ---------- aksi cepat per video: download / transkrip / momen ----------
+
+const TOOL_KIND = { 'tool-download': 'download', 'tool-transcribe': 'transcribe', 'tool-moments': 'moments' };
+let toolPoll = null;
+let toolBusy = false;
+
+function toolFirstUrl() {
+  const lines = parseUrlLines();
+  return (lines[0] || ($('url').value || '').trim().split('\n')[0] || '').trim();
+}
+function fmtToolTime(s) {
+  s = Math.max(0, Math.floor(s || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+function toolResultNode(st) {
+  const box = el('div');
+  const r = st.result;
+  if (st.status === 'error') {
+    box.append(el('div', { class: 'tool-err' }, `Gagal: ${st.error || 'tidak diketahui'}`));
+    return box;
+  }
+  if (st.status === 'cancelled') {
+    box.append(el('div', {}, 'Dibatalkan.'));
+    return box;
+  }
+  if (st.status !== 'done' || !r) return box;
+  if (st.kind === 'download') {
+    box.append(el('div', {}, `Video tersimpan: ${r.file}`));
+    box.append(el('div', { class: 'hint' }, `${r.title || ''}${r.channel ? ' · ' + r.channel : ''} · ${r.size_mb} MB`));
+  } else if (st.kind === 'transcribe') {
+    box.append(el('div', {}, `Transkrip selesai: ${r.words} kata · ${fmtToolTime(r.duration)} · bahasa ${r.language || '-'}`));
+    if (r.text) box.append(el('pre', { class: 'tool-text' }, r.text.slice(0, 3000)));
+    box.append(el('div', { class: 'hint' }, `Tersimpan: ${r.file}`));
+  } else if (st.kind === 'moments') {
+    box.append(el('div', {}, `Ditemukan ${r.count} momen:`));
+    const ul = el('div', { class: 'tool-moments' });
+    (r.moments || []).forEach((m, i) => {
+      ul.append(el('div', { class: 'tool-moment' },
+        `${i + 1}. ${fmtToolTime(m.start_s)}–${fmtToolTime(m.end_s)}  ${m.title || '(tanpa judul)'}${m.score != null ? `  · skor ${m.score}` : ''}`));
+    });
+    box.append(ul);
+  }
+  return box;
+}
+function renderToolOut(st) {
+  const out = $('tool-out');
+  if (!out) return;
+  out.classList.remove('hidden');
+  out.textContent = '';
+  const head = el('div', { class: 'tool-head' },
+    `${st.kind === 'download' ? 'Download Video' : st.kind === 'transcribe' ? 'Transkrip' : 'Deteksi Momen'} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`);
+  out.append(head);
+  const log = (st.log || []).slice(-40);
+  if (log.length) out.append(el('pre', { class: 'tool-log' }, log.join('\n')));
+  out.append(toolResultNode(st));
+}
+async function pollTool(jid) {
+  try {
+    const st = await api(`/api/tools/${jid}`);
+    renderToolOut(st);
+    if (['done', 'error', 'cancelled'].includes(st.status)) {
+      toolBusy = false;
+      toolPoll = null;
+      document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = false; });
+      return;
+    }
+    toolPoll = setTimeout(() => pollTool(jid), 2000);
+  } catch (e) {
+    toolBusy = false; toolPoll = null;
+    document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = false; });
+    const out = $('tool-out');
+    if (out) { out.classList.remove('hidden'); out.textContent = `Gagal memuat status: ${e.message}`; }
+  }
+}
+Object.entries(TOOL_KIND).forEach(([id, kind]) => {
+  const btn = $(id);
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    if (toolBusy) return;
+    const url = toolFirstUrl();
+    if (!url) return toast('Tempel link video dulu.', true);
+    toolBusy = true;
+    document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = true; });
+    const out = $('tool-out');
+    if (out) { out.classList.remove('hidden'); out.textContent = 'Memulai…'; }
+    try {
+      const r = await api(`/api/tools/${kind}`, {
+        method: 'POST',
+        body: { url, language: $('lang') ? ($('lang').value || null) : null,
+                clip_count: parseInt($('count')?.value || 5, 10) || 5,
+                clip_duration: (durChoice.get() || '30-60'),
+                prompt: (focusPrompt() || null) },
+      });
+      pollTool(r.job);
+    } catch (e) {
+      toolBusy = false;
+      document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = false; });
+      toast(e.message, true);
+    }
+  });
+});
+
 // ---------- opsi lainnya ----------
 
 const durChoice = choice('duration', updateMoreSummary);

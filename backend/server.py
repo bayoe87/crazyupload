@@ -41,6 +41,7 @@ import db  # noqa: E402
 import keys  # noqa: E402
 import brand  # noqa: E402
 import layouts  # noqa: E402
+import tools  # noqa: E402
 import pipeline  # noqa: E402
 import scheduler  # noqa: E402
 import styles  # noqa: E402
@@ -2022,6 +2023,43 @@ async def layout_save(name: str, request: Request):
         raise HTTPException(400, "body JSON tidak valid") from None
     elements = (body or {}).get("elements") if isinstance(body, dict) else None
     return {"template": tpl, "elements": layouts.save(tpl, elements or {})}
+
+
+# ---------- aksi per-video tanpa render (download / transkrip / momen) ----------
+
+_TOOL_KINDS = {"download", "transcribe", "moments"}
+
+
+class ToolIn(BaseModel):
+    url: Annotated[str, Field(min_length=4, max_length=2000)]
+    language: Annotated[str | None, Field(max_length=10)] = None
+    clip_count: Annotated[int, Field(ge=1, le=20)] = 5
+    clip_duration: Literal["30", "60", "90", "30-60", "60-90"] = "30-60"
+    prompt: Annotated[str | None, Field(max_length=300)] = None
+
+
+@app.post("/api/tools/{kind}")
+def tool_start(kind: str, body: ToolIn):
+    if kind not in _TOOL_KINDS:
+        raise HTTPException(404, "aksi tidak dikenal")
+    url = body.url.strip()
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "URL tidak valid")
+    jid = tools.run(kind, url, body.model_dump(exclude={"url"}))
+    return {"job": jid}
+
+
+@app.get("/api/tools/{jid}")
+def tool_status(jid: str):
+    st = tools.get(jid)
+    if not st:
+        raise HTTPException(404, "job tidak ada atau sudah dibersihkan")
+    return st
+
+
+@app.post("/api/tools/{jid}/cancel")
+def tool_cancel(jid: str):
+    return {"ok": tools.cancel(jid)}
 
 
 # ---------- Template Frame 9:16: background template & preset branding ----------
