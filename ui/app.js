@@ -1614,7 +1614,7 @@ const EDT = {
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
   genTitle: null, titleHistory: [],
-  faceCands: [], facesKey: '',
+  faceCands: [], facesKey: '', facesSid: null, facesDone: false,
 };
 
 function pauseAllEditVideos() {
@@ -2004,10 +2004,16 @@ function edtThOnClip() {
 async function edtFacesLoad() {
   const c = edtActive();
   if (!edtClipReady(c)) { EDT.faceCands = []; edtFacesRender(); return; }
-  const key = `${c.id}:${c.updated_at || ''}`;
-  if (EDT.facesKey === key) { edtFacesRender(); return; }
-  EDT.facesKey = key;
-  EDT.facesAutoDone = false;
+  // Semua klip dalam satu sesi berasal dari video sumber yang sama — daftar
+  // wajah artis tidak berubah saat berpindah antar klip, jadi cache per sesi.
+  if (EDT.facesSid === EDT.sid && EDT.facesDone) { edtFacesRender(); return; }
+  if (EDT.facesSid !== EDT.sid) {
+    EDT.facesSid = EDT.sid;
+    EDT.faceCands = [];
+    EDT.facesDone = false;
+    EDT.facesAutoDone = false;
+  }
+  EDT.facesDone = true;
   try {
     const r = await api(`/clips/${c.id}/artists`);
     EDT.faceCands = r.artists || r.faces || [];
