@@ -78,11 +78,21 @@ def _assert_web_upload_path(path: Path) -> None:
         raise HTTPException(403, "Akses path lokal dibatasi pada mode web")
 
 
+# Path statis UI yang boleh diakses tanpa token (halaman & asetnya sendiri
+# tidak rahasia; seluruh endpoint API/data tetap wajib token).
+_STATIC_GET_OK = {"/", "/index.html", "/app.js", "/style.css", "/exports.js",
+                  "/web-info", "/favicon.ico"}
+_STATIC_GET_PRE = ("/assets/", "/fonts/")
+
+
 @app.middleware("http")
 async def check_token(request: Request, call_next):
     if request.method != "OPTIONS" and TOKEN:
+        path = request.url.path
+        statis = (request.method == "GET"
+                  and (path in _STATIC_GET_OK or path.startswith(_STATIC_GET_PRE)))
         got = request.headers.get("X-Klipku-Token") or request.query_params.get("t") or ""
-        if not secrets.compare_digest(got.encode("utf-8"), TOKEN.encode("utf-8")):
+        if not statis and not secrets.compare_digest(got.encode("utf-8"), TOKEN.encode("utf-8")):
             return JSONResponse({"detail": "token salah"}, status_code=401)
     try:
         return await call_next(request)
@@ -4001,6 +4011,30 @@ def social_detect_name(aid: str):
         _sync_upload_json()
         return {"ok": True, "name": name}
     return {"ok": False, "name": acc.get("name")}
+
+
+# ---------- sajikan UI statis agar bisa dibuka di browser biasa ----------
+# Route API tetap didaftarkan lebih dulu sehingga tetap menang; mount ini
+# hanya menangkap path yang belum punya route (/, /app.js, /style.css, dst).
+
+@app.get("/web-info")
+def web_info_self():
+    # Mode browser: url kosong = origin yang sama; token untuk header API.
+    return JSONResponse({"url": "", "token": TOKEN},
+                        headers={"Cache-Control": "no-store"})
+
+
+# ui/ bisa berada di root repo (backend/server.py) maupun root engine
+# (engine/backend/server.py) — coba kedua kandidat.
+_UI_CANDIDATES = [
+    Path(__file__).resolve().parent.parent / "ui",
+    Path(__file__).resolve().parent.parent.parent / "ui",
+]
+_UI_DIR = next((p for p in _UI_CANDIDATES if p.is_dir()), None)
+if _UI_DIR:
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/", StaticFiles(directory=_UI_DIR, html=True), name="ui-static")
+
 
 def main():
     ap = argparse.ArgumentParser()
