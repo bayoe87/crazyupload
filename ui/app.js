@@ -5889,6 +5889,51 @@ function thInit() {
   $('th-st').textContent = '';
   thFrameInput();
   thLoadFaces();
+  thLoadAutoThumbs();
+}
+
+async function thLoadAutoThumbs() {
+  const box = $('th-auto-alts');
+  if (!box || !ED.clip) return;
+  box.innerHTML = '<span class="hint">memuat…</span>';
+  try {
+    const r = await fetch(`${B.url}/clips/${ED.clip.id}/thumb-alts`, { headers: { 'X-Klipku-Token': B.token } });
+    const d = await r.json().catch(() => ({}));
+    const files = [...(d.alts || []), ...(d.best ? [d.best] : [])];
+    if (!files.length) { box.innerHTML = '<span class="hint">Belum ada — klik "Buat Otomatis".</span>'; return; }
+    box.innerHTML = '';
+    files.forEach((p, i) => {
+      const isBest = d.best && p === d.best;
+      const w = document.createElement('div');
+      w.style.cssText = 'width:120px;text-align:center;cursor:pointer';
+      const img = document.createElement('img');
+      img.src = media(`/img-file?path=${encodeURIComponent(p)}`);
+      img.style.cssText = 'width:100%;border-radius:8px;border:2px solid ' + (isBest ? '#e8b64c' : '#333');
+      const lb = document.createElement('div');
+      lb.className = 'hint';
+      lb.textContent = isBest ? 'Terbaik' : `Alternatif ${i + 1}`;
+      w.appendChild(img); w.appendChild(lb);
+      w.onclick = () => thUseAuto(p);
+      box.appendChild(w);
+    });
+  } catch (e) { box.innerHTML = `<span class="hint">${e.message}</span>`; }
+}
+
+async function thUseAuto(path) {
+  if (!ED.clip) return;
+  try {
+    const r = await fetch(media(`/img-file?path=${encodeURIComponent(path)}`));
+    const b = await r.blob();
+    const res = await fetch(`${B.url}/clips/${ED.clip.id}/thumbnail`, {
+      method: 'PUT',
+      headers: { 'X-Klipku-Token': B.token, 'Content-Type': 'image/jpeg' },
+      body: b,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    toast('Thumbnail otomatis dipakai.');
+    $('th-st').textContent = 'Thumbnail otomatis diterapkan ke klip.';
+  } catch (e) { toast(e.message, true); }
 }
 
 $('th-preset').addEventListener('change', () => thPresetFill($('th-preset').value));
@@ -5940,6 +5985,21 @@ $('th-save') && ($('th-save').onclick = async () => {
   }, 'image/jpeg', 0.92);
 });
 $('th-bg') && $('th-bg').addEventListener('input', thDraw);
+$('th-auto-gen') && ($('th-auto-gen').onclick = async () => {
+  if (!ED.clip) return;
+  $('th-auto-gen').disabled = true;
+  $('th-st').textContent = 'Membuat thumbnail otomatis (memilih frame terbaik)…';
+  try {
+    const res = await fetch(`${B.url}/clips/${ED.clip.id}/auto-thumbnail`, {
+      method: 'POST', headers: { 'X-Klipku-Token': B.token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+    toast('Thumbnail otomatis dibuat — klik salah satu untuk memakai.');
+    thLoadAutoThumbs();
+  } catch (e) { toast(e.message, true); $('th-st').textContent = ''; }
+  $('th-auto-gen').disabled = false;
+});
 
 function setEditorTab(tab) {
   document.querySelectorAll('#ed-tabs .tab-btn').forEach((b) => {

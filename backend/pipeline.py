@@ -1137,14 +1137,23 @@ def _run_render(sid, clip_ids, job: Job, info=None):
                                 style=styles.get(c["caption_style_id"]), analysis=analysis,
                                 watermark=watermark_settings(), on_progress=enc_prog,
                                 source_dur=s.get("duration_s"))
+            cover_thumb = thumb
+            try:
+                import thumbgen
+                at = thumbgen.auto_thumbnail(c, src, res, s.get("duration_s"), job)
+                if at:
+                    cover_thumb = at["best"]
+                    db.update("clips", c["id"], {"thumb_path": str(at["best"])})
+            except Exception as _te:  # noqa: BLE001
+                log_line(sid, f"Klip {c['rank']}: thumbnail otomatis dilewati ({str(_te)[:120]})")
             if old and old != str(out) and Path(old).exists():
                 Path(old).unlink(missing_ok=True)
             try:
-                _embed_cover(out, c, thumb, job)
+                _embed_cover(out, c, cover_thumb, job)
                 custom = out.parent / f"thumb_custom_{c['id']}.jpg"
                 db.update("clips", c["id"], {
                     "status": "done", "output_path": str(out),
-                    "thumb_path": str(custom) if custom.exists() else str(thumb)})
+                    "thumb_path": str(custom) if custom.exists() else str(cover_thumb)})
             except Exception as e:  # noqa: BLE001  cover gagal tidak membatalkan klip
                 db.update("clips", c["id"], {"status": "done", "output_path": str(out),
                                              "thumb_path": str(thumb), "error": f"cover thumbnail: {e}"})

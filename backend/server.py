@@ -2187,6 +2187,51 @@ def clip_thumb(cid: str):
     return FileResponse(_clip_file(cid, "thumb_path"), media_type="image/jpeg")
 
 
+def _clip_res_dir(cid: str):
+    row = db.one("SELECT output_path FROM clips WHERE id=?", (cid,))
+    if not row or not row["output_path"]:
+        return None
+    return Path(row["output_path"]).parent
+
+
+@app.get("/clips/{cid}/thumb-alts")
+def clip_thumb_alts(cid: str):
+    """Daftar varian thumbnail otomatis (best + alternatif) untuk halaman Edit."""
+    res = _clip_res_dir(cid)
+    if not res:
+        return {"best": None, "alts": []}
+    best = res / f"auto_best_{cid}.jpg"
+    alts = sorted(res.glob(f"auto_thumb_{cid}_*.jpg"))
+    files = [p for p in alts if p.is_file()]
+    return {"best": str(best) if best.is_file() else None,
+            "alts": [str(p) for p in files]}
+
+
+@app.post("/clips/{cid}/auto-thumbnail")
+def clip_auto_thumbnail(cid: str):
+    """Buat ulang thumbnail otomatis (3 varian) dari video sumber klip."""
+    row = db.one("SELECT c.*, s.source_path, s.duration_s, s.output_dir "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        src = Path(row.get("output_path") or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    res = _clip_res_dir(cid)
+    if res is None:
+        raise HTTPException(404, "folder hasil tidak ada")
+    try:
+        import thumbgen
+        r = thumbgen.auto_thumbnail(row, src, res, row.get("duration_s"))
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(500, f"gagal membuat thumbnail: {e}") from None
+    if not r:
+        raise HTTPException(422, "tidak ada frame kandidat (mungkin video tanpa wajah/gambar)")
+    return {"best": str(r["best"]), "alts": [str(p) for p in r["alts"]]}
+
+
 @app.get("/clips/{cid}/thumb-frame")
 def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: float = 1.0,
                      crop: str | None = None, enhance: int = 0):
