@@ -1223,7 +1223,9 @@ def api_history_delete(body: dict):
     Hanya menghapus sesi berstatus error/cancelled (kecuali id eksplisit
     tetap dibatasi ke status gagal agar sesi aktif tidak terhapus)."""
     id_ = str(body.get("id") or "").strip()
-    vid = pipeline.yt_video_id(body.get("video_id") or body.get("url") or "")
+    vid = str(body.get("video_id") or "").strip()
+    if not vid or "youtube.com" in vid or "youtu.be" in vid:
+        vid = pipeline.yt_video_id(body.get("url") or vid or "")
     title = str(body.get("title") or "").strip().lower()
     excl = str(body.get("exclude_id") or "").strip()
     rows = db.all_("SELECT id, stage, source_url, title FROM sessions")
@@ -1236,7 +1238,8 @@ def api_history_delete(body: dict):
         hit = False
         if id_ and s["id"] == id_:
             hit = True
-        elif vid and pipeline.yt_video_id(s.get("source_url")) == vid:
+        elif vid and (pipeline.yt_video_id(s.get("source_url")) == vid
+                      or vid in str(s.get("source_url") or "")):
             hit = True
         elif title and len(title) >= 10 and str(s.get("title") or "").strip().lower() == title:
             hit = True
@@ -1335,11 +1338,14 @@ def retry_fresh(sid: str):
     }
     pipeline.cancel(sid)
     pipeline.cleanup_work(sid)
-    db.exec_("DELETE FROM sessions WHERE id=?", (sid,))
     try:
-        return pipeline.create_session(payload)
+        ns = pipeline.create_session(payload)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
+    # hapus catatan gagal lama hanya setelah sesi baru benar-benar dibuat —
+    # kalau pembuatan gagal, item Gagal tetap ada (tidak ada data yang hilang)
+    db.exec_("DELETE FROM sessions WHERE id=?", (sid,))
+    return ns
 
 
 _STAGE_ORDER = ["fetch", "transcribe", "detect", "render"]

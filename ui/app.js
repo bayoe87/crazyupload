@@ -1239,7 +1239,7 @@ function statusChip(s) {
 
 // ---------- Hasil video: tab Berhasil / Gagal ----------
 
-const HV = { tab: 'ok', sessions: [] };
+const HV = { tab: 'ok', sessions: [], pendingRetry: new Set() };
 const hvIsFail = (s) => ['error', 'cancelled'].includes(s.stage);
 function ytVideoId(u) {
   const m = String(u || '').match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|live\/|embed\/)|youtu\.be\/|studio\.youtube\.com\/video\/)([\w-]{11})/);
@@ -1329,30 +1329,49 @@ function renderHistoryList() {
     const when = new Date(s.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     const acts = [del];
     if (hvIsFail(s)) {
+      const busy = HV.pendingRetry.has(s.id);
       acts.unshift(el('button', {
-        class: 'primary sm', type: 'button',
+        class: 'primary sm', type: 'button', disabled: busy,
         onclick: async (ev) => {
           ev.stopPropagation();
+          const btn = ev.currentTarget;
+          if (btn.disabled || HV.pendingRetry.has(s.id)) return;
+          HV.pendingRetry.add(s.id);
+          btn.disabled = true;
+          const oldTxt = btn.textContent;
+          btn.textContent = 'Memproses...';
+          const vid = ytVideoId(s.source_url);
+          const tkey = String(s.title || '').trim().toLowerCase();
+          const sameSrc = (x) => hvIsFail(x) && x.id !== s.id && (
+            (vid && ytVideoId(x.source_url) === vid) ||
+            (tkey.length >= 10 && String(x.title || '').trim().toLowerCase() === tkey));
           try {
-            // hapus entri gagal duplikat lama (video_id / judul sama) di backend,
-            // kecualikan sesi yang sedang dicoba ulang
-            const vid = ytVideoId(s.source_url);
-            api('/api/history/delete', {
-              method: 'POST',
-              body: { video_id: vid || undefined, url: s.source_url || undefined,
-                      title: s.title || undefined, exclude_id: s.id },
-            }).catch(() => {});
+            // hapus catatan gagal kembar (video_id / judul sama) di backend dulu
+            try {
+              await api('/api/history/delete', {
+                method: 'POST',
+                body: { video_id: vid || undefined, url: s.source_url || undefined,
+                        title: s.title || undefined, exclude_id: s.id },
+              });
+            } catch { /* gagal hapus kembar tidak membatalkan retry */ }
             // retry-fresh: sesi gagal dihapus permanen dari DB, sesi baru dibuat
             const ns = await api(`/sessions/${s.id}/retry-fresh`, { method: 'POST' });
-            HV.sessions = HV.sessions.filter((x) => x.id !== s.id);
+            HV.pendingRetry.delete(s.id);
+            // buang item yang diklik + semua catatan gagal kembar untuk sumber sama
+            HV.sessions = HV.sessions.filter((x) => x.id !== s.id && !sameSrc(x));
             if (ns && ns.id) HV.sessions.unshift(ns);
             renderHistoryList();
             toast('Proses diulang — dipantau di halaman Proses.');
             show('process');
             pollActive();
-          } catch (e) { toast(e.message, true); }
+          } catch (e) {
+            HV.pendingRetry.delete(s.id);
+            btn.disabled = false;
+            btn.textContent = oldTxt;
+            toast(e.message, true);
+          }
         },
-      }, 'Coba Lagi'));
+      }, busy ? 'Memproses...' : 'Coba Lagi'));
     }
     const meta = el('div', { class: 'meta' },
       el('div', { class: 't' }, s.title || s.source_url || s.source_path || 'Tanpa judul'),
