@@ -913,7 +913,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
         "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, title_pending, created_at, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
 
     def _score(chosen, key, default=80):
@@ -1097,7 +1097,7 @@ def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job,
                 "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
                 "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
                 "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, title_pending, created_at, updated_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
                  c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
                  json.dumps(c.get("title_options") or [], ensure_ascii=False),
