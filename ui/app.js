@@ -725,11 +725,7 @@ function titleStyleOpts() {
   // font/warna judul untuk kanvas branding & overlay viral (incl. Gaming)
   if (!['template916', 'square', 'face916', 'blurbg916', 'landscape', 'gaming916'].includes(fmtChoice.get())) return o;
   const f = $('tpl-font') && $('tpl-font').value;
-  const s = parseInt($('tpl-size') && $('tpl-size').value, 10);
-  const c = $('tpl-color') && $('tpl-color').value;
   if (f) o.title_font = f;
-  if (s) o.title_size = s;
-  if (c && c !== '#FFFFFF') o.title_color = c;
   return o;
 }
 function subStyleOpts() {
@@ -2765,10 +2761,9 @@ function fillFontSelects() {
 
 // ---------- Live preview Template Judul ----------
 
-['tpl-font', 'tpl-size', 'tpl-color'].forEach((id) => {
+['tpl-font'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('input', () => {
-    if (id === 'tpl-size' && $('tpl-size-val')) $('tpl-size-val').textContent = `${n.value}px`;
     drawUniPreview();
   });
 });
