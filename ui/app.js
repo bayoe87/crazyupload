@@ -144,6 +144,8 @@ function show(view) {
   if (view !== 'session' && view !== 'editor' && es) { es.close(); es = null; }
   if (view !== 'editor') { const v = $('ed-video'); if (v) v.pause(); }
   if (view !== 'edit') pauseAllEditVideos();
+  const esub = $('nav-edit-sub');
+  if (esub) esub.classList.toggle('hidden', view !== 'edit');
   if (view === 'history') loadHistory();
   if (view === 'edit') { renderEditStrip(); edtControlsSync(); edtMaybeRestore(); }
   if (view === 'schedule') loadSchedule();
@@ -158,6 +160,13 @@ function show(view) {
   document.querySelector('main').scrollTop = 0;
 }
 document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => show(n.dataset.view)));
+// sub-menu section sidebar (Edit): lompat ke bagian yang bersangkutan
+document.querySelectorAll('#nav-edit-sub [data-goto]').forEach((b) => {
+  b.addEventListener('click', () => {
+    const t = document.querySelector(b.dataset.goto);
+    if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
 
 // ---------- Proses: monitor antrean render ----------
 

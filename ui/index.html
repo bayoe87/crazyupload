@@ -31,6 +31,11 @@
   <button class="nav" data-view="edit">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Edit</span>
   </button>
+  <div class="nav-sub hidden" id="nav-edit-sub">
+    <button type="button" data-goto=".ez-thcard">1 · Thumbnail</button>
+    <button type="button" data-goto="#edt-p-format">2 · Format output</button>
+    <button type="button" data-goto="#edt-p-template">3 · Template &amp; Subtitle</button>
+  </div>
   <button class="nav" data-view="schedule">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Jadwal</span>
   </button>
@@ -620,7 +625,7 @@
     </div>
 
     <div class="ez-bottom">
-      <div class="panel">
+      <div class="panel" id="edt-p-format">
         <h2><span class="num">1</span>Format output</h2>
         <div class="formats" id="edt-format" role="radiogroup" aria-label="Format klip">
           <button role="radio" data-v="template916" class="on" aria-checked="true">
@@ -654,7 +659,7 @@
         </div>
       </div>
 
-      <div class="panel">
+      <div class="panel" id="edt-p-template">
         <h2><span class="num">2</span>Template Thumbnail</h2>
         <div class="edt-tpl-scroll" id="edt-tpl-grid"></div>
         <div class="row wrap gap-s mt">

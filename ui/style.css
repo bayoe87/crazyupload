@@ -365,6 +365,15 @@ b { font-weight: 600; }
   transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
 }
 .nav svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; flex: none; }
+
+/* Sub-menu section di sidebar (mis. daftar bagian halaman Edit) */
+.nav-sub { display: flex; flex-direction: column; gap: 2px; padding: 2px 0 6px 31px; }
+.nav-sub.hidden { display: none; }
+.nav-sub button {
+  background: transparent; border: 1px solid transparent; color: var(--faint);
+  font-size: 12.5px; padding: 6px 10px; border-radius: 8px; text-align: left;
+}
+.nav-sub button:hover { color: var(--text); background: var(--tint); }
 .nav-prog {
   flex: none !important;
   flex-shrink: 0 !important;
