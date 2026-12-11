@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 import brand
+import layouts
 import pngbox
 import tracking
 from captions import ass_color, build_ass
@@ -423,28 +424,42 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
             "title_lh": (fit or {}).get("line_h")}
 
 
-def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
+def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, layout=None):
     """Item teks ASS untuk Template Universal: nama channel sumber di kanan ikon
     YouTube atas, judul di kotak putih, dan nama channel kreator di samping
     ikon medsos bawah — semua pada koordinat tetap desain 1080×1920.
-    bg = path gambar template untuk sampling kecerahan latar teks."""
+    bg = path gambar template untuk sampling kecerahan latar teks.
+    layout = override posisi/ukuran dari editor visual (layouts.get)."""
     items = []
     grid = _luma_grid(bg) if bg else None
     s = min(sx, sy)
     fy = H / 1920.0
     fcol, _msz = _brand_opts(opts)
+    lay = layout or {}
+
+    def _el(key, dx, dy):
+        o = lay.get(key) or {}
+        return (int(round(float(o.get("x", dx)) * sx)),
+                int(round(float(o.get("y", dy)) * sy)),
+                o)
+
     chan = (clip.get("source_channel") or "").strip()
     if chan:
         # kanan ikon YouTube atas: X=215, Y=82 — ukuran otomatis muat lebar
+        ex, ey, eo = _el("src_name", 215, 82)
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
-        fs = _brand_fs(opts, chan, 620, 1920, fy, 32)
-        items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
+        fs = (max(10, int(round(float(eo["fs"]) * fy))) if eo.get("fs")
+              else _brand_fs(opts, chan, 620, 1920, fy, 32))
+        items.append({"text": chan, "x": ex, "y": ey, "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                               + _chan_tags(luma, s, force=fcol or None))})
+                               + _chan_tags(luma, s,
+                                            force=eo.get("color") or fcol or None))})
     if box:
-        tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
+        to = lay.get("title") or {}
+        tcolor = (str(to.get("color") or "").strip()
+                  or str(opts.get("title_color") or opts.get("color") or "#111111"))
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
         try:
             usz = int(opts.get("title_size") or opts.get("size") or 0)
@@ -452,6 +467,8 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
             usz = 0
         tsize = (max(20, min(260, int(round(usz * sy)))) if usz
                  else min(162, int(round(box["box_h"] * 0.72))))
+        if to.get("fs"):
+            tsize = max(20, int(round(float(to["fs"]) * fy)))
         # auto-fit: perkecil font agar teks tidak keluar kotak putih (±2 baris)
         bw_box = box.get("box_w") or W
         while tsize > 20:
@@ -461,8 +478,10 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
                 break
             tsize = int(tsize * 0.9)
         fx = opts.get("fx")
-        base = {"text": box["title"], "x": W // 2,
-                "y": box["box_top"] + box["box_h"] // 2, "an": 5,
+        tx = int(round(float(to["x"]) * sx)) if "x" in to else W // 2
+        ty = (int(round(float(to["y"]) * sy)) if "y" in to
+              else box["box_top"] + box["box_h"] // 2)
+        base = {"text": box["title"], "x": tx, "y": ty, "an": 5,
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
         items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
@@ -470,17 +489,29 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     chans = opts.get("channels") or {}
     if isinstance(chans, dict):
         # baris1 Y=1345, baris2 Y=1485; kolom kiri X=165, kanan X=630; font 28px
+        # kolom kanan hanya punya ~400px ke tepi kanvas — avail lebih ketat
+        # supaya libass tidak menjatuhkan teks yang kelewat batas.
         for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
                               "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
             t = str(chans.get(key) or "").strip()
             if t:
-                luma = (_region_luma(grid, 1080, 1920, dx - 6, dy - 4, 360, 48)
+                lkey = f"chan_{key}"
+                ex, ey, eo = _el(lkey, dx, dy)
+                ddx, ddy = dx, dy
+                if eo:
+                    try:
+                        ddx = float(eo.get("x", dx)); ddy = float(eo.get("y", dy))
+                    except (TypeError, ValueError):
+                        ddx, ddy = dx, dy
+                luma = (_region_luma(grid, 1080, 1920, ddx - 6, ddy - 4, 360, 48)
                         if grid else None)
-                fs = _brand_fs(opts, t, 380, 1920, fy, 28)
-                items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
+                fs = (max(10, int(round(float(eo["fs"]) * fy))) if eo.get("fs")
+                      else _brand_fs(opts, t, 340 if dx > 400 else 380, 1920, fy, 28))
+                items.append({"text": t, "x": ex, "y": ey, "an": 7,
                               "style": "BrandSm",
                               "tags": (f"\\fs{fs}"
-                                       + _chan_tags(luma, s, force=fcol or None))})
+                                       + _chan_tags(luma, s,
+                                                    force=eo.get("color") or fcol or None))})
     return items or None
 
 
@@ -1181,7 +1212,10 @@ def _brand_fs(opts, text, avail_w, dh, fy, base_fs):
     if m > 0:
         return max(10, int(round(m * fy)))
     norm = 1920.0 / max(1.0, dh)
-    fit = (avail_w * norm) / max(1, len(text or "x")) / 0.55
+    # rasio ~0.60em: Poppins SemiBold campuran huruf kecil nyaris 0.68em —
+    # taksiran 0.55 membuat teks kolom kanan (x=630) melewati tepi kanvas
+    # dan dibuang libass sehingga nama channel kanan tidak pernah tampil.
+    fit = (avail_w * norm) / max(1, len(text or "x")) / 0.60
     hi = max(base_fs * 1.8, 0.03 * 1920.0)
     return max(10, int(round(min(hi, fit) * fy)))
 
@@ -1306,11 +1340,13 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         # kotak judul putih X=95–985, Y=195–425 (pusat 310) + teks hook di tengahnya
         utitle = (str(_fmt_opts.get("title") or "").strip() or clip.get("hook_title") or "").strip()
         ubox = None
+        _ulayout = layouts.get(uni_tpl.name) if uni_tpl else {}
+        _ubox_ov = (_ulayout or {}).get("title_box") or {}
         if utitle:
-            bw2 = even(round(890 * sx))
-            bh2 = max(2, even(round(230 * sy)))
-            bx2 = int(round(95 * sx))
-            by2 = int(round(195 * sy))
+            bw2 = even(round(float(_ubox_ov.get("w", 890)) * sx))
+            bh2 = max(2, even(round(float(_ubox_ov.get("h", 230)) * sy)))
+            bx2 = int(round(float(_ubox_ov.get("x", 95)) * sx))
+            by2 = int(round(float(_ubox_ov.get("y", 195)) * sy))
             bxp = work / f"unibox_{clip['id']}.png"
             pngbox.rounded_rect_png(bxp, bw2, bh2, max(8, round(bh2 * 0.16)), "#FFFFFF", 255)
             extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(bxp)]
@@ -1319,7 +1355,8 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             cur = "ucmp3"
             idx += 1
             ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
-        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox, bg=str(uni_tpl))
+        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox,
+                                     bg=str(uni_tpl), layout=_ulayout)
         graph += ";" + ";".join(parts)
         base_label = cur
         wm_idx = idx

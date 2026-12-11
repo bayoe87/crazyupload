@@ -40,6 +40,7 @@ ytdlp_update.activate()  # harus sebelum yt_dlp di-import di mana pun
 import db  # noqa: E402
 import keys  # noqa: E402
 import brand  # noqa: E402
+import layouts  # noqa: E402
 import pipeline  # noqa: E402
 import scheduler  # noqa: E402
 import styles  # noqa: E402
@@ -1978,6 +1979,39 @@ def universal_file(name: str):
     if not p:
         raise HTTPException(404, "template tidak ada")
     return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
+
+
+# ---------- editor layout visual (browser eksternal) ----------
+
+@app.get("/layout-editor")
+def layout_editor_page():
+    return FileResponse(Path(__file__).parent / "layout_editor.html",
+                        media_type="text/html; charset=utf-8")
+
+
+def _layout_tpl(name: str) -> str:
+    p = brand.universal_path(name)
+    if not p:
+        raise HTTPException(404, "template tidak ada")
+    return p.name
+
+
+@app.get("/api/layouts/{name}")
+def layout_get(name: str):
+    tpl = _layout_tpl(name)
+    return {"template": tpl, "defaults": layouts.DEFAULTS,
+            "elements": layouts.get(tpl)}
+
+
+@app.post("/api/layouts/{name}")
+async def layout_save(name: str, request: Request):
+    tpl = _layout_tpl(name)
+    try:
+        body = await request.json()
+    except Exception:  # noqa: BLE001
+        raise HTTPException(400, "body JSON tidak valid") from None
+    elements = (body or {}).get("elements") if isinstance(body, dict) else None
+    return {"template": tpl, "elements": layouts.save(tpl, elements or {})}
 
 
 # ---------- Template Frame 9:16: background template & preset branding ----------

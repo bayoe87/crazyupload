@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Klipku — Editor Layout Template</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font:13px/1.4 "Segoe UI",system-ui,sans-serif; background:#14161a; color:#e8e8e8; display:flex; flex-direction:column; height:100vh; }
+  header { display:flex; gap:10px; align-items:center; padding:10px 14px; background:#1c1f26; border-bottom:1px solid #2c303a; flex-wrap:wrap; }
+  header select, header button { background:#262a33; color:#e8e8e8; border:1px solid #3a4050; border-radius:6px; padding:6px 10px; font:inherit; }
+  header button { cursor:pointer; } header button:hover { background:#333947; }
+  header button.primary { background:#b8860b; border-color:#b8860b; color:#111; font-weight:600; }
+  header button.primary:hover { background:#d4a017; }
+  #status { margin-left:auto; color:#8fd18f; min-width:120px; text-align:right; }
+  main { flex:1; display:flex; min-height:0; }
+  #stageWrap { flex:1; overflow:auto; display:flex; align-items:flex-start; justify-content:center; padding:16px; }
+  #canvas { position:relative; width:1080px; height:1920px; transform-origin:top left; background:#000; box-shadow:0 0 0 1px #333, 0 8px 30px #000c; flex:none; }
+  #canvas img.tplbg { position:absolute; inset:0; width:1080px; height:1920px; pointer-events:none; }
+  .el { position:absolute; cursor:grab; user-select:none; }
+  .el.dragging { cursor:grabbing; z-index:50; }
+  .el .tag { position:absolute; top:-20px; left:0; font-size:11px; background:#b8860b; color:#111; padding:1px 6px; border-radius:4px; white-space:nowrap; font-weight:600; }
+  .el .txt { position:absolute; white-space:nowrap; }
+  .el.sel { outline:2px dashed #b8860b; outline-offset:2px; }
+  .el.sel .txt { outline:1px solid #b8860b88; }
+  #title_box { background:#ffffffcc; border:2px dashed #b8860b; }
+  #title_box .rz { position:absolute; right:-6px; bottom:-6px; width:14px; height:14px; background:#b8860b; border-radius:3px; cursor:nwse-resize; }
+  aside { width:280px; background:#1c1f26; border-left:1px solid #2c303a; padding:14px; overflow:auto; }
+  aside h3 { margin:0 0 10px; font-size:13px; color:#b8860b; }
+  aside label { display:block; margin:10px 0 3px; color:#9aa0ad; font-size:11px; text-transform:uppercase; letter-spacing:.04em; }
+  aside input[type=number], aside input[type=text], aside input[type=color] { width:100%; background:#262a33; color:#e8e8e8; border:1px solid #3a4050; border-radius:6px; padding:6px 8px; font:inherit; }
+  aside input[type=color] { height:34px; padding:2px; }
+  aside input[type=range] { width:100%; }
+  aside .row { display:flex; gap:8px; } aside .row > div { flex:1; }
+  #hint { color:#7c8494; font-size:11px; margin-top:14px; }
+  .kbd { background:#262a33; border:1px solid #3a4050; border-radius:4px; padding:0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>Editor Layout</strong>
+  <select id="tplSel"></select>
+  <button id="btnLoad">Muat</button>
+  <button id="btnSave" class="primary">Simpan</button>
+  <button id="btnReset">Reset ke Default</button>
+  <span id="status"></span>
+</header>
+<main>
+  <div id="stageWrap"><div id="canvas"></div></div>
+  <aside>
+    <h3 id="propTitle">Properti</h3>
+    <div id="props"><p style="color:#7c8494">Klik elemen di kanvas untuk mengatur.</p></div>
+    <div id="hint">
+      Koordinat dalam satuan desain <span class="kbd">1080×1920</span>.<br>
+      Drag untuk pindah · Tarik kotak kuning di kanan-bawah kotak judul untuk resize.<br>
+      Ukuran font (fs) dalam px @tinggi 1920.<br>
+      Teks yang tampil adalah <b>dummy</b> — saat render dipakai teks asli klip.
+    </div>
+  </aside>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const TOK = new URLSearchParams(location.search).get('t') || '';
+const api = p => p + (p.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(TOK);
+const canvas = $('#canvas'), stageWrap = $('#stageWrap');
+let SCALE = 1, defaults = {}, elements = {}, selected = null, tplName = '';
+
+const LABELS = { src_name:'Nama channel sumber', title:'Judul', title_box:'Kotak judul',
+  chan_youtube:'Channel · YouTube', chan_facebook:'Channel · Facebook',
+  chan_instagram:'Channel · Instagram', chan_tiktok:'Channel · TikTok' };
+const elDivs = {};
+
+function cur(key){ return { ...(defaults[key]||{}), ...(elements[key]||{}) }; }
+
+function fit(){
+  const pad = 32;
+  const k = Math.min((stageWrap.clientWidth-pad)/1080, (stageWrap.clientHeight-pad)/1920, 1);
+  SCALE = k;
+  canvas.style.transform = `scale(${k})`;
+  stageWrap.style.width = (1080*k+pad)+'px';
+  stageWrap.style.height = (1920*k+pad)+'px';
+  stageWrap.style.alignItems='flex-start'; stageWrap.style.justifyContent='flex-start';
+  stageWrap.style.display='block';
+  stageWrap.scrollLeft = Math.max(0,(stageWrap.scrollWidth-stageWrap.clientWidth)/2);
+  stageWrap.scrollTop = 0;
+  renderAll();
+}
+addEventListener('resize', fit);
+
+function renderAll(){
+  canvas.querySelectorAll('.el').forEach(e=>e.remove());
+  for (const k in elDivs) delete elDivs[k];
+  for (const key of Object.keys(defaults)){
+    const d = cur(key);
+    const el = document.createElement('div');
+    el.className = 'el' + (key==='title_box'?' boxel':'');
+    el.dataset.key = key;
+    const isBox = key==='title_box';
+    el.style.left = d.x+'px'; el.style.top = d.y+'px';
+    if (isBox){ el.style.width=d.w+'px'; el.style.height=d.h+'px'; }
+    const tag = document.createElement('div'); tag.className='tag'; tag.textContent=LABELS[key]||key;
+    el.appendChild(tag);
+    if (!isBox){
+      const t = document.createElement('div'); t.className='txt';
+      t.textContent = d.text || '';
+      t.style.fontSize = (d.fs||40)+'px';
+      t.style.fontFamily = 'Poppins, "Segoe UI", sans-serif';
+      t.style.fontWeight = '700';
+      t.style.color = d.color || '#fff';
+      t.style.textShadow = '2px 2px 0 #000, -1px -1px 0 #000';
+      t.style.transformOrigin = 'top left';
+      el.appendChild(t);
+      // anchor visual: an7 top-left default; title an5 center
+      if (key==='title'){ t.style.transform='translate(-50%,-50%)'; t.style.left='50%'; t.style.top='50%'; }
+    }
+    if (isBox){
+      const rz=document.createElement('div'); rz.className='rz'; el.appendChild(rz);
+      rz.addEventListener('pointerdown', ev=>startResize(ev,key));
+    }
+    el.addEventListener('pointerdown', ev=>startDrag(ev,key));
+    el.addEventListener('click', ()=>select(key));
+    canvas.appendChild(el); elDivs[key]=el;
+  }
+  if (selected) select(selected, true);
+}
+
+function toDesign(ev){
+  const r = canvas.getBoundingClientRect();
+  return { x:(ev.clientX-r.left)/SCALE, y:(ev.clientY-r.top)/SCALE };
+}
+function startDrag(ev,key){
+  if (ev.target.classList.contains('rz')) return;
+  ev.preventDefault(); select(key);
+  const d0 = toDesign(ev), c0 = {...cur(key)};
+  const el = elDivs[key]; el.classList.add('dragging');
+  const move = e=>{
+    const p = toDesign(e);
+    elements[key] = {...elements[key], x:Math.round(Math.max(0,Math.min(1080,c0.x+p.x-d0.x))),
+                              y:Math.round(Math.max(0,Math.min(1920,c0.y+p.y-d0.y)))};
+    renderAll();
+  };
+  const up = ()=>{ removeEventListener('pointermove',move); removeEventListener('pointerup',up); el.classList.remove('dragging'); propsRefresh(); };
+  addEventListener('pointermove',move); addEventListener('pointerup',up);
+}
+function startResize(ev,key){
+  ev.preventDefault(); ev.stopPropagation(); select(key);
+  const d0=toDesign(ev), c0={...cur(key)};
+  const move=e=>{ const p=toDesign(e);
+    elements[key]={...elements[key],
+      w:Math.round(Math.max(80,Math.min(1080,c0.w+p.x-d0.x))),
+      h:Math.round(Math.max(60,Math.min(1920,c0.h+p.y-d0.y)))};
+    renderAll(); };
+  const up=()=>{removeEventListener('pointermove',move);removeEventListener('pointerup',up);propsRefresh();};
+  addEventListener('pointermove',move);addEventListener('pointerup',up);
+}
+
+function select(key, keepProps){
+  selected = key;
+  Object.values(elDivs).forEach(e=>e.classList.remove('sel'));
+  if (elDivs[key]) elDivs[key].classList.add('sel');
+  if (!keepProps) propsRefresh();
+}
+function propsRefresh(){
+  const p = $('#props');
+  if (!selected){ p.innerHTML='<p style="color:#7c8494">Klik elemen di kanvas untuk mengatur.</p>'; $('#propTitle').textContent='Properti'; return; }
+  const d = cur(selected), isBox = selected==='title_box';
+  $('#propTitle').textContent = LABELS[selected]||selected;
+  const num=(id,lab,val)=>`<div><label>${lab}</label><input type="number" id="${id}" value="${Math.round(val)}"></div>`;
+  p.innerHTML = `
+    <div class="row">${num('pX','X',d.x)}${num('pY','Y',d.y)}</div>
+    ${isBox?`<div class="row">${num('pW','Lebar',d.w)}${num('pH','Tinggi',d.h)}</div>`:''}
+    ${!isBox?`
+    <label>Ukuran font (fs)</label><input type="range" id="pFs" min="10" max="200" value="${d.fs||40}">
+    <div class="row"><div><label>Teks (preview)</label><input type="text" id="pText" value="${(d.text||'').replace(/"/g,'&quot;')}"></div>
+    <div><label>Warna</label><input type="color" id="pColor" value="${d.color||'#ffffff'}"></div></div>`:''}
+    <div class="row" style="margin-top:12px"><button id="pReset" style="flex:1">Reset elemen ini</button></div>`;
+  const bind=(id,fn)=>{const e=$( '#'+id); if(e) e.addEventListener('change',()=>{fn(e); renderAll(); propsRefresh();});};
+  bind('pX',e=>elements[selected]={...elements[selected],x:+e.value});
+  bind('pY',e=>elements[selected]={...elements[selected],y:+e.value});
+  if(isBox){ bind('pW',e=>elements[selected]={...elements[selected],w:+e.value}); bind('pH',e=>elements[selected]={...elements[selected],h:+e.value}); }
+  else{
+    const fs=$('#pFs'); fs.addEventListener('input',()=>{elements[selected]={...elements[selected],fs:+fs.value}; renderAll();});
+    bind('pText',e=>elements[selected]={...elements[selected],text:e.value});
+    bind('pColor',e=>elements[selected]={...elements[selected],color:e.value});
+  }
+  $('#pReset').addEventListener('click',()=>{delete elements[selected]; renderAll(); propsRefresh(); status('Elemen direset');});
+}
+
+async function loadTemplates(){
+  const r = await fetch(api('/templates/universal'),{headers:{'X-Klipku-Token':TOK}});
+  const j = await r.json();
+  const sel=$('#tplSel'); sel.innerHTML='';
+  (j.templates||[]).forEach(t=>{const o=document.createElement('option');o.value=t.id;o.textContent=t.name;sel.appendChild(o);});
+  if(!sel.options.length){ status('Tidak ada template'); return; }
+  tplName=sel.value; await loadLayout();
+}
+async function loadLayout(){
+  const r=await fetch(api('/api/layouts/'+encodeURIComponent(tplName)),{headers:{'X-Klipku-Token':TOK}});
+  if(!r.ok){status('Gagal memuat ('+r.status+')');return;}
+  const j=await r.json(); defaults=j.defaults||{}; elements=j.elements||{}; selected=null;
+  // pasang gambar template
+  let img=canvas.querySelector('img.tplbg');
+  if(!img){img=document.createElement('img');img.className='tplbg';canvas.prepend(img);}
+  img.src=api('/templates/universal/'+encodeURIComponent(tplName)+'/file');
+  status('Layout dimuat'); renderAll();
+}
+async function saveLayout(){
+  const r=await fetch(api('/api/layouts/'+encodeURIComponent(tplName)),{method:'POST',
+    headers:{'X-Klipku-Token':TOK,'Content-Type':'application/json'},
+    body:JSON.stringify({elements})});
+  status(r.ok?'Tersimpan ✓':'Gagal simpan ('+r.status+')');
+  if(r.ok){const j=await r.json(); elements=j.elements||{}; renderAll(); if(selected)propsRefresh();}
+}
+function status(t){$('#status').textContent=t;}
+$('#tplSel').addEventListener('change',e=>{tplName=e.target.value; loadLayout();});
+$('#btnLoad').addEventListener('click',loadLayout);
+$('#btnSave').addEventListener('click',saveLayout);
+$('#btnReset').addEventListener('click',()=>{elements={};renderAll();propsRefresh();status('Default (belum disimpan — klik Simpan untuk menghapus override)');});
+canvas.addEventListener('pointerdown',e=>{if(e.target===canvas||e.target.classList.contains('tplbg')){selected=null;Object.values(elDivs).forEach(x=>x.classList.remove('sel'));propsRefresh();}});
+loadTemplates(); fit();
+</script>
+</body>
+</html>
