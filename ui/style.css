@@ -552,6 +552,16 @@ button.danger {
 button.danger:not(:disabled):hover { background: rgba(251, 113, 133, 0.25); }
 button.sm { padding: 6px 12px; font-size: 13px; border-radius: 8px; }
 
+/* CTA besar untuk aksi per-video (Download Momen dkk) — mengikuti --accent tema */
+button.tool-cta {
+  width: 100%;
+  padding: 15px 22px;
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: var(--r-ctl);
+}
+
 .back { background: none; color: var(--muted); padding: 0; margin-bottom: 12px; font-size: 13px; }
 .back:hover { color: var(--text-strong); }
 
