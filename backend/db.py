@@ -347,7 +347,8 @@ DEFAULT_SETTINGS = {
     "cookies_browser": "firefox",
     "theme": "dark",
     "welcome_seen": False,
-    "groq_model_order": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"],
+    "groq_model_order": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b",
+                         "openai/gpt-oss-20b", "allam-2-7b"],
 }
 
 

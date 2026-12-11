@@ -2546,7 +2546,7 @@ $('check-groq-models').onclick = async () => {
 };
 
 // ---------- Urutan model cadangan Groq (naik/turun) ----------
-const GROQ_ORDER_DEFAULT = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+const GROQ_ORDER_DEFAULT = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'allam-2-7b'];
 let groqOrderDraft = [];
 
 function renderGroqOrder(saved) {
@@ -2557,7 +2557,8 @@ function renderGroqOrder(saved) {
   groqOrderDraft.forEach((m, i) => {
     const row = el('div', { class: 'groq-order-row' });
     row.append(el('span', { class: 'groq-order-num' }, `${i + 1}.`));
-    row.append(el('span', { class: 'groq-order-name' }, m));
+    row.append(el('span', { class: 'groq-order-name' },
+      m.toLowerCase().includes('allam') ? `${m} — kualitas lebih rendah` : m));
     const up = el('button', { class: 'ghost xs', type: 'button', title: 'Naik' }, '▲');
     const dn = el('button', { class: 'ghost xs', type: 'button', title: 'Turun' }, '▼');
     up.disabled = i === 0;

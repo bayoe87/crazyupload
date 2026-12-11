@@ -166,10 +166,44 @@ def windows(units, limit=WINDOW_WORDS):
 
 def parse_json(text):
     text = re.sub(r"^```(?:json)?|```$", "", text.strip(), flags=re.M).strip()
-    i, j = text.find("{"), text.rfind("}")
-    if i < 0 or j < 0:
+    i = text.find("{")
+    if i < 0:
         raise ValueError("tidak ada JSON")
-    return json.loads(text[i:j + 1])
+    # Pindai kurung kurawal seimbang (ignorir '{' di dalam string)
+    depth = 0
+    in_str = False
+    esc = False
+    for j in range(i, len(text)):
+        ch = text[j]
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return json.loads(text[i:j + 1])
+    # JSON terpotong (tidak pernah ketemu kurung penutup): coba tambal di
+    # ujung '}' / ']' terakhir yang utuh
+    for end in (text.rfind("}"), text.rfind("]")):
+        if end <= i:
+            continue
+        base = text[i:end + 1].rstrip().rstrip(",")
+        for suffix in ("]}", "}}", "]}", "}]", "]", "}",
+        ):
+            try:
+                return json.loads(base + suffix)
+            except Exception:  # noqa: BLE001
+                continue
+    raise ValueError("JSON terpotong / tidak valid")
 
 
 class AuthError(RuntimeError):
@@ -577,7 +611,8 @@ def _is_rate_limit(msg) -> bool:
 
 # Urutan model cadangan default (sesuai limits akun Groq): utama -> cadangan 1 -> cadangan 2.
 # Pengguna bisa mengubah urutannya di Pengaturan (disimpan sebagai settings.groq_model_order).
-GROQ_MODEL_ORDER_DEFAULT = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b", "openai/gpt-oss-20b"]
+GROQ_MODEL_ORDER_DEFAULT = ["qwen/qwen3.8-27b", "openai/gpt-oss-120b",
+                            "openai/gpt-oss-20b", "allam-2-7b"]  # allam = cadangan terakhir, kualitas lebih rendah
 
 
 def _configured_model_order() -> list[str]:
@@ -662,22 +697,45 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
     emit("log", text=f"Groq chunked: {len(chunks)} blok @±{int(CHUNK_S / 60)} menit "
                      f"(tumpang tindih {int(CHUNK_OVERLAP_S)} dtk)")
     cands = []
-    stats = []  # (index, ok, jumlah_kandidat_atau_error)
+    stats = []  # (index, ok, jumlah_kandidat_atau_error, model, catatan)
     retried_blocks = 0
+    relaxed_retries = 0
     t0 = time.time()
     model_chain = _groq_model_chain(model, job)
     if len(model_chain) > 1:
         emit("log", text="Model cadangan siap: " + ", ".join(model_chain[1:]))
     mi = 0  # indeks model aktif di model_chain (bergeser saat fallback)
+    # File log jawaban mentah AI per blok — untuk audit "0 kandidat"
+    raw_log_path = None
+    try:
+        from config import DATA
+        log_dir = DATA / "logs"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        raw_log_path = log_dir / f"detect_chunks_{int(time.time())}.log"
+        raw_log_path.write_text("", encoding="utf-8")
+    except Exception:  # noqa: BLE001
+        raw_log_path = None
+
+    def _dump_raw(tag, model_used, raw):
+        if raw_log_path:
+            try:
+                with open(raw_log_path, "a", encoding="utf-8") as f:
+                    f.write(f"\n===== {tag} | model={model_used} | "
+                            f"{time.strftime('%Y-%m-%d %H:%M:%S')} =====\n{raw[:8000]}\n")
+            except Exception:  # noqa: BLE001
+                pass
+
+    # usage[model] = [jml_request_ok, estimasi_token_masuk, estimasi_token_keluar, jml_kena_limit]
+    usage = {}
     for ci, (c0, c1) in enumerate(chunks):
         if time.time() - t0 > CHUNK_AI_BUDGET_S:
             emit("log", text=f"Batas waktu AI ({int(CHUNK_AI_BUDGET_S)} dtk) tercapai — "
                              f"{len(chunks) - ci} blok terakhir dilewati.")
-            stats.append((ci, False, "batas waktu AI", "-"))
+            stats.append((ci, False, "batas waktu AI", "-", "gagal"))
             break
         sub = [u for u in units if c0 <= (u["s"] + u["e"]) / 2 <= c1]
         if not sub:
-            stats.append((ci, True, 0, "-"))
+            stats.append((ci, True, 0, "-", ""))
             continue
         lines = _compact_lines(sub)
         body = "\n".join(f"[{int(s)}] {t}" for s, _e, t in lines)
@@ -707,20 +765,33 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
                 try:
                     raw = chat("groq", m, key, CHUNK_SYSTEM, user, job,
                                timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1)
-                    data = parse_json(raw)
-                    used_model = m
-                    break
                 except (AuthError, Cancelled):
                     raise
                 except Exception as e:  # noqa: BLE001  satu blok gagal: catat, lanjut blok lain
                     last_err = e
+                    u = usage.setdefault(m, [0, 0, 0, 0])
                     if _is_rate_limit(e):
+                        u[3] += 1
                         did_retry = True
                         emit("log", text=f"Blok {ci + 1}/{len(chunks)}: {m} kena limit "
                                          f"— langsung coba model berikutnya")
                         continue
                     all_limited = False
                     break
+                # Chat berhasil — estimasi token & simpan jawaban mentah
+                u = usage.setdefault(m, [0, 0, 0, 0])
+                u[0] += 1
+                u[1] += (len(CHUNK_SYSTEM) + len(user)) // 4
+                u[2] += len(raw) // 4
+                _dump_raw(f"Blok {ci + 1} utama", m, raw)
+                try:
+                    data = parse_json(raw)
+                except Exception as pe:  # noqa: BLE001
+                    last_err = pe
+                    all_limited = False
+                    break
+                used_model = m
+                break
             if data is not None or not all_limited or last_err is None:
                 break
             wait = _retry_after_seconds(str(last_err)) or 15.0
@@ -735,17 +806,55 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
         if ci < len(chunks) - 1:
             time.sleep(1.2)  # jeda kecil antar blok agar tidak membebani kuota
         if data is None:
-            stats.append((ci, False, str(last_err)[:150], "-"))
+            stats.append((ci, False, str(last_err)[:150], "-", "gagal"))
             emit("log", text=f"Blok {ci + 1}/{len(chunks)} gagal: {last_err}")
             continue
-        n0 = len(cands)
-        for c in (data.get("clips") or []):
+        clips_raw = data.get("clips") or []
+        block_cands = []
+        for c in clips_raw:
             cand = _cand_from_ai(c, units, total_dur, lo, hi, heatmap)
             if cand:
-                cands.append(cand)
-        stats.append((ci, True, len(cands) - n0, used_model))
-        emit("log", text=f"Blok {ci + 1}/{len(chunks)} ({used_model}): "
-                         f"{len(cands) - n0} kandidat")
+                block_cands.append(cand)
+        note = ""
+        if not clips_raw:
+            note = "AI menjawab kosong"
+            emit("log", text=f"Blok {ci + 1}/{len(chunks)} ({used_model}): "
+                             f"AI menjawab kosong — tidak ada kandidat")
+        elif not block_cands:
+            note = "jawaban gagal dibaca"
+            emit("log", text=f"Blok {ci + 1}/{len(chunks)} ({used_model}): "
+                             f"AI memberi {len(clips_raw)} kandidat tapi semua tidak valid "
+                             f"— jawaban mentah ada di {raw_log_path}")
+        # Blok 0 kandidat → coba ulang SEKALI dengan syarat lebih longgar
+        if not block_cands and time.time() - t0 < CHUNK_AI_BUDGET_S + 120:
+            relaxed_retries += 1
+            user2 = user + ("\n\nPENTING: Jangan biarkan kosong — pilih momen terbaik "
+                            "yang tersedia walau tidak sempurna; skor boleh lebih rendah.")
+            try:
+                raw2 = chat("groq", used_model, key, CHUNK_SYSTEM, user2, job,
+                            timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1)
+                u = usage.setdefault(used_model, [0, 0, 0, 0])
+                u[0] += 1
+                u[1] += (len(CHUNK_SYSTEM) + len(user2)) // 4
+                u[2] += len(raw2) // 4
+                _dump_raw(f"Blok {ci + 1} longgar", used_model, raw2)
+                data2 = parse_json(raw2)
+                block_cands = [c for c in
+                               (_cand_from_ai(x, units, total_dur, lo, hi, heatmap)
+                                for x in (data2.get("clips") or [])) if c]
+                if block_cands:
+                    emit("log", text=f"Blok {ci + 1}/{len(chunks)}: retry longgar "
+                                     f"berhasil — {len(block_cands)} kandidat")
+                    note += " (terselamatkan retry longgar)"
+            except (AuthError, Cancelled):
+                raise
+            except Exception as e2:  # noqa: BLE001
+                emit("log", text=f"Blok {ci + 1}/{len(chunks)}: retry longgar gagal ({e2})")
+        cands.extend(block_cands)
+        stats.append((ci, True, len(block_cands), used_model, note))
+        if block_cands:
+            emit("log", text=f"Blok {ci + 1}/{len(chunks)} ({used_model}): "
+                             f"{len(block_cands)} kandidat")
 
     emit("progress", stage="detect", pct=85, detail="Menyusun daftar klip")
     cands.sort(key=lambda c: c["score_total"], reverse=True)
@@ -764,6 +873,12 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
         reasons.append(f"{len(fail_blocks)} blok gagal ({fail_blocks[-1][2]})")
     if ok_blocks and ai_total < max(4, clip_count // 2):
         reasons.append(f"AI hanya mengembalikan {ai_total} kandidat dari {len(ok_blocks)} blok")
+    empty_n = sum(1 for s in stats if len(s) > 4 and s[4] == "AI menjawab kosong")
+    bad_n = sum(1 for s in stats if len(s) > 4 and s[4] == "jawaban gagal dibaca")
+    if empty_n:
+        reasons.append(f"{empty_n} blok dijawab kosong oleh AI")
+    if bad_n:
+        reasons.append(f"{bad_n} blok jawaban AI gagal dibaca")
     if not ok_blocks:
         reasons.append("semua blok gagal dihubungi AI")
 
@@ -776,15 +891,23 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
     fill_n = len(chosen) - ai_n
     emit("progress", stage="detect", pct=100)
     model_use = {}
-    for _ci, ok, _n, m in stats:
-        if ok and m and m != "-":
-            model_use[m] = model_use.get(m, 0) + 1
+    for s in stats:
+        if s[1] and s[3] and s[3] != "-":
+            model_use[s[3]] = model_use.get(s[3], 0) + 1
+    if usage:
+        emit("log", text="Perkiraan pemakaian — " + "; ".join(
+            f"{m}: {v[0]} req, ~{v[1] // 1000}rb token masuk / {v[2] // 1000}rb keluar"
+            + (f", {v[3]}x kena limit" if v[3] else "")
+            for m, v in usage.items()))
     if model_use:
-        emit("log", text="Model dipakai per blok: "
-                         + ", ".join(f"{m}×{n}" for m, n in model_use.items()))
+        emit("log", text="Model dipakai per blok: " + ", ".join(
+            f"{m}{' (kualitas lebih rendah)' if 'allam' in m.lower() else ''}×{n}"
+            for m, n in model_use.items()))
     emit("log", text=f"Ditemukan {len(chosen)} dari {clip_count} klip "
                      f"({ai_n} dari AI, {fill_n} pengisi heatmap, "
-                     f"{retried_blocks} blok diulang)"
+                     f"{retried_blocks} blok diulang"
+                     + (f", {relaxed_retries} blok coba ulang longgar" if relaxed_retries else "")
+                     + ")"
                      + (f" — {'; '.join(reasons)}" if reasons else ""))
     return chosen[:clip_count]
 
