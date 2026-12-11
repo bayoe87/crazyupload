@@ -520,6 +520,8 @@ class SessionIn(BaseModel):
     creator_logo: str | None = None
     logo_size: float | None = None
     channel_names: dict | None = None
+    brand_color: str | None = None
+    brand_size: float | None = None
     sub_font: str | None = None
     sub_size: int | None = None
     sub_color: str | None = None

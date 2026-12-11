@@ -856,6 +856,8 @@ $('run').onclick = async () => {
       creator_logo: UNI.logoPath || null,
       logo_size: UNI.logoPath ? (Number($('uni-logo-size')?.value || 60) / 100) : null,
       channel_names: uniChannelNames(),
+      brand_color: UNI.brandColor || null,
+      brand_size: UNI.brandSize ? Number(UNI.brandSize) : null,
       resolution: $('res').value,
       language: $('lang').value || null,
       subtitle_on: $('subs').checked,
@@ -2685,7 +2687,8 @@ function fillFontSelects() {
 
 // ---------- Template Universal: pratinjau 9:16 & pengaturan ----------
 
-const UNI = { template: '', logoPath: '', fx: 'normal', templates: [] };
+const UNI = { template: '', logoPath: '', fx: 'normal', templates: [],
+  brandColor: '', brandSize: '' };
 // 16 template bingkai tipografi judul (kunci = backend render.py _fx_title_items)
 const UNI_FX = [
   ['normal', 'Normal', '<span class="tf tf-normal tf-dark"><span class="tf-l">AJE G</span></span>'],
@@ -2821,6 +2824,25 @@ async function loadUniversal() {
     });
   }
   uniFillChannels();
+  const bc = $('uni-brand-color'), bs = $('uni-brand-size');
+  if (bc) {
+    UNI.brandColor = localStorage.getItem('cu_brand_color') || '';
+    bc.value = UNI.brandColor;
+    bc.onchange = () => {
+      UNI.brandColor = bc.value;
+      localStorage.setItem('cu_brand_color', UNI.brandColor);
+      drawUniPreview();
+    };
+  }
+  if (bs) {
+    UNI.brandSize = localStorage.getItem('cu_brand_size') || '';
+    bs.value = UNI.brandSize;
+    bs.onchange = () => {
+      UNI.brandSize = bs.value;
+      localStorage.setItem('cu_brand_size', UNI.brandSize);
+      drawUniPreview();
+    };
+  }
   drawUniPreview();
 }
 
@@ -2899,8 +2921,48 @@ function imgLuma(img, er, ir) {
 
 // Terapkan kelas kontras ke elemen teks: gelap → putih+outline hitam,
 // terang → hitam #111 + outline putih. null (tak terbaca) → putih aman.
+// ukuran font nama channel — mirror _brand_fs di backend/render.py
+function brandFs(text, availW, dh, fy, baseFs) {
+  const m = Number(UNI.brandSize) || 0;
+  if (m > 0) return Math.max(10, Math.round(m * fy));
+  const norm = 1920 / Math.max(1, dh);
+  const fit = (availW * norm) / Math.max(1, (text || 'x').length) / 0.55;
+  const hi = Math.max(baseFs * 1.8, 57.6);
+  return Math.max(10, Math.round(Math.min(hi, fit) * fy));
+}
+
+// badge ikon platform: warna kontras latar (atau warna manual), huruf lawannya
+function applyBadgeContrast(badgeEl, imgEl) {
+  if (!badgeEl || !imgEl) return;
+  const mc = (UNI.brandColor || '').trim();
+  let bg, fg;
+  if (mc) {
+    bg = mc;
+    const r = parseInt(mc.slice(1, 3), 16), g = parseInt(mc.slice(3, 5), 16), b = parseInt(mc.slice(5, 7), 16);
+    fg = (0.299 * r + 0.587 * g + 0.114 * b) / 255 < 0.5 ? '#111' : '#fff';
+  } else {
+    const l = imgLuma(imgEl, badgeEl.getBoundingClientRect(), imgEl.getBoundingClientRect());
+    const light = l !== null && l >= 140;
+    bg = light ? '#111111' : '#FFFFFF';
+    fg = light ? '#FFFFFF' : '#111111';
+  }
+  badgeEl.style.background = bg;
+  badgeEl.style.color = fg;
+}
+
 function applyChanContrast(textEl, imgEl) {
   if (!textEl || !imgEl) return;
+  const mc = (UNI.brandColor || '').trim();
+  textEl.classList.remove('ct-light', 'ct-dark', 'ct-manual');
+  textEl.style.color = '';
+  if (mc) {
+    // override manual: stroke dipilih dari luminance warna itu
+    const r = parseInt(mc.slice(1, 3), 16), g = parseInt(mc.slice(3, 5), 16), b = parseInt(mc.slice(5, 7), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    textEl.classList.add('ct-manual', lum < 0.5 ? 'cm-d' : 'cm-l');
+    textEl.style.color = mc;
+    return;
+  }
   const l = imgLuma(imgEl, textEl.getBoundingClientRect(), imgEl.getBoundingClientRect());
   const light = l !== null && l >= 140;
   textEl.classList.toggle('ct-light', light);
@@ -2998,8 +3060,11 @@ function drawUniPreview() {
     const sp = el('span', { style: `left:${dx}px;top:${dy}px;` }, v);
     soc.append(sp);
     applyChanContrast(sp, bgImg);
+    sp.style.fontSize = `${brandFs(v, 390, DH, DH / 1920, 28)}px`;
   });
-  applyChanContrast($('uni-chan'), bgImg);
+  const chEl = $('uni-chan');
+  if (chEl) chEl.style.fontSize = `${brandFs(chan, 620, DH, DH / 1920, 32)}px`;
+  applyChanContrast(chEl, bgImg);
 }
 
 // ---------- Overlay viral (Face 9:16 / Blur BG / Landscape) ----------
@@ -3088,21 +3153,28 @@ function drawViralPreview() {
   soc.innerHTML = '';
   const creditBg = isBlur ? $('vf-bgblur') : $('vf-img');
   const socBg = isBlur ? $('vf-bgblur') : (isGaming ? $('vf-game') : $('vf-img'));
+  const chanUp = ($('vf-chan').textContent || '').trim();
+  const cvH = isLand ? 1080 : 1920;
+  const fyV = cvH / 1920;
+  $('vf-chan').style.fontSize = `${brandFs(chanUp, isLand ? 1100 : 560, cvH, fyV, 30)}px`;
   applyChanContrast(document.querySelector('.vf-credit-t i'), creditBg);
   applyChanContrast($('vf-chan'), creditBg);
   (isBlur ? VF_SOC_BLUR : VF_SOC).forEach(([k, badge, bcol, x, y]) => {
     void x; void y; // Landscape: posisi diatur CSS flex (static), lainnya inline
     const v = ($(`uni-ch-${k}`) && $(`uni-ch-${k}`).value || '').trim();
     const item = el('div', { class: 'vs-item', style: `left:${x}px;top:${y}px;` },
-      el('span', { class: 'vs-badge', style: `background:${bcol};` }, badge));
+      el('span', { class: 'vs-badge' }, badge));
     if (v) {
       const nm = el('span', { class: 'vs-name' }, v);
+      nm.style.fontSize = `${brandFs(v, 320, cvH, fyV, 26)}px`;
       item.append(nm);
       soc.append(item);
       applyChanContrast(nm, socBg);
+      applyBadgeContrast(item.querySelector('.vs-badge'), socBg);
       return;
     }
     soc.append(item);
+    applyBadgeContrast(item.querySelector('.vs-badge'), socBg);
   });
 }
 

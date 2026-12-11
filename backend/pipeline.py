@@ -359,6 +359,15 @@ def create_session(params: dict) -> dict:
         clean = {k: v for k, v in clean.items() if v}
         if clean:
             title_style["channels"] = clean
+    bc = str(params.get("brand_color") or "").strip()
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", bc):
+        title_style["brand_color"] = bc
+    try:
+        bs = float(params.get("brand_size") or 0)
+        if 8 <= bs <= 160:
+            title_style["brand_size"] = bs
+    except (TypeError, ValueError):
+        pass
     sub_font = str(params.get("sub_font") or "").strip()[:80]
     sub_size = params.get("sub_size")
     sub_color = str(params.get("sub_color") or "").strip()

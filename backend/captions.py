@@ -146,6 +146,16 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         f"Style: BrandSm,Poppins SemiBold,{max(14, round(36 * scale))},&HCCFFFFFF,&HCCFFFFFF,"
         f"&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,{max(2, round(6 * scale))},"
         f"{max(1, round(3 * scale))},5,60,60,0,1\n")
+    # style_def opsional per item brand — diperlukan untuk drawing \p1 karena
+    # override warna inline (\1c/\3c) diabaikan libass pada vektor.
+    extra_styles = ""
+    if brand:
+        seen = set()
+        for b in brand:
+            sd = b.get("style_def")
+            if sd and sd not in seen:
+                seen.add(sd)
+                extra_styles += sd + "\n"
 
     head = (
         "[Script Info]\nScriptType: v4.00+\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
@@ -155,7 +165,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         "Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, "
         "MarginR, MarginV, Encoding\n"
         + cap_style
-        + title_style + wm_style + brand_style + "\n"
+        + title_style + wm_style + brand_style + extra_styles + "\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     lines = []
