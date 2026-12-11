@@ -413,6 +413,7 @@ def create_session(params: dict) -> dict:
         "output_dest": str(params.get("output_dest") or "folder")[:20],
         "urls": raw_urls if len(raw_urls) > 1 else [],
         "title_style": title_style,
+        "auto_full": 1 if params.get("auto_full") else 0,
     }
     db.update("sessions", sid, {"opts": json.dumps(opts)})
     _jobs[sid] = Job()
@@ -465,8 +466,95 @@ def queue_variant(vid, attempt):
     _q.put(("variant", vid, {"attempt": attempt}))
 
 
+def _clip_needs_review(c: dict) -> bool:
+    """Mode otomatis: klip 'ragu' -> daftar Perlu dicek (tidak dihitung siap upload).
+
+    Ragu = hasil retry longgar AI, pengisi heatmap/otomatis, atau skor rendah."""
+    if c.get("loose_retry"):
+        return True
+    reason = str(c.get("reason") or "").lower()
+    if "pengisi otomatis" in reason or "heatmap" in reason:
+        return True
+    try:
+        if int(c.get("score_total") or 0) < 55:
+            return True
+    except (TypeError, ValueError):
+        pass
+    return False
+
+
+def _auto_summary(sid: str) -> dict:
+    """Ringkasan mode otomatis: siap upload / perlu dicek / gagal (+ alasan)."""
+    clips = db.all_("SELECT status, needs_review, error, hook_title, rank FROM clips "
+                    "WHERE session_id=? ORDER BY rank", (sid,))
+    ready = review = failed = 0
+    reasons = []
+    for c in clips:
+        if c["status"] == "failed":
+            failed += 1
+            r = (c.get("error") or "gagal render").strip()
+            reasons.append(f"#{c['rank']}: {r[:120]}")
+        elif c["status"] == "done":
+            if c.get("needs_review"):
+                review += 1
+            else:
+                ready += 1
+    return {"ready": ready, "review": review, "failed": failed,
+            "total": len(clips), "fail_reasons": reasons[:10]}
+
+
+def _auto_done_report(sid: str):
+    """Emit + log ringkasan akhir untuk sesi mode otomatis."""
+    try:
+        summ = _auto_summary(sid)
+    except Exception:  # noqa: BLE001
+        return
+    emit(sid, "auto_done", **summ)
+    log_line(sid, f"Mode otomatis selesai: {summ['ready']} siap upload, "
+                  f"{summ['review']} perlu dicek, {summ['failed']} gagal.")
+    for r in summ["fail_reasons"]:
+        log_line(sid, f"  Gagal {r}")
+
+
+def _resume_auto_sessions():
+    """Saat app dibuka ulang: lanjutkan sesi mode-otomatis yang belum selesai."""
+    try:
+        rows = db.all_("SELECT id, stage, opts FROM sessions "
+                       "WHERE stage IN ('queued','fetch','transcribe','detect','render')")
+    except Exception:  # noqa: BLE001
+        return
+    for r in rows:
+        try:
+            opts = json.loads(r["opts"] or "{}")
+        except Exception:  # noqa: BLE001
+            opts = {}
+        if not opts.get("auto_full"):
+            continue
+        sid = r["id"]
+        with _jobs_lock:
+            if sid in _jobs:
+                continue
+            _jobs[sid] = Job()
+        if r["stage"] == "render":
+            unfinished = [c["id"] for c in db.all_(
+                "SELECT id FROM clips WHERE session_id=? AND status != 'done'", (sid,))]
+            if not unfinished:
+                db.update("sessions", sid, {"stage": "done", "error": None})
+                with _jobs_lock:
+                    _jobs.pop(sid, None)
+                continue
+            _q.put(("render", sid, {"clip_ids": unfinished}))
+            emit(sid, "stage", stage="render")
+            log_line(sid, "Dilanjutkan otomatis setelah aplikasi dibuka ulang.")
+        else:
+            _q.put(("pipeline", sid, opts))
+            emit(sid, "stage", stage="queued")
+            log_line(sid, "Dilanjutkan otomatis setelah aplikasi dibuka ulang.")
+
+
 def start_worker():
     threading.Thread(target=_worker, name="klipku-worker", daemon=True).start()
+    threading.Thread(target=_resume_auto_sessions, name="klipku-resume", daemon=True).start()
 
 
 # ---------- worker ----------
@@ -723,8 +811,8 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     clip_row = (
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-        "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
 
     def _score(chosen, key, default=80):
@@ -746,7 +834,9 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
             0, reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
             opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
             opts.get("hook_clip_on", 0), clip_segs[0]["s"],
-            json.dumps(clip_segs, ensure_ascii=False), fo_json, db.now(), db.now()),
+            json.dumps(clip_segs, ensure_ascii=False), fo_json,
+            1 if _clip_needs_review({"reason": reason, "score_total": avg_sc}) else 0,
+            db.now(), db.now()),
         )
     else:
         # Mode multi-link biasa: 1 klip per segmen (momen) dari tiap link.
@@ -762,7 +852,9 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
                 opts["resolution"], ch, "pending", opts["caption_style_id"], opts["title_overlay"],
                 opts.get("hook_clip_on", 0), seg["s"],
-                json.dumps([seg], ensure_ascii=False), fo_json, db.now(), db.now()),
+                json.dumps([seg], ensure_ascii=False), fo_json,
+                1 if _clip_needs_review(chosen) else 0,
+                db.now(), db.now()),
             )
     log_line(sid, f"Multi-Link siap: {len(picks)} klip dari {len(sources)} sumber ({total_dur:.1f} dtk total, {len(merged_words)} kata)")
     _maybe_translate_clips(sid, s, opts, merged_words, total_dur, job)
@@ -873,15 +965,16 @@ def _run_pipeline(sid, opts, job: Job):
         db.exec_(
             "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
             "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-            "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
              c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
              json.dumps(c.get("title_options") or [], ensure_ascii=False),
              opts["format"],
              opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", opts["caption_style_id"],
              opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
-             json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json, db.now(), db.now()),
+             json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json,
+             1 if _clip_needs_review(c) else 0, db.now(), db.now()),
         )
     log_line(sid, f"Momen ditemukan: {len(found)}")
     _maybe_translate_clips(sid, s, opts, tr["words"], info["duration"], job)
@@ -1187,6 +1280,11 @@ def _run_render(sid, clip_ids, job: Job, info=None):
         db.update("sessions", sid, {"stage": "done", "error": None})
         emit(sid, "stage", stage="done", failed=0)
         log_line(sid, "Selesai.")
+    try:
+        if json.loads(s.get("opts") or "{}").get("auto_full"):
+            _auto_done_report(sid)
+    except Exception as _ae:  # noqa: BLE001
+        log_line(sid, f"Ringkasan mode otomatis dilewati: {_ae}")
     _dedupe_failed_sessions(sid)
 
 

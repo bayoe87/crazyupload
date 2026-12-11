@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('klipku', {
   pickImage: () => ipcRenderer.invoke('dialog:pickImage'),
   pickFonts: () => ipcRenderer.invoke('dialog:pickFonts'),
   relaunch: () => ipcRenderer.invoke('app:relaunch'),
+  setPowerSave: (on) => ipcRenderer.invoke(on ? 'power:hold' : 'power:release'),
+  notify: (title, body) => ipcRenderer.invoke('notify:show', title, body),
   openSocialLogin: (platform, accountId) => ipcRenderer.invoke('social:openLogin', platform, accountId),
   onSocialConnected: (cb) => ipcRenderer.on('social:connected', (_e, d) => cb(d)),
   // path asli file yang di-drag ke jendela (Electron 32+)

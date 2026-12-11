@@ -1,6 +1,6 @@
 // Klipku Custom Edition - proses utama Electron.
 // Menjalankan backend Python (embeddable / standalone) di 127.0.0.1 dengan port acak + token acak.
-const { app, BrowserWindow, ipcMain, shell, dialog, clipboard } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, clipboard, powerSaveBlocker, Notification } = require('electron');
 const { spawn } = require('child_process');
 const crypto = require('crypto');
 const net = require('net');
@@ -140,6 +140,31 @@ ipcMain.handle('dialog:pickFonts', async () => {
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('app:relaunch', () => { stopBackend(); app.relaunch(); app.exit(0); });
+
+// Anti-sleep selama antrean jalan + notifikasi Windows untuk mode otomatis.
+let powerId = null;
+ipcMain.handle('power:hold', () => {
+  if (powerId == null) {
+    try { powerId = powerSaveBlocker.start('prevent-display-sleep'); } catch { powerId = -1; }
+  }
+  return powerId;
+});
+ipcMain.handle('power:release', () => {
+  if (powerId != null && powerId !== -1) {
+    try { powerSaveBlocker.stop(powerId); } catch { /* abaikan */ }
+  }
+  powerId = null;
+  return true;
+});
+ipcMain.handle('notify:show', (_e, title, body) => {
+  try {
+    if (!Notification.isSupported()) return false;
+    const n = new Notification({ title: String(title || 'Klipku'), body: String(body || '') });
+    n.on('click', () => { if (mainWin) { if (mainWin.isMinimized()) mainWin.restore(); mainWin.focus(); } });
+    n.show();
+    return true;
+  } catch { return false; }
+});
 
 // ---------- Login sosmed via Chrome/Edge asli (tanpa Playwright, lolos keamanan Google) ----------
 const SOCIAL_URLS = {

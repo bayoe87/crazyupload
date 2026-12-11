@@ -843,6 +843,8 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
                                (_cand_from_ai(x, units, total_dur, lo, hi, heatmap)
                                 for x in (data2.get("clips") or [])) if c]
                 if block_cands:
+                    for _c in block_cands:
+                        _c["loose_retry"] = True
                     emit("log", text=f"Blok {ci + 1}/{len(chunks)}: retry longgar "
                                      f"berhasil — {len(block_cands)} kandidat")
                     note += " (terselamatkan retry longgar)"

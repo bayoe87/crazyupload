@@ -103,6 +103,7 @@ CREATE TABLE clips (
   source_channel TEXT,                -- nama channel/uploader video sumber (yt-dlp)
   status        TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
+  needs_review  INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1)), -- mode otomatis: klip ragu -> daftar Perlu dicek
   error         TEXT,
   output_path   TEXT,
   thumb_path    TEXT,

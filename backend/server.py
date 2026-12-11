@@ -925,6 +925,11 @@ def get_session(sid: str):
             }
     s["result_dir"] = str(pipeline.result_dir(s))
     s["progress"] = pipeline.last_progress(sid)
+    try:
+        if json.loads(s.get("opts") or "{}").get("auto_full"):
+            s["auto_summary"] = pipeline._auto_summary(sid)
+    except Exception:  # noqa: BLE001
+        pass
     return s
 
 

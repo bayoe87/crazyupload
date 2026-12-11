@@ -3010,6 +3010,12 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   border: 1px solid rgba(250,204,21,0.35); padding: 1px 6px;
   border-radius: 999px; flex: none;
 }
+.edt-pick-meta .review-badge {
+  font-size: 9px; font-weight: 700; letter-spacing: .02em;
+  background: rgba(248,113,113,0.14); color: #f87171;
+  border: 1px solid rgba(248,113,113,0.4); padding: 1px 6px;
+  border-radius: 999px; flex: none;
+}
 .ez-left .ez-main { flex: 1; }
 .ez-thcard .ez-opts { flex: 1; width: auto; min-width: 245px; }
 .ez-list { width: 155px; flex: none; max-height: 328px; }

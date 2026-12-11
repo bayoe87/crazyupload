@@ -208,11 +208,13 @@ async function loadProcess() {
     };
     const focus = details.find(isRunning) || details[0];
     if (focus) syncProcProgress(focus);
+    if (window.klipku) klipku.setPowerSave(details.some(isRunning));
     for (const d of details) {
       const clips = d.clips || [];
       const stage = d.stage || d.status || 'queued';
       const running = clips.some((c) => ['pending', 'rendering', 'tracking'].includes(c.status)) ||
         ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(stage);
+      autoNotifyCheck(d);
       const card = el('div', { class: 'proc-card' });
       const head = el('div', { class: 'pc-head' });
       head.append(
@@ -221,6 +223,12 @@ async function loadProcess() {
         el('span', { class: `st-chip st-${stage}` }, PROC_STAGE_LABEL[stage] || stage || '?'),
       );
       card.append(head);
+      if (d.auto_summary) {
+        const sm = d.auto_summary;
+        card.append(el('div', { class: 'hint mt-s' },
+          `Otomatis: ${sm.ready} siap upload · ${sm.review} perlu dicek · ${sm.failed} gagal` +
+          (sm.fail_reasons && sm.fail_reasons.length ? ` — ${sm.fail_reasons[0]}` : '')));
+      }
       const prog = d.progress;
       const pctShown = prog && prog.pct != null ? prog.pct : null;
       if (running) {
@@ -868,6 +876,7 @@ $('run').onclick = async () => {
       hook_clip_on: $('hook-clip').checked,
       prompt: focusPrompt(),
       compile_mode: compile,
+      auto_full: $('auto-full') ? $('auto-full').checked : false,
       transcribe_mode: trChoice.get() || 'groq',
       ...titleStyleOpts(),
       ...subStyleOpts(),
@@ -891,6 +900,53 @@ $('run').onclick = async () => {
   } finally {
     submitting = false;
     updateRunButton();
+  }
+}
+
+// Mode otomatis penuh: pengingat tetap nyala + notifikasi + bunyi saat selesai/gagal
+(function initAutoFull() {
+  const cb = $('auto-full');
+  if (!cb) return;
+  cb.checked = localStorage.getItem('klipku_auto_full') === '1';
+  cb.addEventListener('change', () => localStorage.setItem('klipku_auto_full', cb.checked ? '1' : '0'));
+  if (window.klipku) klipku.setPowerSave(false); // pastikan tidak tertinggal dari sesi sebelumnya
+})();
+
+let _beepCtx = null;
+function _beep(freq = 880, dur = 0.15, type = 'sine', vol = 0.18, when = 0) {
+  try {
+    _beepCtx = _beepCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = _beepCtx.currentTime + when;
+    const o = _beepCtx.createOscillator();
+    const g = _beepCtx.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(_beepCtx.destination);
+    o.start(t); o.stop(t + dur + 0.02);
+  } catch { /* audio diblokir browser */ }
+}
+const AUTO_NOTIFIED = new Set(); // "sid:stage" yang sudah dinotifikasi
+function autoNotifyCheck(d) {
+  let opts = {};
+  try { opts = JSON.parse(d.opts || '{}'); } catch { /* abaikan */ }
+  if (!opts.auto_full) return;
+  const key = `${d.id}:${d.stage}`;
+  if (AUTO_NOTIFIED.has(key)) return;
+  AUTO_NOTIFIED.add(key);
+  const sum = d.auto_summary || {};
+  const title = d.title || d.source_url || 'Video';
+  if (d.stage === 'done') {
+    const msg = `${sum.ready ?? '?'} siap upload, ${sum.review ?? '?'} perlu dicek, ${sum.failed ?? '?'} gagal`;
+    if (window.klipku && klipku.notify) klipku.notify('Klipku — Selesai', `${title}: ${msg}`);
+    else if (window.Notification) { try { new Notification('Klipku — Selesai', { body: `${title}: ${msg}` }); } catch {} }
+    _beep(880, 0.18); _beep(1174, 0.28, 'sine', 0.18, 0.18);
+    toast(`Mode otomatis selesai — ${msg}.`);
+  } else if (d.stage === 'error') {
+    const msg = String(d.error || 'kesalahan tidak diketahui').slice(0, 140);
+    if (window.klipku && klipku.notify) klipku.notify('Klipku — Gagal', `${title}: ${msg}`);
+    else if (window.Notification) { try { new Notification('Klipku — Gagal', { body: `${title}: ${msg}` }); } catch {} }
+    _beep(220, 0.4, 'sawtooth', 0.12); _beep(180, 0.4, 'sawtooth', 0.12, 0.15);
   }
 };
 
@@ -1416,6 +1472,7 @@ function renderEditStrip() {
     card.append(el('div', { class: 'edt-pick-meta' },
       el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
       /pengisi otomatis/i.test(c.reason || '') ? el('span', { class: 'hint auto-badge' }, 'Otomatis') : null,
+      c.needs_review ? el('span', { class: 'hint review-badge', title: 'Mode otomatis: skor rendah / hasil coba ulang / pengisi heatmap — periksa sebelum upload' }, 'Perlu dicek') : null,
       el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`)));
     box.append(card);
   }
