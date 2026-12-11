@@ -2027,7 +2027,7 @@ async def layout_save(name: str, request: Request):
 
 # ---------- aksi per-video tanpa render (download / transkrip / momen) ----------
 
-_TOOL_KINDS = {"download", "transcribe", "moments"}
+_TOOL_KINDS = {"download", "transcribe", "moments", "full"}
 
 
 class ToolIn(BaseModel):

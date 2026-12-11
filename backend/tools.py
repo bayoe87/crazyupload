@@ -77,8 +77,8 @@ def _ensure_audio(url, work, job, ev):
     return meta["path"], meta
 
 
-def _ensure_transcript(url, work, job, ev, language):
-    """Transkrip audio -> dict tr; cache ke transcript.json."""
+def _transcribe_src(src: Path, dur: float, work: Path, job, ev, language):
+    """Transkrip satu file media -> dict tr; cache ke transcript.json."""
     tf = work / "transcript.json"
     if tf.is_file():
         try:
@@ -88,23 +88,28 @@ def _ensure_transcript(url, work, job, ev, language):
                 return tr
         except Exception:  # noqa: BLE001
             pass
-    audio, meta = _ensure_audio(url, work, job, ev)
-    dur = float((meta or {}).get("duration") or 0) or _probe_duration(audio)
     st = db.get_settings()
     mode = st.get("transcribe_mode") or "groq"
     if mode == "offline":
         from whisper_local import transcribe_offline
-        tr = transcribe_offline(audio, dur, st.get("whisper_model") or "small",
+        tr = transcribe_offline(src, dur, st.get("whisper_model") or "small",
                                 language, job, ev)
     else:
         import transcribe
-        tr = transcribe.transcribe_groq(audio, dur, work, keys.get("groq"),
+        tr = transcribe.transcribe_groq(src, dur, work, keys.get("groq"),
                                         language, job, ev)
     try:
         tf.write_text(json.dumps(tr, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001
         pass
     return tr
+
+
+def _ensure_transcript(url, work, job, ev, language):
+    """Transkrip audio hasil unduh -> dict tr; cache ke transcript.json."""
+    audio, meta = _ensure_audio(url, work, job, ev)
+    dur = float((meta or {}).get("duration") or 0) or _probe_duration(audio)
+    return _transcribe_src(audio, dur, work, job, ev, language)
 
 
 def _work(jid, kind, url, opts):
@@ -122,6 +127,39 @@ def _work(jid, kind, url, opts):
                             "channel": meta.get("channel"),
                             "file": str(meta["path"]),
                             "size_mb": round(meta["path"].stat().st_size / 1e6, 1)}
+        elif kind == "full":
+            # DOWNLOAD MOMEN: video penuh -> transkrip -> deteksi momen (satu job)
+            meta = fetch.download(url, work, "1080p", job, ev,
+                                  language=opts.get("language"))
+            src = meta["path"]
+            dur = _probe_duration(src)
+            tr = _transcribe_src(src, dur, work, job, ev, opts.get("language"))
+            st_g = db.get_settings()
+            provider = st_g.get("provider") or "groq"
+            model = st_g.get("model") or "llama-3.1-8b-instant"
+            import detect
+            found = detect.detect(
+                tr, dur, int(opts.get("clip_count") or 5),
+                str(opts.get("clip_duration") or "30-60"),
+                provider, model, keys.get(provider), job, ev,
+                heatmap=meta.get("heatmap") or [],
+                prompt=(opts.get("prompt") or "") or None)
+            moments = [{
+                "start_s": round(float(c.get("start_s") or 0), 2),
+                "end_s": round(float(c.get("end_s") or 0), 2),
+                "title": c.get("hook_title") or c.get("title") or "",
+                "score": c.get("score_total"),
+                "reason": c.get("reason") or "",
+            } for c in (found or [])]
+            st["result"] = {"ok": True, "title": meta.get("title"),
+                            "channel": meta.get("channel"),
+                            "file": str(src),
+                            "size_mb": round(src.stat().st_size / 1e6, 1),
+                            "duration": dur,
+                            "words": len(tr.get("words") or []),
+                            "language": tr.get("language"),
+                            "text": _tr_text(tr)[:8000],
+                            "count": len(moments), "moments": moments}
         else:
             language = opts.get("language")
             audio, meta = _ensure_audio(url, work, job, ev)

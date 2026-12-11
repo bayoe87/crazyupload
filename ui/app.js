@@ -744,7 +744,7 @@ const trChoice = choice('trprov', () => {});
 
 // ---------- aksi cepat per video: download / transkrip / momen ----------
 
-const TOOL_KIND = { 'tool-download': 'download', 'tool-transcribe': 'transcribe', 'tool-moments': 'moments' };
+const TOOL_KIND = { 'tool-full': 'full' };
 let toolPoll = null;
 let toolBusy = false;
 
@@ -771,6 +771,18 @@ function toolResultNode(st) {
   if (st.kind === 'download') {
     box.append(el('div', {}, `Video tersimpan: ${r.file}`));
     box.append(el('div', { class: 'hint' }, `${r.title || ''}${r.channel ? ' · ' + r.channel : ''} · ${r.size_mb} MB`));
+  } else if (st.kind === 'full') {
+    box.append(el('div', {}, `Video tersimpan: ${r.file}`));
+    box.append(el('div', { class: 'hint' },
+      `${r.title || ''}${r.channel ? ' · ' + r.channel : ''} · ${r.size_mb} MB · ${fmtToolTime(r.duration)} · ${r.words} kata`));
+    if (r.text) box.append(el('pre', { class: 'tool-text' }, r.text.slice(0, 2000)));
+    box.append(el('div', {}, `Ditemukan ${r.count} momen:`));
+    const ul = el('div', { class: 'tool-moments' });
+    (r.moments || []).forEach((m, i) => {
+      ul.append(el('div', { class: 'tool-moment' },
+        `${i + 1}. ${fmtToolTime(m.start_s)}–${fmtToolTime(m.end_s)}  ${m.title || '(tanpa judul)'}${m.score != null ? `  · skor ${m.score}` : ''}`));
+    });
+    box.append(ul);
   } else if (st.kind === 'transcribe') {
     box.append(el('div', {}, `Transkrip selesai: ${r.words} kata · ${fmtToolTime(r.duration)} · bahasa ${r.language || '-'}`));
     if (r.text) box.append(el('pre', { class: 'tool-text' }, r.text.slice(0, 3000)));
@@ -791,8 +803,9 @@ function renderToolOut(st) {
   if (!out) return;
   out.classList.remove('hidden');
   out.textContent = '';
+  const headLabel = { download: 'Download Video', transcribe: 'Transkrip', moments: 'Deteksi Momen', full: 'Download Momen' }[st.kind] || st.kind;
   const head = el('div', { class: 'tool-head' },
-    `${st.kind === 'download' ? 'Download Video' : st.kind === 'transcribe' ? 'Transkrip' : 'Deteksi Momen'} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`);
+    `${headLabel} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`);
   out.append(head);
   const log = (st.log || []).slice(-40);
   if (log.length) out.append(el('pre', { class: 'tool-log' }, log.join('\n')));
