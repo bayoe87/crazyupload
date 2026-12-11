@@ -2512,9 +2512,15 @@ function fillGmodel() {
     (settingsCache && settingsCache.providers && settingsCache.providers.groq &&
      settingsCache.providers.groq.models) || [];
   const cur = (settingsCache && settingsCache.settings && settingsCache.settings.model) || '';
+  const label = (m) => {
+    const low = m.toLowerCase();
+    if (low.includes('8b') || low.includes('20b') || low.includes('instant')) return `Hemat kuota · ${m}`;
+    if (low.includes('70b') || low.includes('27b') || low.includes('32b') || low.includes('maverick')) return `Lebih pintar · ${m}`;
+    return m;
+  };
   sel.innerHTML = '';
-  dyn.forEach((m) => sel.append(el('option', { value: m, selected: m === cur }, m)));
-  if (cur && !dyn.includes(cur)) sel.append(el('option', { value: cur, selected: true }, `${cur} (tersimpan)`));
+  dyn.forEach((m) => sel.append(el('option', { value: m, selected: m === cur }, label(m))));
+  if (cur && !dyn.includes(cur)) sel.append(el('option', { value: cur, selected: true }, `${label(cur)} (tersimpan)`));
   if (!sel.value && dyn.length) sel.value = dyn[0];
 }
 
