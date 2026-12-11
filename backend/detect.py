@@ -550,6 +550,157 @@ def _compile_heat_fallback(heatmap, total_dur, target_dur, units):
     }]
 
 
+CHUNK_S = 480.0          # ±8 menit per blok transkrip
+CHUNK_OVERLAP_S = 30.0   # tumpang tindih antar blok
+CHUNK_AI_BUDGET_S = 60.0 # total waktu AI untuk semua blok
+CHUNK_CALL_TIMEOUT_S = 12.0
+
+CHUNK_SYSTEM = FAST_SYSTEM + (
+    "\n\nBagian ini hanya sebagian dari video yang lebih panjang. "
+    "Berikan 3 sampai 5 kandidat terbaik dari bagian ini (jangan lebih dari 5)."
+)
+
+
+def _time_chunks(total_dur):
+    """Pecah durasi video menjadi blok ±CHUNK_S detik + overlap di tiap sambungan."""
+    out = []
+    s = 0.0
+    while s < total_dur - 1:
+        e = min(total_dur, s + CHUNK_S + CHUNK_OVERLAP_S)
+        out.append((s, e))
+        if e >= total_dur:
+            break
+        s += CHUNK_S
+    return out or [(0.0, total_dur)]
+
+
+def _cand_from_ai(c, units, total_dur, lo, hi, heatmap):
+    """Ubah 1 kandidat mentah dari AI menjadi dict klip (atau None bila invalid)."""
+    try:
+        s = float(c["start"]); e = float(c["end"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (0 <= s < e <= total_dur + 1):
+        return None
+    d = e - s
+    if d > hi:
+        e = s + hi
+    elif d < lo:
+        e = min(total_dur, s + lo)
+    if e - s < lo * 0.5:
+        return None
+    s = max(0.0, s); e = min(total_dur, e)
+    sc = {k: max(0, min(100, int(c.get(k, 50) or 50))) for k in ("hook", "flow", "value")}
+    base_total = sc["hook"] * 0.4 + sc["flow"] * 0.3 + sc["value"] * 0.3
+    heat = _heat_max(heatmap, s, e) if heatmap else 0.0
+    total = min(100, round(base_total * 0.80 + heat * 100 * 0.20)) if heat >= 0.60 else round(base_total)
+    peak_s = _heatmap_peak_s(heatmap, s, e) if heatmap else None
+    if peak_s is None:
+        peak_s = round(max(s, min(max(s, e - 5.0), s + (e - s) * 0.62)), 3)
+    return {
+        "start_s": round(s, 3), "end_s": round(e, 3),
+        "peak_s": peak_s, "heat_score": round(heat * 100),
+        "score_hook": sc["hook"], "score_flow": sc["flow"], "score_value": sc["value"],
+        "score_total": total,
+        "hook_title": (c.get("title") or _text_at(units, s))[:80].strip(),
+        "reason": (c.get("reason") or "")[:300],
+        "segments": [],
+    }
+
+
+def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key, job, emit,
+                         heatmap=None, prompt=None):
+    """Deteksi per-blok waktu (±8 mnt + overlap 30 dtk): tiap blok minta 3-5
+    kandidat beserta skor, lalu gabung semua kandidat, buang tumpang tindih,
+    ambil skor tertinggi sampai target tercapai."""
+    lo, hi = DURATIONS.get(clip_duration, DURATIONS["30-60"])
+    chunks = _time_chunks(total_dur)
+    emit("log", text=f"Groq chunked: {len(chunks)} blok @±{int(CHUNK_S / 60)} menit "
+                     f"(tumpang tindih {int(CHUNK_OVERLAP_S)} dtk)")
+    cands = []
+    stats = []  # (index, ok, jumlah_kandidat_atau_error)
+    t0 = time.time()
+    for ci, (c0, c1) in enumerate(chunks):
+        if time.time() - t0 > CHUNK_AI_BUDGET_S:
+            emit("log", text=f"Batas waktu AI ({int(CHUNK_AI_BUDGET_S)} dtk) tercapai — "
+                             f"{len(chunks) - ci} blok terakhir dilewati.")
+            stats.append((ci, False, "batas waktu AI"))
+            break
+        sub = [u for u in units if c0 <= (u["s"] + u["e"]) / 2 <= c1]
+        if not sub:
+            stats.append((ci, True, 0))
+            continue
+        lines = _compact_lines(sub)
+        body = "\n".join(f"[{int(s)}] {t}" for s, _e, t in lines)
+        focus = f"FOKUS MOMEN YANG DIMINTA: {prompt}\n" if prompt else ""
+        user = (
+            f"{focus}Bagian {ci + 1} dari {len(chunks)} (detik {int(c0)}–{int(c1)}). "
+            f"Durasi tiap klip {lo}-{hi} detik. Pilih 3-5 momen terbaik dari bagian ini.\n"
+            f"Rentang detik valid: 0 sampai {int(total_dur)}.\n\nTRANSKRIP:\n{body}"
+        )
+        emit("progress", stage="detect", pct=round(5 + ci * 80 / len(chunks), 1),
+             detail=f"AI membaca blok {ci + 1} dari {len(chunks)}")
+        data = None
+        last_err = None
+        for retry in range(2):  # retry khusus rate limit 429 dengan jeda lebih sabar
+            try:
+                raw = chat("groq", model, key, CHUNK_SYSTEM, user, job,
+                           timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=2)
+                data = parse_json(raw)
+                break
+            except (AuthError, Cancelled):
+                raise
+            except Exception as e:  # noqa: BLE001  satu blok gagal: catat, lanjut blok lain
+                last_err = e
+                if retry == 0 and ("429" in str(e) or "limit" in str(e).lower()):
+                    emit("log", text=f"Blok {ci + 1}/{len(chunks)} kena rate limit — "
+                                     f"tunggu 20 dtk lalu coba lagi")
+                    time.sleep(20)
+                    continue
+                break
+        if data is None:
+            stats.append((ci, False, str(last_err)[:150]))
+            emit("log", text=f"Blok {ci + 1}/{len(chunks)} gagal: {last_err}")
+            continue
+        n0 = len(cands)
+        for c in (data.get("clips") or []):
+            cand = _cand_from_ai(c, units, total_dur, lo, hi, heatmap)
+            if cand:
+                cands.append(cand)
+        stats.append((ci, True, len(cands) - n0))
+        emit("log", text=f"Blok {ci + 1}/{len(chunks)}: {len(cands) - n0} kandidat")
+
+    emit("progress", stage="detect", pct=85, detail="Menyusun daftar klip")
+    cands.sort(key=lambda c: c["score_total"], reverse=True)
+    chosen = []
+    for c in cands:
+        if all(c["end_s"] <= o["start_s"] or c["start_s"] >= o["end_s"] for o in chosen):
+            chosen.append(c)
+        if len(chosen) >= clip_count:
+            break
+
+    ok_blocks = [s for s in stats if s[1]]
+    fail_blocks = [s for s in stats if not s[1]]
+    ai_total = sum(n for _, _ok, n in ok_blocks)
+    reasons = []
+    if fail_blocks:
+        reasons.append(f"{len(fail_blocks)} blok gagal ({fail_blocks[-1][2]})")
+    if ok_blocks and ai_total < max(4, clip_count // 2):
+        reasons.append(f"AI hanya mengembalikan {ai_total} kandidat dari {len(ok_blocks)} blok")
+    if not ok_blocks:
+        reasons.append("semua blok gagal dihubungi AI")
+
+    if len(chosen) < clip_count:
+        emit("log", text=f"AI memberi {len(chosen)} momen — melengkapi {clip_count - len(chosen)} "
+                         f"klip dari heatmap YouTube + transkrip")
+        _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
+        reasons.append("sisanya diisi otomatis dari heatmap YouTube")
+    emit("progress", stage="detect", pct=100)
+    emit("log", text=f"Ditemukan {len(chosen)} dari {clip_count} klip"
+                     + (f" — {'; '.join(reasons)}" if reasons else ""))
+    return chosen[:clip_count]
+
+
 def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, job, emit,
                       heatmap=None, prompt=None):
     """Satu panggilan Groq saja: transkrip dipadatkan ~15 dtk/baris (<=12rb
@@ -644,8 +795,8 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
     # Groq non-kompilasi: 1 panggilan cepat + isi lokal (anti macet 429)
     if provider == "groq" and not compile_mode:
         prompt = (prompt or "").strip()[:300]
-        return _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key,
-                                 job, emit, heatmap=heatmap, prompt=prompt)
+        return _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key,
+                                    job, emit, heatmap=heatmap, prompt=prompt)
     win_limit = PROVIDER_WINDOW_WORDS.get(provider, WINDOW_WORDS)
     wins = windows(units, limit=win_limit)
     if provider == "groq":
