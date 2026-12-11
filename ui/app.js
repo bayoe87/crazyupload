@@ -798,18 +798,31 @@ function toolResultNode(st) {
   }
   return box;
 }
+function toolStatusNode(st) {
+  const box = el('div');
+  const headLabel = { download: 'Download Video', transcribe: 'Transkrip', moments: 'Deteksi Momen', full: 'Download Momen' }[st.kind] || st.kind;
+  box.append(el('div', { class: 'tool-head' },
+    `${headLabel} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`));
+  const log = (st.log || []).slice(-40);
+  if (log.length) box.append(el('pre', { class: 'tool-log' }, log.join('\n')));
+  box.append(toolResultNode(st));
+  return box;
+}
 function renderToolOut(st) {
   const out = $('tool-out');
-  if (!out) return;
-  out.classList.remove('hidden');
-  out.textContent = '';
-  const headLabel = { download: 'Download Video', transcribe: 'Transkrip', moments: 'Deteksi Momen', full: 'Download Momen' }[st.kind] || st.kind;
-  const head = el('div', { class: 'tool-head' },
-    `${headLabel} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`);
-  out.append(head);
-  const log = (st.log || []).slice(-40);
-  if (log.length) out.append(el('pre', { class: 'tool-log' }, log.join('\n')));
-  out.append(toolResultNode(st));
+  if (out) {
+    out.classList.remove('hidden');
+    out.textContent = '';
+    out.append(toolStatusNode(st));
+  }
+  // Panel yang sama juga tampil di halaman Proses selama job berjalan
+  const live = $('tool-live-body');
+  const panel = $('tool-live-panel');
+  if (live && panel) {
+    live.textContent = '';
+    live.append(toolStatusNode(st));
+    panel.classList.remove('hidden');
+  }
 }
 async function pollTool(jid) {
   try {
@@ -849,6 +862,7 @@ Object.entries(TOOL_KIND).forEach(([id, kind]) => {
                 prompt: (focusPrompt() || null) },
       });
       pollTool(r.job);
+      show('process'); // pindah ke halaman Proses — progres & hasil tampil di sana
     } catch (e) {
       toolBusy = false;
       document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = false; });
