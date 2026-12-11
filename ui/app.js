@@ -1413,6 +1413,7 @@ function renderEditStrip() {
     card.append(thumbBox);
     card.append(el('div', { class: 'edt-pick-meta' },
       el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
+      /pengisi otomatis/i.test(c.reason || '') ? el('span', { class: 'hint auto-badge' }, 'Otomatis') : null,
       el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`)));
     box.append(card);
   }

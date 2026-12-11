@@ -502,7 +502,7 @@ def _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap):
             "score_hook": 50, "score_flow": 50, "score_value": 50,
             "score_total": total,
             "hook_title": _text_at(units, s)[:80].strip(),
-            "reason": "Segmen lokal pengisi (AI kurang hasil)",
+            "reason": "Pengisi otomatis — segmen heatmap YouTube (AI kurang hasil)",
             "segments": [],
         })
     return chosen
@@ -557,7 +557,7 @@ CHUNK_CALL_TIMEOUT_S = 12.0
 
 CHUNK_SYSTEM = FAST_SYSTEM + (
     "\n\nBagian ini hanya sebagian dari video yang lebih panjang. "
-    "Berikan 3 sampai 5 kandidat terbaik dari bagian ini (jangan lebih dari 5)."
+    "Berikan jumlah kandidat terbaik yang diminta pada pesan user."
 )
 
 
@@ -633,9 +633,10 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
         lines = _compact_lines(sub)
         body = "\n".join(f"[{int(s)}] {t}" for s, _e, t in lines)
         focus = f"FOKUS MOMEN YANG DIMINTA: {prompt}\n" if prompt else ""
+        per_chunk = max(3, min(8, int((c1 - c0) / 60)))  # ~1 kandidat per menit blok
         user = (
             f"{focus}Bagian {ci + 1} dari {len(chunks)} (detik {int(c0)}–{int(c1)}). "
-            f"Durasi tiap klip {lo}-{hi} detik. Pilih 3-5 momen terbaik dari bagian ini.\n"
+            f"Durasi tiap klip {lo}-{hi} detik. Pilih {per_chunk} momen terbaik dari bagian ini.\n"
             f"Rentang detik valid: 0 sampai {int(total_dur)}.\n\nTRANSKRIP:\n{body}"
         )
         emit("progress", stage="detect", pct=round(5 + ci * 80 / len(chunks), 1),
@@ -690,13 +691,16 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
     if not ok_blocks:
         reasons.append("semua blok gagal dihubungi AI")
 
+    ai_n = len(chosen)
     if len(chosen) < clip_count:
         emit("log", text=f"AI memberi {len(chosen)} momen — melengkapi {clip_count - len(chosen)} "
                          f"klip dari heatmap YouTube + transkrip")
         _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap)
         reasons.append("sisanya diisi otomatis dari heatmap YouTube")
+    fill_n = len(chosen) - ai_n
     emit("progress", stage="detect", pct=100)
-    emit("log", text=f"Ditemukan {len(chosen)} dari {clip_count} klip"
+    emit("log", text=f"Ditemukan {len(chosen)} dari {clip_count} klip "
+                     f"({ai_n} dari AI, {fill_n} pengisi heatmap)"
                      + (f" — {'; '.join(reasons)}" if reasons else ""))
     return chosen[:clip_count]
 
