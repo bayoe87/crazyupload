@@ -750,7 +750,7 @@ function updateMoreSummary() {
   const label = d.includes('-') ? `${d.replace('-', '–')} dtk` : `${d} dtk`;
   const links = parseUrlLines();
   const multi = links.length > 1 && !filePath;
-  const compile = $('compile-mode').checked;
+  const compile = false; // mode kompilasi dinonaktifkan (tombol dihapus)
   $('count').disabled = compile;
   const n = Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5));
   const compileHint = $('compile-hint');
@@ -794,7 +794,6 @@ function resetCreateDefaults() {
   toast('Setelan dikembalikan ke default.');
 }
 $('create-reset') && ($('create-reset').onclick = resetCreateDefaults);
-$('compile-mode').addEventListener('change', updateMoreSummary);
 
 // ---------- kesiapan + tombol utama ----------
 
@@ -845,7 +844,7 @@ $('run').onclick = async () => {
   $('run').disabled = true;
   try {
     const multi = links.length > 1;
-    const compile = $('compile-mode').checked;
+    const compile = false; // mode kompilasi dinonaktifkan (tombol dihapus)
     const options = {
       url: url || null,
       urls: multi ? links : null,
@@ -882,7 +881,6 @@ $('run').onclick = async () => {
       : await api('/sessions', { method: 'POST', body: options });
     $('url').value = '';
     if ($('prompt')) $('prompt').value = '';
-    $('compile-mode').checked = false;
     updateMultilinkUi();
     setFile(null);
     if (s.siblings && s.siblings.length) {
