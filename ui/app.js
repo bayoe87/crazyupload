@@ -275,8 +275,7 @@ async function loadProcess() {
         );
         if (c.status === 'done' && c.output_path) {
           const open = el('button', { class: 'ghost xs', onclick: () => openSession(d.id) }, 'Buka');
-          const prev = el('button', { class: 'ghost xs', onclick: () => { currentClip = c.id; openEditor(c.id); } }, 'Preview');
-          row.append(open, prev);
+          row.append(open);
         } else if (c.status === 'failed') {
           const retry = el('button', { class: 'ghost xs', onclick: async () => {
             try { await api(`/clips/${c.id}/render`, { method: 'POST' }); toast('Render diulang.'); loadProcess(); }
@@ -1144,7 +1143,7 @@ function clipCard(c, running) {
     el('div', { class: 'meta' }, metaTxt),
     note ? el('div', { class: 'sub' }, note) : null,
     el('div', { class: 'actions' },
-      el('button', { class: 'primary sm', disabled: running, onclick: () => openEditor(c.id) }, 'Edit'),
+      el('button', { class: 'primary sm', disabled: running, onclick: () => openEdit(c.session_id, c.id) }, 'Edit'),
       c.output_path && isWeb ? el('a', { class: 'ghost sm', href: media(`/clips/${c.id}/video`), download: c.output_path.split('/').pop() }, 'Unduh MP4') : null,
       c.output_path && !isWeb ? el('button', { class: 'ghost sm', onclick: () => K.showItem(c.output_path) }, 'Tampilkan file') : null,
       c.status === 'failed' ? el('button', { class: 'ghost sm', disabled: running, onclick: () => rerenderClip(c) }, 'Render ulang') : null));
@@ -1421,7 +1420,7 @@ function pauseAllEditVideos() {
   });
 }
 
-async function openEdit(sid) {
+async function openEdit(sid, clipId) {
   let s;
   try { s = await api(`/sessions/${sid}`); } catch (e) { return toast(e.message, true); }
   EDT.sid = sid;
@@ -1436,7 +1435,8 @@ async function openEdit(sid) {
     EDT.subs = !!ref.subtitle_on;
     EDT.styleId = ref.caption_style_id || null;
   }
-  EDT.active = (done[0] || EDT.clips[0] || {}).id || null;
+  const want = clipId && EDT.clips.find((x) => x.id === clipId);
+  EDT.active = (want || done[0] || EDT.clips[0] || {}).id || null;
   EDT.uniTpl = '';
   try {
     const fo = JSON.parse((ref && ref.format_options) || '{}');
