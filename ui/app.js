@@ -1486,6 +1486,7 @@ function hvSessionCol(s) {
         [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null,
          `${s.done_count || 0} klip`].filter(Boolean).join(' · '))),
     statusChip(s),
+    el('button', { class: 'primary hv-edit-btn', onclick: () => openEdit(s.id) }, 'Edit'),
     el('button', { class: 'ghost sm', onclick: () => openSession(s.id) }, 'Detail'),
     del);
   const clipsBox = el('div', { class: 'hv-clips' });

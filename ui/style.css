@@ -1145,6 +1145,7 @@ button.xs { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
 .hv-col-title { font-weight: 700; font-size: 15px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .hv-col-title:hover { color: var(--accent); }
 .hv-col-head .hint { margin-top: 2px; }
+.hv-edit-btn { padding: 10px 22px; font-size: 14px; font-weight: 700; letter-spacing: 0.03em; flex: none; }
 .hv-col .st { font-size: 12px; padding: 4px 10px; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: var(--muted); white-space: nowrap; flex: none; }
 .hv-col .st.done { background: var(--ok-soft); color: var(--ok); }
 .hv-col .st.error, .hv-col .st.cancelled { background: var(--bad-soft); color: #fecdd3; }
