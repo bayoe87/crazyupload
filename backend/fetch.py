@@ -1,8 +1,10 @@
 """Tahap fetch: unduh dari URL dengan yt-dlp (paket Python) atau pakai file lokal."""
+import json
 import re
+import subprocess
 from pathlib import Path
 
-from config import BIN
+from config import BIN, FFPROBE
 from proc import Cancelled
 
 RES_HEIGHT = {"720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}
@@ -218,6 +220,153 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
             "channel": (info.get("channel") or info.get("uploader") or "").strip()}
 
 
+def _cookie_opts(cookies_mode: str, cookies_browser: str, cookies_file, work: Path) -> dict:
+    opts = {}
+    legacy = work.parent.parent / "cookies.txt"
+    if cookies_mode == "file" and cookies_file and Path(cookies_file).is_file():
+        opts["cookiefile"] = str(cookies_file)
+    elif cookies_mode == "browser" and cookies_browser in COOKIES_BROWSERS:
+        opts["cookiesfrombrowser"] = (cookies_browser,)
+    elif legacy.is_file():
+        opts["cookiefile"] = str(legacy)
+    return opts
+
+
+def _dl_opts(work: Path, outtmpl: str, extra: dict | None = None) -> dict:
+    opts = {
+        "outtmpl": outtmpl,
+        "ffmpeg_location": str(BIN),
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "socket_timeout": 45,
+        "retries": 15,
+        "fragment_retries": 15,
+        "file_access_retries": 8,
+        "concurrent_fragment_downloads": 4,
+        "continuedl": True,
+        "buffersize": 1024 * 1024,
+        "http_chunk_size": 10 * 1024 * 1024,
+        "overwrites": False,
+    }
+    if extra:
+        opts.update(extra)
+    return opts
+
+
+def _parse_heatmap(info: dict) -> list:
+    heatmap = []
+    for h in (info.get("heatmap") or []):
+        try:
+            s_, e_, v_ = float(h["start_time"]), float(h["end_time"]), float(h["value"])
+            if e_ > s_:
+                heatmap.append({"s": round(s_, 2), "e": round(e_, 2), "v": round(max(0.0, min(1.0, v_)), 3)})
+        except (KeyError, TypeError, ValueError):
+            continue
+    return heatmap
+
+
+def download_audio(url: str, work: Path, job, emit, language: str | None = None,
+                   cookies_mode: str = "off", cookies_browser: str = "firefox",
+                   cookies_file: Path | None = None) -> dict:
+    """Unduh AUDIO saja (kualitas cukup untuk transkrip) — jauh lebih kecil dari video penuh."""
+    import yt_dlp
+
+    def hook(d):
+        if job.cancelled.is_set():
+            raise Cancelled()
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            if total:
+                got = d.get("downloaded_bytes", 0)
+                emit("progress", stage="fetch", pct=round(got * 100 / total, 1),
+                     detail=f"Mengunduh audio · {got / 1e6:.1f} dari {total / 1e6:.1f} MB")
+
+    opts = _dl_opts(work, str(work / "source_audio.%(ext)s"), {
+        "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio/best",
+        "progress_hooks": [hook],
+    })
+    opts.update(_cookie_opts(cookies_mode, cookies_browser, cookies_file, work))
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            path = Path(ydl.prepare_filename(info))
+    except Cancelled:
+        raise
+    except Exception as e:  # noqa: BLE001
+        if job.cancelled.is_set():
+            raise Cancelled() from None
+        raise RuntimeError(_friendly_download_error(str(e), cookies_mode, cookies_browser)) from None
+    if not path.exists():
+        cands = sorted(work.glob("source_audio.*"), key=lambda p: p.stat().st_size, reverse=True)
+        if not cands:
+            raise RuntimeError("Download audio selesai tapi file tidak ditemukan")
+        path = cands[0]
+    duration = info.get("duration")
+    try:  # durasi kontainer lebih akurat daripada metadata extractor
+        p = subprocess.run(
+            [str(FFPROBE), "-v", "error", "-show_entries", "format=duration",
+             "-of", "json", str(path)],
+            capture_output=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if p.returncode == 0:
+            duration = float(json.loads(p.stdout)["format"]["duration"]) or duration
+    except Exception:  # noqa: BLE001
+        pass
+    return {"path": path, "bytes": path.stat().st_size,
+            "title": info.get("title") or "video",
+            "duration": duration,
+            "heatmap": _parse_heatmap(info),
+            "channel": (info.get("channel") or info.get("uploader") or "").strip()}
+
+
+def download_section(url: str, work: Path, name: str, start_s: float, end_s: float,
+                     resolution: str, job, emit, language: str | None = None,
+                     cookies_mode: str = "off", cookies_browser: str = "firefox",
+                     cookies_file: Path | None = None) -> dict:
+    """Unduh HANYA potongan [start_s, end_s] detik dari video (yt-dlp download-sections)."""
+    import yt_dlp
+
+    def hook(d):
+        if job.cancelled.is_set():
+            raise Cancelled()
+        if d.get("status") == "downloading":
+            total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+            if total:
+                got = d.get("downloaded_bytes", 0)
+                emit("progress", stage="fetch_clips", pct=round(got * 100 / total, 1),
+                     detail=f"Mengunduh potongan · {got / 1e6:.1f} dari {total / 1e6:.1f} MB")
+
+    span = max(0.5, float(end_s) - float(start_s))
+    opts = _dl_opts(work, str(work / f"{name}.%(ext)s"), {
+        "format": build_format(resolution, language),
+        "merge_output_format": "mp4",
+        "download_sections": [f"*{max(0.0, float(start_s)):.2f}-{float(start_s) + span:.2f}"],
+        "progress_hooks": [hook],
+    })
+    opts.update(_cookie_opts(cookies_mode, cookies_browser, cookies_file, work))
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+            path = Path(ydl.prepare_filename(info))
+            if path.suffix.lower() != ".mp4":
+                mp4 = path.with_suffix(".mp4")
+                if mp4.exists():
+                    path = mp4
+    except Cancelled:
+        raise
+    except Exception as e:  # noqa: BLE001
+        if job.cancelled.is_set():
+            raise Cancelled() from None
+        raise RuntimeError(_friendly_download_error(str(e), cookies_mode, cookies_browser)) from None
+    if not path.exists():
+        cands = sorted(work.glob(f"{name}.*"), key=lambda p: p.stat().st_size, reverse=True)
+        if not cands:
+            raise RuntimeError(f"Download potongan {name} selesai tapi file tidak ditemukan")
+        path = cands[0]
+    return {"path": path, "bytes": path.stat().st_size}
+
+
 def probe_url(url: str, language: str | None = None, cookies_mode: str = "off",
               cookies_browser: str = "firefox", cookies_file=None) -> dict:
     """Metadata ringan untuk Pratinjau Instan (yt-dlp --dump-json tanpa download).
@@ -257,6 +406,8 @@ def probe_url(url: str, language: str | None = None, cookies_mode: str = "off",
             "thumbnail": str(info.get("thumbnail") or "")[:1000],
             "webpage_url": str(info.get("webpage_url") or u)[:1000],
             "extractor": str(info.get("extractor_key") or "")[:40],
+            "width": info.get("width"),
+            "height": info.get("height"),
         }
     except Exception as e:  # noqa: BLE001
         # fallback oEmbed YouTube (cepat, tanpa yt-dlp)

@@ -25,7 +25,7 @@ import db
 import keys
 from config import COOKIES_FILE, DATA, DEFAULT_OUTPUT, FFMPEG
 from detect import detect, local_fallback
-from fetch import download, safe_name
+from fetch import download, download_audio, download_section, probe_url, safe_name
 from proc import Cancelled, Job, probe, replace_file
 from render import clip_segments, render_clip
 import styles
@@ -459,8 +459,31 @@ def render_again(session_id, clip_ids=None):
 
 def cancel(session_id):
     job = _jobs.get(session_id)
-    if job:
-        job.cancel()
+    if not job:
+        return
+    job.cancel()
+    # Paksa-final 10 dtk kemudian bila worker belum selesai — mis. macet di
+    # panggilan native (cv2/ffmpeg) yang tidak bisa mengecek flag batal.
+    t = threading.Timer(10.0, _force_cancel_session, args=(session_id, job))
+    t.daemon = True
+    t.start()
+
+
+def _force_cancel_session(sid, job):
+    """Bila worker belum selesai 10 dtk setelah Batalkan: bunuh proses anak
+    yang tersisa dan tetap tandai sesi Dibatalkan (thread worker adalah
+    daemon — bila ia bangun nanti, handler Cancelled menulis status yang sama)."""
+    try:
+        if _jobs.get(sid) is not job:
+            return  # sudah selesai atau sudah ada job baru (retry)
+        job.cancel()  # bunuh proses anak yang mungkin baru lahir
+        db.update("sessions", sid, {"stage": "cancelled", "error": None})
+        db.exec_("UPDATE clips SET status='cancelled' WHERE session_id=? "
+                 "AND status IN ('pending','tracking','rendering')", (sid,))
+        emit(sid, "stage", stage="cancelled")
+        log_line(sid, "Membatalkan dipaksa setelah 10 dtk — status Dibatalkan.")
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def queue_variant(vid, attempt):
@@ -584,37 +607,87 @@ def _worker():
                 _q.task_done()
             continue
         job = _jobs.get(sid) or Job()
+        stop_wd = threading.Event()
+        wd = threading.Thread(target=_stage_watchdog, args=(sid, job, stop_wd),
+                              name=f"klipku-wd-{sid[:6]}", daemon=True)
+        wd.start()
         try:
             if kind == "pipeline":
                 _run_pipeline(sid, opts, job)
             else:
                 _run_render(sid, opts.get("clip_ids"), job)
         except Cancelled:
-            db.update("sessions", sid, {"stage": "cancelled", "error": None})
-            db.exec_("UPDATE clips SET status='cancelled' WHERE session_id=? AND status IN ('pending','tracking','rendering')", (sid,))
-            emit(sid, "stage", stage="cancelled")
-            log_line(sid, "Dibatalkan.")
+            tmsg = getattr(job, "timeout_msg", None)
+            if tmsg:
+                db.update("sessions", sid, {"stage": "error", "error": tmsg})
+                emit(sid, "stage", stage="error", error=tmsg)
+                log_line(sid, f"ERROR: {tmsg}")
+            else:
+                db.update("sessions", sid, {"stage": "cancelled", "error": None})
+                db.exec_("UPDATE clips SET status='cancelled' WHERE session_id=? AND status IN ('pending','tracking','rendering')", (sid,))
+                emit(sid, "stage", stage="cancelled")
+                log_line(sid, "Dibatalkan.")
         except Exception as e:  # noqa: BLE001
-            msg = str(e) or e.__class__.__name__
-            low = msg.lower()
-            if "foreign key" in low or "integrityerror" in low:
-                msg = ("Data klip gagal disimpan karena referensi tidak valid "
-                       "(kemungkinan gaya subtitle sudah dihapus). Coba lagi — sistem kini "
-                       "otomatis memakai gaya default. Detail: " + msg[:160])
-            elif "no such table" in low or "no such column" in low:
-                msg = "Struktur database belum lengkap — restart aplikasi lalu coba lagi. Detail: " + msg[:160]
-            db.update("sessions", sid, {"stage": "error", "error": msg})
-            emit(sid, "stage", stage="error", error=msg)
-            log_line(sid, "ERROR " + msg + "\n" + traceback.format_exc()[-1500:])
+            if job.cancelled.is_set() and not getattr(job, "timeout_msg", None):
+                # Worker bangun dengan error biasa padahal user sudah membatalkan —
+                # status akhir tetap Dibatalkan, bukan Gagal.
+                db.update("sessions", sid, {"stage": "cancelled", "error": None})
+                db.exec_("UPDATE clips SET status='cancelled' WHERE session_id=? "
+                         "AND status IN ('pending','tracking','rendering')", (sid,))
+                emit(sid, "stage", stage="cancelled")
+                log_line(sid, "Dibatalkan.")
+            else:
+                msg = str(e) or e.__class__.__name__
+                low = msg.lower()
+                if "foreign key" in low or "integrityerror" in low:
+                    msg = ("Data klip gagal disimpan karena referensi tidak valid "
+                           "(kemungkinan gaya subtitle sudah dihapus). Coba lagi — sistem kini "
+                           "otomatis memakai gaya default. Detail: " + msg[:160])
+                elif "no such table" in low or "no such column" in low:
+                    msg = "Struktur database belum lengkap — restart aplikasi lalu coba lagi. Detail: " + msg[:160]
+                db.update("sessions", sid, {"stage": "error", "error": msg})
+                emit(sid, "stage", stage="error", error=msg)
+                log_line(sid, "ERROR " + msg + "\n" + traceback.format_exc()[-1500:])
         finally:
+            stop_wd.set()
+            _stage_since.pop(sid, None)
             with _jobs_lock:
                 if _jobs.get(sid) is job:
                     _jobs.pop(sid)
             _q.task_done()
 
 
+# Batas waktu maksimum per tahap — tahap yang menggantung (mis. retry AI
+# tanpa henti) dihentikan otomatis dan ditandai gagal, bukan menggantung.
+STAGE_LIMITS = {"fetch": 5400.0, "transcribe": 7200.0, "detect": 5400.0,
+                "fetch_clips": 5400.0, "render": 21600.0}
+_stage_since: dict[str, float] = {}
+
+
+def _stage_watchdog(sid, job: Job, stop: threading.Event):
+    """Periksa tiap 20 dtk: tahap berjalan melebihi STAGE_LIMITS -> batalkan job."""
+    while not stop.wait(20):
+        try:
+            row = db.one("SELECT stage FROM sessions WHERE id=?", (sid,))
+            stage = row["stage"] if row else ""
+            if not stage or stage in ("done", "error", "cancelled"):
+                return
+            t0 = _stage_since.get(sid)
+            limit = STAGE_LIMITS.get(stage)
+            if t0 and limit and time.time() - t0 > limit:
+                job.timeout_msg = (f"Tahap '{STAGE_DETAIL.get(stage, stage)}' "
+                                   f"melewati batas {int(limit / 60)} menit — dihentikan otomatis.")
+                log_line(sid, f"WARNING: tahap {stage} > {int(limit / 60)} mnt — membatalkan job.")
+                job.cancel()
+                return
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def _stage(sid, stage):
-    db.update("sessions", sid, {"stage": stage})
+    _stage_since[sid] = time.time()
+    # error dari tahap sebelumnya tidak boleh tampil saat tahap baru berjalan
+    db.update("sessions", sid, {"stage": stage, "error": None})
     emit(sid, "stage", stage=stage)
     log_line(sid, f"== {stage}")
 
@@ -900,6 +973,15 @@ def _run_pipeline(sid, opts, job: Job):
         _run_multilink_pipeline(sid, s, opts, work, job, ev)
         return
 
+    # Alur hemat data (YouTube): metadata -> audio -> transkrip -> momen ->
+    # unduh hanya potongan klip. Kegagalan audio/metadata -> alur video penuh.
+    if _smart_download(s):
+        try:
+            _run_smart_pipeline(sid, s, opts, work, job, ev)
+            return
+        except _FallbackFull as fb:
+            log_line(sid, f"{fb} — beralih ke alur video penuh.")
+
     # 1. fetch
     _stage(sid, "fetch")
     heatmap = []
@@ -933,7 +1015,20 @@ def _run_pipeline(sid, opts, job: Job):
 
     # 2. transcribe — pakai cache transkrip per video / sesi sebelumnya
     _stage(sid, "transcribe")
-    tr = got.get("tr") if s["source_type"] == "url" else None
+    tr = _transcribe_block(sid, s, src, info["duration"], work, job, ev,
+                           prefetched_tr=got.get("tr") if s["source_type"] == "url" else None)
+
+    # 3. detect + simpan momen
+    _stage(sid, "detect")
+    _detect_insert_clips(sid, s, opts, tr, info["duration"], heatmap, src_channel, job, ev)
+
+    # 4. render
+    _run_render(sid, None, job, info)
+
+
+def _transcribe_block(sid, s, src, duration, work, job, ev, prefetched_tr=None):
+    """Transkrip sumber (video penuh ATAU file audio) -> simpan ke tabel transcripts."""
+    tr = prefetched_tr
     if not tr:
         old_tr = db.one("SELECT engine, words, segments FROM transcripts WHERE session_id=?", (sid,))
         if old_tr:
@@ -949,10 +1044,10 @@ def _run_pipeline(sid, opts, job: Job):
     if not tr:
         if s["transcribe_mode"] == "offline":
             from whisper_local import transcribe_offline
-            tr = transcribe_offline(src, info["duration"], db.get_settings().get("whisper_model") or "small",
+            tr = transcribe_offline(src, duration, db.get_settings().get("whisper_model") or "small",
                                     s["language"], job, ev)
         else:
-            tr = transcribe_groq(src, info["duration"], work, keys.get("groq"), s["language"], job, ev)
+            tr = transcribe_groq(src, duration, work, keys.get("groq"), s["language"], job, ev)
         if s["source_type"] == "url":
             _cache_store_tr(s.get("output_dir") or DEFAULT_OUTPUT, s["source_url"], tr)
     db.exec_("INSERT OR REPLACE INTO transcripts(session_id, engine, words, segments, created_at) VALUES(?,?,?,?,?)",
@@ -960,15 +1055,17 @@ def _run_pipeline(sid, opts, job: Job):
     if tr.get("language") and not s["language"]:
         db.update("sessions", sid, {"language": tr["language"]})
     log_line(sid, f"Transkrip: {len(tr['words'])} kata")
+    return tr
 
-    # 3. detect
-    _stage(sid, "detect")
+
+def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job, ev):
+    """Detect momen + judul AI + insert baris clips + emit 'clips' (UI langsung tampil)."""
     prompt = (opts.get("prompt") or "").strip()
     compile_mode = bool(opts.get("compile_mode"))
     if prompt or compile_mode:
         log_line(sid, ("Mode kompilasi (1 klip)" if compile_mode else "Fokus momen")
                       + (f": {prompt}" if prompt else ""))
-    found = _detect_guarded(tr, info["duration"], s["clip_count"], s["clip_duration"],
+    found = _detect_guarded(tr, total_dur, s["clip_count"], s["clip_duration"],
                             s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                             heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
     # Judul gaya santai: 5 opsi per klip, AI pilih yang terbaik (hook vs kesesuaian isi)
@@ -1013,11 +1110,210 @@ def _run_pipeline(sid, opts, job: Job):
     if inserted < len(found):
         log_line(sid, f"{len(found) - inserted} klip gagal disimpan — sisanya tetap diproses.")
     log_line(sid, f"Momen ditemukan: {inserted}")
-    _maybe_translate_clips(sid, s, opts, tr["words"], info["duration"], job)
+    _maybe_translate_clips(sid, s, opts, tr["words"], total_dur, job)
     emit(sid, "clips")
 
-    # 4. render
-    _run_render(sid, None, job, info)
+
+class _FallbackFull(RuntimeError):
+    """Alur hemat gagal di tahap awal — lanjut dengan unduh video penuh (alur lama)."""
+
+
+def _smart_download(s) -> bool:
+    """True = pakai alur hemat (metadata -> audio -> potongan) untuk URL YouTube."""
+    if s.get("source_type") != "url":
+        return False
+    st = db.get_settings()
+    # Alur hemat masih dalam pengerjaan (render per-potongan belum tersambung
+    # penuh) — default "full" memakai alur video lama yang sudah terbukti.
+    # Set download_mode="smart" di pengaturan untuk mengaktifkan alur baru.
+    if (st.get("download_mode") or "full") == "full":
+        return False
+    return bool(yt_video_id(s.get("source_url")))
+
+
+def _run_smart_pipeline(sid, s, opts, work, job, ev):
+    """YouTube: metadata -> audio saja -> transkrip -> momen -> unduh hanya
+    potongan klip (+2 dtk margin) -> render. Jauh lebih hemat data."""
+    st_cur = db.get_settings()
+    ck = dict(cookies_mode=st_cur.get("cookies_mode") or "off",
+              cookies_browser=st_cur.get("cookies_browser") or "firefox",
+              cookies_file=COOKIES_FILE)
+    url = s["source_url"]
+    # 1) metadata tanpa mengunduh video
+    _stage(sid, "fetch")
+    try:
+        meta = probe_url(url, language=s.get("language"), **ck)
+    except Exception as e:  # noqa: BLE001
+        raise _FallbackFull(f"Metadata YouTube gagal: {str(e)[:160]}") from None
+    total_dur = meta.get("duration")
+    log_line(sid, f"Metadata: {meta.get('title') or s.get('title') or 'video'}"
+                  + (f" | {float(total_dur):.0f} dtk" if total_dur else ""))
+    progress(sid, "fetch", 5, "Metadata didapat — mengunduh audio saja", force=True)
+    # 2) audio saja untuk transkrip (bukan video)
+    try:
+        got_a = download_audio(url, work, job, ev, language=s.get("language"), **ck)
+    except Exception as e:  # noqa: BLE001
+        raise _FallbackFull(f"Unduhan audio gagal: {str(e)[:160]}") from None
+    audio = got_a["path"]
+    heatmap = got_a.get("heatmap") or []
+    src_channel = got_a.get("channel") or meta.get("channel") or ""
+    db.update("sessions", sid, {
+        "title": got_a.get("title") or meta.get("title") or s.get("title"),
+        "duration_s": float(got_a.get("duration") or total_dur or 0) or None,
+        "heatmap": json.dumps(heatmap),
+    })
+    log_line(sid, f"Audio terunduh: {got_a.get('bytes', 0) / 1e6:.1f} MB — bukan video penuh")
+    progress(sid, "fetch", 20, f"Audio {got_a.get('bytes', 0) / 1e6:.1f} MB — lanjut transkrip", force=True)
+    # 3) transkrip (Groq/Offline sesuai pengaturan)
+    _stage(sid, "transcribe")
+    tr = _transcribe_block(sid, s, audio, float(got_a.get("duration") or total_dur or 0) or None,
+                           work, job, ev)
+    # 4) AI cari momen + judul -> baris clips tampil SEBELUM video diunduh
+    _stage(sid, "detect")
+    _detect_insert_clips(sid, s, opts, tr, float(total_dur or got_a.get("duration") or 0) or 0,
+                         heatmap, src_channel, job, ev)
+    # 5) unduh hanya potongan momen terpilih
+    _stage(sid, "fetch_clips")
+    _download_clip_sections(sid, s, opts, work, job, ev, url,
+                            float(total_dur or 0) or None, ck)
+    # 6) render dari file potongan
+    _run_render(sid, None, job, None)
+
+
+def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
+    """Unduh tiap klip sebagai file video potongan [start-2, end+2] detik.
+
+    Klip dengan segmen kustom (kompilasi lintas video) memakai video penuh.
+    Gagal total per klip -> klip ditandai failed, klip lain tetap lanjut.
+    """
+    clips = db.all_("SELECT * FROM clips WHERE session_id=? ORDER BY rank", (sid,))
+    PAD = 2.0
+    tr_row = db.one("SELECT words FROM transcripts WHERE session_id=?", (sid,))
+    session_words = json.loads(tr_row["words"] or "[]") if tr_row else []
+    full_src = None
+    dims = None
+    n = len(clips)
+    for i, c in enumerate(clips):
+        job.check()
+        custom_segs = []
+        try:
+            custom_segs = [x for x in json.loads(c.get("segments") or "[]") if isinstance(x, dict)]
+        except Exception:  # noqa: BLE001
+            custom_segs = []
+        if custom_segs:
+            continue  # klip kompilasi multi-segmen -> pakai video penuh (di bawah)
+        s0 = max(0.0, float(c["start_s"]) - PAD)
+        e0 = float(c["end_s"]) + PAD
+        if full_dur:
+            e0 = min(e0, float(full_dur))
+        e0 = max(e0, s0 + 1.0)
+        name = f"clip_{int(c['rank']):02d}"
+        try:
+            progress(sid, "fetch_clips", i * 100 / max(1, n),
+                     f"Potongan klip {i + 1}/{n} · {e0 - s0:.0f} dtk", force=True)
+            got = download_section(url, work, name, s0, e0, opts["resolution"], job, ev,
+                                   language=s.get("language"), **ck)
+            path = got["path"]
+        except Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log_line(sid, f"Klip {c['rank']}: unduhan potongan gagal ({str(e)[:140]}) — coba potong dari video penuh.")
+            try:
+                if full_src is None:
+                    full_src = _reuse_or_download(
+                        url, work, opts, s, job, ev,
+                        log_line_fn=lambda m: log_line(sid, m))["path"]
+                path = work / f"{name}_cut.mp4"
+                job.run([FFMPEG, "-hide_banner", "-y", "-ss", f"{s0:.3f}", "-to", f"{e0:.3f}",
+                         "-i", str(full_src), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+                         "-c:a", "aac", "-b:a", "160k", str(path)], timeout=600)
+            except Exception as e2:  # noqa: BLE001
+                db.update("clips", c["id"], {"status": "failed",
+                                             "error": f"potongan gagal diunduh: {str(e2)[-300:]}"})
+                emit(sid, "clip", id=c["id"], status="failed", error="gagal diunduh")
+                log_line(sid, f"Klip {c['rank']} gagal diunduh: {e2}")
+                continue
+        try:
+            _localize_clip(sid, c, path, s0, e0, session_words)
+            if dims is None:
+                try:
+                    dims = probe(path)
+                except Exception:  # noqa: BLE001
+                    dims = {}
+            mb = path.stat().st_size / 1e6
+            log_line(sid, f"Klip {c['rank']}: potongan {e0 - s0:.0f} dtk → {mb:.1f} MB")
+            progress(sid, "fetch_clips", (i + 1) * 100 / max(1, n),
+                     f"Potongan klip {i + 1}/{n} selesai · {mb:.1f} MB", force=True)
+        except Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            db.update("clips", c["id"], {"status": "failed", "error": str(e)[-300:]})
+            emit(sid, "clip", id=c["id"], status="failed", error="gagal disiapkan")
+            log_line(sid, f"Klip {c['rank']} gagal disiapkan: {e}")
+    # klip kompilasi multi-segmen butuh video penuh — unduh sekali bila belum ada
+    needs_full = any(
+        c.get("src_path") is None
+        and json.loads(c.get("segments") or "[]")
+        for c in db.all_("SELECT src_path, segments FROM clips WHERE session_id=?", (sid,))
+    )
+    if needs_full or dims is None:
+        try:
+            if full_src is None:
+                full_src = _reuse_or_download(
+                    url, work, opts, s, job, ev,
+                    log_line_fn=lambda m: log_line(sid, m))["path"]
+            if dims is None or dims == {}:
+                try:
+                    dims = probe(full_src)
+                except Exception:  # noqa: BLE001
+                    dims = {}
+            db.update("sessions", sid, {"source_path": str(full_src)})
+        except Cancelled:
+            raise
+        except Exception as e:  # noqa: BLE001
+            log_line(sid, f"Video penuh untuk klip kompilasi gagal diunduh: {str(e)[:160]}")
+    if dims:
+        upd = {"width": dims.get("width"), "height": dims.get("height"), "fps": dims.get("fps")}
+        upd = {k: v for k, v in upd.items() if v}
+        if upd:
+            db.update("sessions", sid, upd)
+            s.update(upd)
+
+
+def _localize_clip(sid, c, path, s0, e0, session_words):
+    """Geser start/end/segments/peak/words klip ke waktu lokal file potongan."""
+    off = s0
+    new_start = max(0.0, round(float(c["start_s"]) - off, 3))
+    new_end = max(0.1, round(float(c["end_s"]) - off, 3))
+    segs = []
+    for sg in json.loads(c.get("segments") or "[]"):
+        try:
+            ss_, se_ = float(sg["s"]) - off, float(sg["e"]) - off
+            note = str(sg.get("note") or "")[:80]
+        except Exception:  # noqa: BLE001
+            continue
+        if se_ - ss_ >= 0.3:
+            segs.append({"s": round(ss_, 3), "e": round(se_, 3), "note": note})
+    peak = c.get("peak_s")
+    peak = round(float(peak) - off, 3) if peak is not None else None
+    local_words = []
+    for w in session_words:
+        try:
+            ws, we = float(w["s"]), float(w["e"])
+        except Exception:  # noqa: BLE001
+            continue
+        if we <= s0 or ws >= e0:
+            continue
+        local_words.append({"t": w.get("t", ""),
+                            "s": round(max(ws, s0) - off, 3),
+                            "e": round(min(we, e0) - off, 3)})
+    db.update("clips", c["id"], {
+        "start_s": new_start, "end_s": new_end,
+        "segments": json.dumps(segs, ensure_ascii=False),
+        "peak_s": peak,
+        "src_path": str(path), "src_dur": round(e0 - s0, 3),
+        "local_words": json.dumps(local_words, ensure_ascii=False),
+    })
 
 
 HOOK_TRANSITIONS = ("none", "fade", "wipeleft", "slideup", "zoomin")
@@ -1378,7 +1674,8 @@ def _dedupe_failed_sessions(sid: str) -> None:
 
 
 TRACKED = {"face916", "square", "gaming916"}
-STAGE_DETAIL = {"fetch": "Mengunduh video", "transcribe": "Mengubah suara jadi teks", "detect": "AI membaca transkrip"}
+STAGE_DETAIL = {"fetch": "Mengunduh video", "transcribe": "Mengubah suara jadi teks",
+                "detect": "AI membaca transkrip", "fetch_clips": "Mengunduh potongan klip"}
 WATERMARK_IMG = DATA / "watermark.png"
 
 

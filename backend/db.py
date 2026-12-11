@@ -43,10 +43,10 @@ def init():
     # sesi yang terputus karena app ditutup paksa: tandai error, jangan menggantung
     c.execute(
         "UPDATE sessions SET stage='error', error='App ditutup saat proses berjalan', updated_at=? "
-        "WHERE stage IN ('queued','fetch','transcribe','detect','render')",
+        "WHERE stage IN ('queued','fetch','transcribe','detect','fetch_clips','render')",
         (now(),),
     )
-    c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('tracking','rendering')")
+    c.execute("UPDATE clips SET status='failed', error='App ditutup saat render' WHERE status IN ('pending','tracking','rendering')")
     # Normalisasi sesi lama: provider Gemini -> Groq, mode transkrip lama -> groq
     try:
         c.execute("UPDATE sessions SET provider='groq', model='llama-3.1-8b-instant' WHERE provider='gemini'")
@@ -105,6 +105,12 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1))")
     if "title_pending" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1))")
+    if "src_path" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN src_path TEXT")
+    if "src_dur" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN src_dur REAL")
+    if "local_words" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN local_words TEXT NOT NULL DEFAULT ''")
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
@@ -239,7 +245,7 @@ def _migrate_sessions_duration_check(c):
               clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 20),
               clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
               stage         TEXT NOT NULL DEFAULT 'queued'
-                CHECK (stage IN ('queued','fetch','transcribe','detect','render','done','error','cancelled')),
+                CHECK (stage IN ('queued','fetch','transcribe','detect','fetch_clips','render','done','error','cancelled')),
               error         TEXT,
               output_dir    TEXT NOT NULL,
               opts          TEXT NOT NULL DEFAULT '{}',

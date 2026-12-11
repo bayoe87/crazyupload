@@ -1186,7 +1186,15 @@ function trackNote(c) {
 
 $('back').onclick = () => show('history');
 $('s-folder').onclick = () => K.openPath($('s-folder').dataset.path);
-$('s-cancel').onclick = async () => { const sid = PROC_SID || current; if (sid) { await api(`/sessions/${sid}/cancel`, { method: 'POST' }); toast('Membatalkan…'); } };
+$('s-cancel').onclick = async () => {
+  const sid = PROC_SID || current; if (!sid) return;
+  // Tombol tidak pernah dikunci — klik ulang selalu mengirim permintaan batal.
+  // Backend memaksa status "Dibatalkan" setelah 10 dtk bila proses belum berhenti.
+  try {
+    await api(`/sessions/${sid}/cancel`, { method: 'POST' });
+    toast('Membatalkan…');
+  } catch (e) { toast(e.message, true); }
+};
 $('s-retry').onclick = async () => {
   const sid = PROC_SID || current; if (!sid) return;
   try { await api(`/sessions/${sid}/retry`, { method: 'POST' }); RUN.start = null; scheduleRender(); pollActive(); } catch (e) { toast(e.message, true); }

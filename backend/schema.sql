@@ -26,7 +26,7 @@ CREATE TABLE sessions (
   clip_count    INTEGER NOT NULL DEFAULT 5 CHECK (clip_count BETWEEN 1 AND 20),
   clip_duration TEXT NOT NULL DEFAULT '30-60' CHECK (clip_duration IN ('30','60','90','30-60','60-90')),
   stage         TEXT NOT NULL DEFAULT 'queued'
-    CHECK (stage IN ('queued','fetch','transcribe','detect','render','done','error','cancelled')),
+    CHECK (stage IN ('queued','fetch','transcribe','detect','fetch_clips','render','done','error','cancelled')),
   error         TEXT,
   output_dir    TEXT NOT NULL,
   opts          TEXT NOT NULL DEFAULT '{}', -- pilihan saat Buat klip (format, resolusi, caption), untuk Coba lagi
@@ -105,6 +105,9 @@ CREATE TABLE clips (
     CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
   needs_review  INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1)), -- mode otomatis: klip ragu -> daftar Perlu dicek
   title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1)), -- judul belum dipoles AI (kuota habis)
+  src_path     TEXT,                   -- alur hemat: file video potongan sumber klip (NULL = pakai video penuh sesi)
+  src_dur      REAL,                   -- durasi file potongan (detik)
+  local_words  TEXT NOT NULL DEFAULT '', -- kata-kata sudah digeser ke waktu lokal file potongan (JSON)
   error         TEXT,
   output_path   TEXT,
   thumb_path    TEXT,
