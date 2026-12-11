@@ -3045,6 +3045,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-thcard { flex: 1; }
 .ez-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; gap: 6px; }
 .ez-col-h { font-size: 11px; font-weight: 700; letter-spacing: .4px; color: var(--faint); text-transform: uppercase; flex: none; }
+.ez-col-h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ez-main { flex: 1.15; }
 .ez-src-title {
   flex: none; height: 16px; display: flex; align-items: center;
