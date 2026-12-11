@@ -1771,6 +1771,7 @@ async function edtFacesLoad() {
   const key = `${c.id}:${c.updated_at || ''}`;
   if (EDT.facesKey === key) { edtFacesRender(); return; }
   EDT.facesKey = key;
+  EDT.facesAutoDone = false;
   try {
     const r = await api(`/clips/${c.id}/artists`);
     EDT.faceCands = r.artists || r.faces || [];
@@ -1791,6 +1792,15 @@ async function edtFacesLoad() {
       EDT.faceCands = r2.faces || [];
     } catch { /* biarkan kosong */ }
     EDT.facesBusy = false;
+  }
+  // isi otomatis slot Atas/Bawah dari 2 wajah terbaik (tetap bisa ditukar manual)
+  if (EDT.faceCands.length && !EDT.facesAutoDone) {
+    EDT.facesAutoDone = true;
+    const taken = (w) => EDT.th[w] && EDT.th[w].t != null ? EDT.th[w].t : null;
+    const free = EDT.faceCands.filter((f) => f.t !== taken('top') && f.t !== taken('bottom'));
+    if (!EDT.th.top && free[0]) edtSetFace('top', free[0]);
+    const still = EDT.faceCands.filter((f) => f.t !== taken('top') && f.t !== taken('bottom'));
+    if (!EDT.th.bottom && (still[0] || free[0])) edtSetFace('bottom', still[0] || free[0]);
   }
   edtFacesRender();
 }
@@ -1833,7 +1843,7 @@ function edtFacesRender() {
   if (!EDT.faceCands.length) {
     box.append(el('p', { class: 'hint' }, EDT.facesBusy
       ? 'Mendeteksi wajah dalam klip...'
-      : 'Belum ada data wajah — gunakan tombol "Ambil frame saat ini".'));
+      : 'Tidak ada wajah terdeteksi di klip ini — thumbnail otomatis akan memakai frame tengah paling tajam tanpa wajah. Kamu tetap bisa mengisi manual dengan "Ambil frame saat ini".'));
   }
 }
 

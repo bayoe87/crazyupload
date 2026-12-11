@@ -2348,30 +2348,51 @@ def clip_thumb_frame(cid: str, at: float = 0.0, contrast: float = 1.1, sharp: fl
     return Response(p.stdout, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
-def _yunet_crop(jpeg: bytes):
-    """Crop wajah terbesar dari frame JPEG via YuNet; None bila cv2/model tak tersedia."""
+def _yunet_faces(jpeg: bytes):
+    """Semua deteksi wajah YuNet: [{crop, score, area}] diurut dari paling jelas/besar."""
     try:
         import cv2
         import numpy as np
         img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
         if img is None:
-            return None
-        det = cv2.FaceDetectorYN.create(str(YUNET), "", (img.shape[1], img.shape[0]), 0.6, 0.3, 5000)
-        _, faces = det.detect(img)
-        if faces is None or len(faces) == 0:
-            return None
-        f = max(faces, key=lambda r: float(r[2]) * float(r[3]))
-        x, y, w, h = (float(v) for v in f[:4])
+            return []
         H, W = img.shape[:2]
-        cx, cy = (x + w / 2) / W, (y + h / 2) / H
-        nw, nh = w / W, h / H
-        bw = min(0.92, nw * 3.0)
-        bh = min(0.96, nh * 4.2)
-        bx = min(max(0.0, cx - bw / 2), max(0.0, 1.0 - bw))
-        by = min(max(0.0, cy - bh * 0.60), max(0.0, 1.0 - bh))
-        return [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)]
+        det = cv2.FaceDetectorYN.create(str(YUNET), "", (W, H), 0.6, 0.3, 5000)
+        _, faces = det.detect(img)
+        if faces is None:
+            return []
+        out = []
+        for f in faces:
+            try:
+                x, y, w, h = (float(v) for v in f[:4])
+            except Exception:  # noqa: BLE001
+                continue
+            if w <= 0 or h <= 0:
+                continue
+            area = (w * h) / max(1.0, W * H)
+            if area < 0.008:  # wajah terlalu kecil -> tidak jelas/besar
+                continue
+            score = float(f[14]) if len(f) > 14 else 0.6
+            cx, cy = (x + w / 2) / W, (y + h / 2) / H
+            nw, nh = w / W, h / H
+            bw = min(0.92, nw * 3.0)
+            bh = min(0.96, nh * 4.2)
+            bx = min(max(0.0, cx - bw / 2), max(0.0, 1.0 - bw))
+            by = min(max(0.0, cy - bh * 0.60), max(0.0, 1.0 - bh))
+            # q: gabungan skor keyakinan + ukuran relatif frame
+            q = score * min(1.0, area / 0.05)
+            out.append({"crop": [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)],
+                        "score": round(score, 3), "area": round(area, 4), "q": round(q, 4)})
+        out.sort(key=lambda d: d["q"], reverse=True)
+        return out
     except Exception:  # noqa: BLE001
-        return None
+        return []
+
+
+def _yunet_crop(jpeg: bytes):
+    """Crop wajah terbaik dari frame JPEG via YuNet; None bila cv2/model tak tersedia."""
+    fs = _yunet_faces(jpeg)
+    return fs[0]["crop"] if fs else None
 
 
 def _sample_faces_fallback(row: dict):
@@ -2409,7 +2430,9 @@ def _sample_faces_fallback(row: dict):
             continue
         if p.returncode != 0 or not p.stdout:
             continue
-        out.append({"t": round(at, 2), "crop": _yunet_crop(p.stdout)})
+        best = _yunet_faces(p.stdout)
+        if best:
+            out.append({"t": round(at, 2), "crop": best[0]["crop"], "q": best[0]["q"]})
         if len(out) >= 14:
             break
     return out
@@ -2476,7 +2499,8 @@ def _clip_faces(cid: str):
                 bx = min(max(0.0, cx - bw / 2), max(0.0, 1.0 - bw))
                 by = min(max(0.0, cy - bh * 0.60), max(0.0, 1.0 - bh))
                 faces.append({"t": round(mid, 2),
-                              "crop": [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)]})
+                              "crop": [round(bx, 4), round(by, 4), round(bw, 4), round(bh, 4)],
+                              "q": round(0.75 * min(1.0, (w * h) / 0.05), 4)})
     faces.sort(key=lambda f: f["t"])
     out, last = [], -99.0
     for f in faces:
@@ -2488,6 +2512,8 @@ def _clip_faces(cid: str):
     if not out:
         # tanpa crop_tracks: sampling frame + deteksi wajah YuNet langsung
         out = _sample_faces_fallback(row)
+    # urut dari wajah paling jelas & paling besar (q dari deteksi/track)
+    out.sort(key=lambda f: f.get("q", 0.0), reverse=True)
     try:
         cf.write_text(json.dumps({"fp": fp, "faces": out}, ensure_ascii=False), encoding="utf-8")
     except Exception:  # noqa: BLE001
@@ -2519,6 +2545,8 @@ _NAME_STOP = {
     "kejutan", "adu", "domba", "konfrontasi", "debat", "ngamuk", "skakmat",
     "duel", "panas", "posko", "pendukung", "artis", "tokoh", "wajah",
     "hajatan", "nikahan", " Pernikahan".strip(), "keluarga", "teman",
+    "masa", "jumping", "bungge", "bungee", "kocak", "lapor", "nekat",
+    "house", "party", "malam", "pagi", "siang", "sore", "terbaru",
     # kata percakapan umum Indonesia — jangan pernah jadi nama
     "iya", "kok", "dulu", "dapet", "dapat", "enggak", "gak", "nggak", "suka",
     "anak", "pernah", "guru", "salah", "jadi", "ilfil", "dihujat", "duet",
@@ -2587,13 +2615,17 @@ def _extract_honorific_names(text: str, limit: int = 8) -> list:
         cand = m.group(2)
         toks = [t for t in re.split(r"[\s,]+", cand) if t]
         keep = []
-        for t in toks[:2]:
+        for ti, t in enumerate(toks[:2]):
             tl = t.lower().strip("'’.,!?")
+            # kata kedua harus diawali huruf kapital — "Bang Hesti ketemu"
+            # bukan nama "Hesti Ketemu"
+            if ti > 0 and not t[:1].isupper():
+                break
             if len(tl) >= 3 and tl not in _NAME_STOP:
                 keep.append(t.capitalize() if t.islower() else t)
         if not keep:
             continue
-        name = _clean_person_name(" ".join(keep))
+        name = _valid_artist_name(" ".join(keep))
         if name and name.lower() not in seen:
             seen.add(name.lower())
             out.append(name)
@@ -2619,26 +2651,51 @@ def _extract_person_names(text: str, limit: int = 8) -> list:
 
 
 def _extract_cap_names(text: str, limit: int = 16) -> list:
-    """Kandidat token kapital mentah (sebelum pembersihan)."""
+    """Kandidat token kapital mentah (sebelum pembersihan).
+
+    Token yang SELURUHNYA huruf kapital dilewati: judul Indonesia sering
+    ditulis CAPS dan menghasilkan kata biasa ('JUMPING', 'NEKAT') yang
+    terbaca sebagai nama. Nama asli tetap tertangkap lewat sapaan
+    ('Bang Hesti') dan AI."""
     toks = re.findall(r"[A-Z][A-Za-z'’.]{2,}", text or "")
     raw = []
     i = 0
     while i < len(toks) and len(raw) < limit:
         w = toks[i].strip("'’.")
         wl = w.lower()
-        if wl in _NAME_STOP or len(wl) < 3:
+        if wl in _NAME_STOP or len(wl) < 3 or (w.isupper() and len(wl) > 3):
             i += 1
             continue
         # pasangan kapital berurutan -> nama ganda
-        if (i + 1 < len(toks)
-                and toks[i + 1].strip("'’.").lower() not in _NAME_STOP
-                and len(toks[i + 1].strip("'’.").lower()) >= 3):
+        nxt = toks[i + 1].strip("'’.)") if i + 1 < len(toks) else ""
+        if (nxt and nxt.lower() not in _NAME_STOP and len(nxt.lower()) >= 3
+                and not (nxt.isupper() and len(nxt) > 3)):
             raw.append(f"{w} {toks[i + 1].strip(chr(39) + chr(8217) + '.)')}")
             i += 2
             continue
         raw.append(w)
         i += 1
     return raw
+
+
+_BAD_NAME_PARTS = {
+    "yee", "ih", "eh", "oh", "ah", "uh", "wah", "hmm", "hm", "anu",
+    "entah", "yg", "aja", "sih", "dong", "nih", "tuh", "deh", "lah",
+    "mah", "kan", "lu", "lo", "elu", "loe", "ajaib", "dong", "sih",
+}
+
+
+def _valid_artist_name(n) -> str:
+    """Nama dari AI tetap harus lolos filter: bukan kata seru/percakapan,
+    bukan kata benda -nya ('Takutnya', 'Bapaknya'), maks 2 kata."""
+    c = _clean_person_name(n)
+    if not c:
+        return ""
+    for t in c.split():
+        tl = t.lower().strip("'’.,!?")
+        if tl in _NAME_STOP or tl in _BAD_NAME_PARTS or tl.endswith("nya"):
+            return ""
+    return c
 
 
 def _artist_names(row: dict, count: int) -> list:
@@ -2671,23 +2728,25 @@ def _artist_names(row: dict, count: int) -> list:
         data = json.loads(raw[raw.find("{"):raw.rfind("}") + 1])
         names = []
         for n in (data.get("names") or [])[:count]:
-            n = re.sub(r"\s+", " ", str(n)).strip(" .,")[:40]
+            n = _valid_artist_name(n)
             if n and n.lower() not in {x.lower() for x in names}:
                 names.append(n)
-        # lengkapi dengan nama hasil ekstraksi judul/transkrip (non-AI)
+        # lengkapi dengan nama dari sapaan di transkrip (non-AI) —
+        # tebakan kata kapital dari judul clickbait tidak dipakai
         if len(names) < count:
             have = {x.lower() for x in names}
-            for n in _extract_person_names(context, limit=count * 2):
-                if n.lower() not in have:
-                    names.append(n)
-                    have.add(n.lower())
+            for n in _extract_honorific_names(words or context, limit=count * 2):
+                n = _valid_artist_name(n)
+                if not n or n.lower() in have:
+                    continue
+                names.append(n)
+                have.add(n.lower())
                 if len(names) >= count:
                     break
         return names[:count]
     except Exception:  # noqa: BLE001
-        # AI gagal -> tetap ekstrak nama dari judul/transkrip
-        names = _extract_person_names(context, limit=count)
-        return names
+        # AI gagal -> tetap ekstrak nama dari sapaan transkrip
+        return _extract_honorific_names(words or context, limit=count)
 
 
 def _role_labels(row: dict, count: int) -> list:
@@ -2732,11 +2791,9 @@ def _artist_mentions(row: dict, count: int) -> list:
                     t = w.get("s")
                     break
         out.append({"name": n, "t": t})
-    # pad dengan label peran bila nama kurang dari jumlah wajah
-    if len(out) < count:
-        roles = _role_labels(row, count - len(out))
-        for r in roles:
-            out.append({"name": r, "t": None})
+    # pad dengan nama kosong -> UI menampilkan "Wajah N" (bukan nama karangan)
+    while len(out) < count:
+        out.append({"name": "", "t": None})
     return out[:count]
 
 
@@ -2777,6 +2834,10 @@ def clip_artists(cid: str):
             break
         used[bi] = True
         artists.append({**rep, "name": mentions[bi]["name"]})
+    # tampilkan dari wajah paling jelas & paling besar; buang deteksi
+    # terlalu kecil/buram dan batasi daftar agar tetap ringkas
+    artists.sort(key=lambda a: a.get("q", 0.0), reverse=True)
+    artists = [a for a in artists if a.get("q", 1.0) >= 0.2][:8]
     return {"artists": artists}
 
 
@@ -2810,14 +2871,16 @@ def _sample_video_faces(video: Path, want: int = 12) -> list:
             continue
         if p.returncode != 0 or not p.stdout:
             continue
-        crop = _yunet_crop(p.stdout)
-        if crop:
-            out.append({"t": round(at, 2), "crop": crop})
+        best = _yunet_faces(p.stdout)
+        if best:
+            out.append({"t": round(at, 2), "crop": best[0]["crop"], "q": best[0]["q"]})
     dedup, last = [], -99.0
     for f in out:
         if f["t"] - last >= 1.5 or not dedup:
             dedup.append(f)
             last = f["t"]
+    # urut dari wajah paling jelas & paling besar
+    dedup.sort(key=lambda f: f.get("q", 0), reverse=True)
     return dedup[:12]
 
 
@@ -2839,12 +2902,9 @@ def _detect_faces_cached(video: Path, title: str = "") -> list:
         except Exception:  # noqa: BLE001
             pass
     faces = _sample_video_faces(video)
-    names = _extract_person_names(title, limit=len(faces))
-    if len(names) < len(faces):
-        names += _role_labels({"session_title": title, "hook_title": "", "reason": ""},
-                              len(faces) - len(names))
+    names = _extract_honorific_names(title, limit=len(faces))
     out = [{"t": f["t"], "crop": f["crop"],
-            "name": names[i] if i < len(names) else f"Wajah {i + 1}"}
+            "name": names[i] if i < len(names) else ""}
            for i, f in enumerate(faces)]
     if fp:
         try:
