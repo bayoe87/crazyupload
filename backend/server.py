@@ -2519,15 +2519,14 @@ def _sample_faces_fallback(row: dict):
         if p.returncode != 0 or not p.stdout:
             continue
         best = _yunet_faces(p.stdout)
-        if best:
-            out.append({"t": round(at, 2), "crop": best[0]["crop"], "q": best[0]["q"]})
-        if len(out) >= 14:
-            break
-    return out
+        for d in best[:3]:
+            out.append({"t": round(at, 2), "crop": d["crop"], "q": d["q"]})
+    out.sort(key=lambda f: f.get("q", 0), reverse=True)
+    return out[:14]
 
 
 def _face_cache_fp(row: dict) -> str:
-    fp = str(row.get("updated_at") or "")
+    fp = "v2:" + str(row.get("updated_at") or "")
     for k in ("output_path", "source_path"):
         p = row.get(k)
         if p:
@@ -2592,7 +2591,8 @@ def _clip_faces(cid: str):
     faces.sort(key=lambda f: f["t"])
     out, last = [], -99.0
     for f in faces:
-        if f["t"] - last >= 1.8 or not out:
+        # wajah ke-2 pada shot/timestamp yang sama tetap dipertahankan
+        if f["t"] - last >= 1.8 or f["t"] == last or not out:
             out.append(f)
             last = f["t"]
         if len(out) >= 14:
@@ -2885,15 +2885,32 @@ def _artist_mentions(row: dict, count: int) -> list:
     return out[:count]
 
 
+def _crop_center(crop):
+    try:
+        return ((crop[0] + crop[2] / 2), (crop[1] + crop[3] / 2))
+    except Exception:  # noqa: BLE001
+        return (0.5, 0.5)
+
+
 def _cluster_faces(faces: list, gap: float = 1.6) -> list:
-    """Cluster wajah berurutan dengan jarak waktu kecil (kemungkinan orang/shot sama)."""
+    """Cluster wajah yang berdekatan waktu DAN posisinya mirip — dua artis
+    berbeda yang tampil bergantian tidak lagi melebur jadi satu."""
     clusters = []
     for f in sorted(faces, key=lambda x: x["t"]):
-        if clusters and f["t"] - clusters[-1][-1]["t"] <= gap:
-            clusters[-1].append(f)
-        else:
+        placed = False
+        if clusters:
+            cl = clusters[-1]
+            ref = cl[-1]
+            if f["t"] - ref["t"] <= gap:
+                ax, ay = _crop_center(ref.get("crop"))
+                bx, by = _crop_center(f.get("crop"))
+                if ((ax - bx) ** 2 + (ay - by) ** 2) ** 0.5 < 0.18:
+                    cl.append(f)
+                    placed = True
+        if not placed:
             clusters.append([f])
-    return [cl[len(cl) // 2] for cl in clusters] or list(faces)
+    # perwakilan = anggota berkualitas tertinggi, bukan yang di tengah
+    return [max(cl, key=lambda x: x.get("q", 0.0)) for cl in clusters] or list(faces)
 
 
 @app.get("/clips/{cid}/artists")
@@ -2923,10 +2940,23 @@ def clip_artists(cid: str):
         used[bi] = True
         artists.append({**rep, "name": mentions[bi]["name"]})
     # tampilkan dari wajah paling jelas & paling besar; buang deteksi
-    # terlalu kecil/buram dan batasi daftar agar tetap ringkas
+    # terlalu kecil/buram dan batasi daftar agar tetap ringkas.
+    # Dedupe per posisi crop: orang yang sama di momen berbeda tidak
+    # boleh muncul dua kali, sedangkan artis berbeda tetap tampil semua.
     artists.sort(key=lambda a: a.get("q", 0.0), reverse=True)
-    artists = [a for a in artists if a.get("q", 1.0) >= 0.2][:8]
-    return {"artists": artists}
+    uniq = []
+    for a in artists:
+        ax, ay = _crop_center(a.get("crop"))
+        if a.get("q", 1.0) < 0.2:
+            continue
+        if any(((ax - _crop_center(b.get("crop"))[0]) ** 2 +
+                (ay - _crop_center(b.get("crop"))[1]) ** 2) ** 0.5 < 0.15
+               for b in uniq):
+            continue
+        uniq.append(a)
+        if len(uniq) >= 8:
+            break
+    return {"artists": uniq}
 
 
 def _sample_video_faces(video: Path, want: int = 12) -> list:
@@ -2960,13 +2990,18 @@ def _sample_video_faces(video: Path, want: int = 12) -> list:
         if p.returncode != 0 or not p.stdout:
             continue
         best = _yunet_faces(p.stdout)
-        if best:
-            out.append({"t": round(at, 2), "crop": best[0]["crop"], "q": best[0]["q"]})
-    dedup, last = [], -99.0
+        # simpan hingga 3 wajah per frame — video bisa memuat >1 artis
+        for d in best[:3]:
+            out.append({"t": round(at, 2), "crop": d["crop"], "q": d["q"]})
+    # dedup per waktu sampling: wajah-wajah pada timestamp yang sama tetap
+    # dipertahankan; kelompok berikutnya baru diambil bila jeda >= 1.5 dtk
+    dedup, last_t = [], -99.0
     for f in out:
-        if f["t"] - last >= 1.5 or not dedup:
+        same_t = abs(f["t"] - last_t) < 0.001
+        if same_t or f["t"] - last_t >= 1.5 or not dedup:
             dedup.append(f)
-            last = f["t"]
+            if not same_t:
+                last_t = f["t"]
     # urut dari wajah paling jelas & paling besar
     dedup.sort(key=lambda f: f.get("q", 0), reverse=True)
     return dedup[:12]
@@ -2977,7 +3012,7 @@ def _detect_faces_cached(video: Path, title: str = "") -> list:
     import hashlib
     try:
         st = video.stat()
-        fp = f"{int(st.st_mtime)}:{st.st_size}"
+        fp = f"v2:{int(st.st_mtime)}:{st.st_size}"
     except OSError:
         fp = ""
     key = hashlib.sha1(str(video).lower().encode("utf-8")).hexdigest()[:16]
