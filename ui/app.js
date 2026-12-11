@@ -1404,7 +1404,7 @@ function statusChip(s) {
 
 // ---------- Hasil video: tab Berhasil / Gagal ----------
 
-const HV = { tab: 'ok', sessions: [], pendingRetry: new Set() };
+const HV = { tab: 'ok', sessions: [], pendingRetry: new Set(), clips: {} };
 const hvIsFail = (s) => ['error', 'cancelled'].includes(s.stage);
 function ytVideoId(u) {
   const m = String(u || '').match(/(?:youtube\.com\/(?:watch\?[^#]*v=|shorts\/|live\/|embed\/)|youtu\.be\/|studio\.youtube\.com\/video\/)([\w-]{11})/);
@@ -1464,6 +1464,46 @@ function hvBindTabs() {
   }
 }
 
+// Kolom hasil video: judul sesi di atas, klip momen jejer ke kanan (scroll horizontal)
+function hvSessionCol(s) {
+  const when = new Date(s.created_at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const del = el('button', {
+    class: 'ghost sm', 'aria-label': 'Hapus sesi',
+    onclick: async (ev) => {
+      ev.stopPropagation();
+      if (!confirm('Hapus sesi ini dari Hasil video? File klip yang sudah jadi tetap ada di folder hasil.')) return;
+      await api(`/sessions/${s.id}`, { method: 'DELETE' });
+      loadHistory();
+    },
+  }, 'Hapus');
+  const head = el('div', { class: 'hv-col-head' },
+    el('div', { class: 'min0' },
+      el('div', { class: 'hv-col-title', title: s.title || s.source_url || '' },
+        s.title || s.source_url || s.source_path || 'Tanpa judul'),
+      el('div', { class: 'hint' },
+        [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null,
+         `${s.done_count || 0} klip`].filter(Boolean).join(' · '))),
+    statusChip(s),
+    el('button', { class: 'ghost sm', onclick: () => openSession(s.id) }, 'Detail'),
+    del);
+  const clipsBox = el('div', { class: 'hv-clips' });
+  const fill = () => {
+    const clips = HV.clips[s.id];
+    clipsBox.innerHTML = '';
+    if (!clips) { clipsBox.append(el('p', { class: 'hint' }, 'Memuat klip…')); return; }
+    if (!clips.length) { clipsBox.append(el('p', { class: 'hint' }, 'Belum ada klip.')); return; }
+    const running = RUNNING.includes(s.stage);
+    for (const c of clips) clipsBox.append(clipCard(c, running));
+  };
+  fill();
+  if (!(s.id in HV.clips)) {
+    api(`/sessions/${s.id}`)
+      .then((d) => { HV.clips[s.id] = d.clips || []; fill(); })
+      .catch(() => { HV.clips[s.id] = []; fill(); });
+  }
+  return el('div', { class: 'hv-col' }, head, clipsBox);
+}
+
 function renderHistoryList() {
   const box = $('history-list');
   box.innerHTML = '';
@@ -1481,6 +1521,7 @@ function renderHistoryList() {
     return;
   }
   for (const s of on) {
+    if (!hvIsFail(s)) { box.append(hvSessionCol(s)); continue; }
     const img = s.cover_clip ? el('img', { src: media(`/clips/${s.cover_clip}/thumb`), alt: '' }) : el('div', { class: 'noimg' });
     const del = el('button', {
       class: 'ghost sm', 'aria-label': 'Hapus sesi',
@@ -1554,6 +1595,7 @@ async function loadHistory() {
   try {
     const data = await api('/sessions?limit=100');
     HV.sessions = data.sessions || [];
+    HV.clips = {};
   } catch (e) { return toast(e.message, true); }
   renderHistoryList();
 }

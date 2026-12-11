@@ -1129,6 +1129,38 @@ button.xs { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
 
 /* ---------- history ---------- */
 .list { display: flex; flex-direction: column; gap: 10px; }
+
+/* Hasil video: kolom per sesi — judul di atas, klip momen scroll ke kanan */
+.hv-col {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  border-radius: var(--r-panel);
+  padding: 14px 16px;
+  box-shadow: var(--specular), var(--shadow);
+}
+.hv-col-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+.hv-col-head .min0 { flex: 1; min-width: 0; }
+.hv-col-title { font-weight: 700; font-size: 15px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-col-head .hint { margin-top: 2px; }
+.hv-col .st { font-size: 12px; padding: 4px 10px; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: var(--muted); white-space: nowrap; flex: none; }
+.hv-col .st.done { background: var(--ok-soft); color: var(--ok); }
+.hv-col .st.error, .hv-col .st.cancelled { background: var(--bad-soft); color: #fecdd3; }
+.hv-col .st.run { background: var(--accent-soft); color: var(--accent); }
+.hv-clips {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 2px 10px;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+}
+.hv-clips .clip { flex: 0 0 250px; scroll-snap-align: start; }
+.hv-clips .clip .media { aspect-ratio: 9 / 16; }
+.hv-clips .clip .title { font-size: 13px; }
+.hv-clips > .hint { margin: auto; }
 .item {
   display: flex;
   gap: 14px;
