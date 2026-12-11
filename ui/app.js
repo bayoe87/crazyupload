@@ -2441,13 +2441,6 @@ async function edtMaybeRestore() {
   scheduleEditSave();
 }
 
-$('edt-reset-session').onclick = async () => {
-  try { localStorage.removeItem(EDT_SAVE_KEY); } catch { /* abaikan */ }
-  try { await api('/edit/save-session', { method: 'DELETE' }); } catch { /* abaikan */ }
-  _edtRestoreTried = true;
-  toast('Sesi edit direset.');
-};
-
 async function edtRenderCombined() {
   const c = edtActive();
   if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
