@@ -203,6 +203,7 @@ class SettingsIn(BaseModel):
     resolution: Resolution | None = None
     welcome_seen: bool | None = None
     groq_model_order: list[str] | None = None
+    title_examples: str | None = None
 
 
 @app.get("/settings")
@@ -252,6 +253,10 @@ def put_settings(body: SettingsIn):
                     s in m.lower() for s in ("guard", "safeguard", "whisper", "tts", "orpheus")):
                 order.append(m)
         data["groq_model_order"] = order[:6]
+    if "title_examples" in data:
+        data["title_examples"] = "\n".join(
+            l.strip()[:100] for l in str(data["title_examples"] or "").splitlines()
+            if l.strip())[:2000]
     if body.watermark is not None:
         data["watermark"] = w = body.watermark.model_dump()  # isi default untuk field yang tidak dikirim
         if w["mode"] not in ("off", "text", "image") or w["position"] not in ("tl", "tr", "bl", "br"):
@@ -1834,7 +1839,8 @@ def regenerate_title(cid: str, body: TitleIn):
     model = st["model"] or s["model"]
     text = " ".join(w["t"] for w in clip_words(cid)["words"])
     try:
-        titles = regenerate_titles(text, c["hook_title"], provider, model, keys.get(provider), Job(), body.hint)
+        titles = regenerate_titles(text, c["hook_title"], provider, model, keys.get(provider), Job(),
+                                   body.hint, examples=(st.get("title_examples") or ""))
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from None
     return {"titles": titles}

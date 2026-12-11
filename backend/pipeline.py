@@ -722,9 +722,9 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     clip_row = (
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
-        "heat_score, reason, hook_title, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
+        "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
         "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
 
     def _score(chosen, key, default=80):
@@ -743,7 +743,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
         reason = f"Gabungan momen terbaik dari {len(picks)} link video ({round(total_dur)} dtk)" + (f" · {prompt}" if prompt else "")
         db.exec_(clip_row, (
             db.new_id(), sid, 1, 0.0, round(total_dur, 3), avg_sc, avg_hook, avg_flow, avg_val,
-            0, reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
+            0, reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
             opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
             opts.get("hook_clip_on", 0), clip_segs[0]["s"],
             json.dumps(clip_segs, ensure_ascii=False), fo_json, db.now(), db.now()),
@@ -759,7 +759,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 _score(chosen, "score_total"), _score(chosen, "score_hook"),
                 _score(chosen, "score_flow"), _score(chosen, "score_value"),
                 int(round(max(0.0, min(100.0, float(chosen.get("heat_score") or 0))))),
-                reason[:300], hook_title, opts["format"], opts["subtitle_on"], opts["gaming_split"],
+                reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
                 opts["resolution"], ch, "pending", opts["caption_style_id"], opts["title_overlay"],
                 opts.get("hook_clip_on", 0), seg["s"],
                 json.dumps([seg], ensure_ascii=False), fo_json, db.now(), db.now()),
@@ -857,16 +857,28 @@ def _run_pipeline(sid, opts, job: Job):
     found = _detect_guarded(tr, info["duration"], s["clip_count"], s["clip_duration"],
                             s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                             heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
+    # Judul gaya santai: 5 opsi per klip, AI pilih yang terbaik (hook vs kesesuaian isi)
+    try:
+        from detect import title_pass_for_clips
+        _tok = title_pass_for_clips(
+            found, tr["words"], s["provider"], s["model"], keys.get(s["provider"]), job,
+            emit=ev, examples=(db.get_settings().get("title_examples") or ""))
+        if _tok:
+            log_line(sid, f"Judul AI baru dipasang di {_tok} klip")
+    except Exception as _te:  # noqa: BLE001
+        log_line(sid, f"Judul otomatis AI dilewati: {_te}")
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     for rank, c in enumerate(found, 1):
         db.exec_(
             "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
-            "heat_score, reason, hook_title, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
+            "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
             "title_overlay, hook_clip_on, peak_s, segments, format_options, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
-             c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"], opts["format"],
+             c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
+             json.dumps(c.get("title_options") or [], ensure_ascii=False),
+             opts["format"],
              opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", opts["caption_style_id"],
              opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
              json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json, db.now(), db.now()),

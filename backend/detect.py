@@ -95,7 +95,7 @@ Skor 0-100:
 - value: seberapa berguna, lucu, mengejutkan, atau emosional isinya
 
 peak: nomor baris di dalam klip yang paling klimaks, paling heboh/lucu, atau paling viral (akan dipakai untuk potongan teaser 5 detik di awal).
-Judul hook: bahasa yang sama dengan transkrip, maksimal 60 karakter, gaya AIDA (menarik perhatian dan bikin penasaran), tanpa hashtag, tanpa emoji, tanpa clickbait palsu.
+Judul hook: bahasa Indonesia SANTAI sehari-hari (bukan baku), maksimal 60 karakter, pancing penasaran dari isi yang SEBENARNYA tanpa mengarang, tanpa hashtag/emoji.
 
 Balas HANYA JSON dengan bentuk:
 {"clips":[{"start":<nomor baris awal>,"end":<nomor baris akhir>,"peak":<nomor baris klimaks>,"hook":<0-100>,"flow":<0-100>,"value":<0-100>,"title":"...","reason":"<1 kalimat alasan>"}]}"""
@@ -437,7 +437,7 @@ Aturan:
 - Durasi tiap klip sesuai permintaan user (dalam detik).
 
 Skor 0-100: hook (kekuatan 3 detik pertama), flow (keutuhan alur), value (guna/lucu/emosi).
-Judul hook: bahasa sama dengan transkrip, maks 60 karakter, tanpa hashtag/emoji.
+Judul hook: bahasa Indonesia SANTAI sehari-hari (bukan baku), maks 60 karakter, pancing penasaran sesuai isi, tanpa hashtag/emoji.
 
 Balas HANYA JSON:
 {"clips":[{"start":<detik_mulai>,"end":<detik_selesai>,"hook":<0-100>,"flow":<0-100>,"value":<0-100>,"title":"...","reason":"<1 kalimat>"}]}"""
@@ -592,7 +592,7 @@ CHUNK_CALL_TIMEOUT_S = 12.0
 CHUNK_SYSTEM = FAST_SYSTEM + (
     "\n\nBagian ini hanya sebagian dari video yang lebih panjang. "
     "Berikan jumlah kandidat terbaik yang diminta pada pesan user. "
-    "Jawab JSON ringkas: reason maksimal 10 kata, title maksimal 60 karakter."
+    "Jawab JSON ringkas: reason maksimal 10 kata, title santai sehari-hari maksimal 60 karakter."
 )
 
 _RL_WAIT_RE = re.compile(r"try again in\s+([\d.]+)\s*s", re.I)
@@ -1119,13 +1119,53 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
     return chosen
 
 
-TITLE_SYSTEM = """Kamu copywriter video pendek. Buat judul hook untuk klip dari transkripnya.
-Aturan: bahasa yang sama dengan transkrip, maksimal 60 karakter, bikin penasaran tapi jujur sesuai isi,
-tanpa hashtag, tanpa emoji. Variasikan gayanya: pertanyaan, pernyataan berani, dan angka/manfaat.
-Balas HANYA JSON: {"titles": ["...", "...", "..."]}"""
+TITLE_RULES = """Gaya wajib: bahasa Indonesia SANTAI sehari-hari, seperti orang bercerita ke teman — BUKAN bahasa baku/formal. Pendek (maksimal 60 karakter), langsung ke inti.
+Teknik: pancing penasaran (celah informasi) dan ketegangan dari isi klip yang SEBENARNYA — hal tak terduga, konflik, atau reaksi lucu. Contoh bentuk: "Dia pikir aman, ternyata ...", "Gak nyangka jawabannya begini", "Awalnya santai, tiba-tiba ...".
+Aturan ketat: judul HARUS sesuai isi klip. Jangan mengarang fakta, tuduhan, atau konflik yang tidak ada; jangan menyudutkan orang/pihak tertentu tanpa dasar; tanpa hashtag, tanpa emoji."""
+
+TITLE_SYSTEM = f"""Kamu copywriter video pendek. Buat judul hook untuk klip dari transkripnya.
+{TITLE_RULES}
+Balas HANYA JSON: {{"titles":[{{"title":"...","hook":<0-100 daya pancing>,"fit":<0-100 kesesuaian isi>}}, ...5 judul...]}}"""
 
 
-def regenerate_titles(text, current, provider, model, key, job, hint=None):
+def _title_examples_block(examples=""):
+    """Contoh judul buatan user dari Pengaturan — AI meniru gayanya."""
+    lines = [l.strip() for l in str(examples or "").splitlines() if l.strip()][:10]
+    if not lines:
+        return ""
+    return ("\n\nCONTOH JUDUL BAIK dari pengguna (tiru gaya bahasanya, JANGAN menyalin mentah-mentah):\n"
+            + "\n".join(f"- {t[:80]}" for t in lines))
+
+
+def _pick_best_title(titles):
+    """titles: list dict {title,hook,fit} atau string → (judul_terbaik, [opsi terurut])."""
+    norm = []
+    for t in titles or []:
+        if isinstance(t, dict):
+            tt = str(t.get("title") or "").strip()[:80]
+            if not tt:
+                continue
+            try:
+                hook = max(0, min(100, int(t.get("hook") or 50)))
+                fit = max(0, min(100, int(t.get("fit") or 50)))
+            except (TypeError, ValueError):
+                hook = fit = 50
+            norm.append((tt, hook, fit))
+        else:
+            tt = str(t).strip()[:80]
+            if tt:
+                norm.append((tt, 50, 50))
+    # skor gabungan: daya pancing 45% + kesesuaian isi 55% (isi harus utama)
+    norm.sort(key=lambda x: -(x[1] * 0.45 + x[2] * 0.55))
+    seen, opts = set(), []
+    for tt, _h, _f in norm:
+        if tt.lower() not in seen:
+            seen.add(tt.lower())
+            opts.append(tt)
+    return (opts[0] if opts else "", opts)
+
+
+def regenerate_titles(text, current, provider, model, key, job, hint=None, examples=""):
     if not key:
         raise RuntimeError(f"API key {PROVIDERS[provider]['label']} belum diisi. Buka Pengaturan.")
     if provider == "groq":
@@ -1136,11 +1176,84 @@ def regenerate_titles(text, current, provider, model, key, job, hint=None):
     if hint:
         user += f"Arahan tambahan: {hint}\n"
     user += f"\nTRANSKRIP KLIP:\n{text[:6000]}"
-    raw = chat(provider, model, key, TITLE_SYSTEM, user, job)
+    raw = chat(provider, model, key, TITLE_SYSTEM + _title_examples_block(examples),
+               user, job)
     try:
-        titles = [str(t).strip()[:80] for t in parse_json(raw).get("titles", []) if str(t).strip()]
+        titles = parse_json(raw).get("titles", [])
     except Exception:  # noqa: BLE001
         titles = []
-    if not titles:
+    _best, opts = _pick_best_title(titles)
+    if not opts:
         raise RuntimeError("AI tidak mengembalikan judul. Coba lagi.")
-    return titles[:3]
+    return opts[:5]
+
+
+def _clip_transcript_text(words, start_s, end_s, pad=4.0, cap=1800):
+    """Gabung teks kata transkrip dalam rentang klip (untuk pembuatan judul)."""
+    parts = []
+    for w in words or []:
+        try:
+            ws, we = float(w.get("s") or 0), float(w.get("e") or 0)
+        except (TypeError, ValueError):
+            continue
+        if ws <= end_s + pad and we >= start_s - pad:
+            t = str(w.get("t") or "").strip()
+            if t:
+                parts.append(t)
+    txt = " ".join(parts)
+    return txt[:cap] if len(txt) > cap else txt
+
+
+def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, examples=""):
+    """Beri tiap klip 5 opsi judul gaya santai dari AI (dihargai hook vs fit),
+    pasang yang terbaik ke hook_title dan semua opsi ke title_options.
+    Return jumlah klip yang berhasil diproses. Gagal parsial tidak melempar error."""
+    if not key or not clips:
+        return 0
+    if provider == "groq":
+        resolved = resolve_groq_model(key, model, job)
+        if resolved:
+            model = resolved
+    sys_p = TITLE_SYSTEM + _title_examples_block(examples)
+    done = 0
+    for gi in range(0, len(clips), 4):  # 4 klip per panggilan agar muat & cepat
+        group = clips[gi:gi + 4]
+        parts = []
+        for i, c in enumerate(group):
+            txt = _clip_transcript_text(words, float(c.get("start_s") or 0),
+                                        float(c.get("end_s") or 0))
+            cur = str(c.get("hook_title") or "").strip()
+            parts.append(f"KLIP {i} — judul lama: {cur or '(belum ada)'}\nTRANSKRIP:\n{txt or '(kosong)'}")
+        user = ("\n\n".join(parts)
+                + "\n\nBuat 5 judul untuk SETIAP klip di atas. Balas JSON: "
+                  '{"results":[{"i":<nomor klip>,"titles":[{"title":"...","hook":<0-100>,"fit":<0-100>},...5]},...]}')
+        try:
+            raw = chat(provider, model, key, sys_p, user, job,
+                       timeout_s=45, max_attempts=1)
+            data = parse_json(raw)
+        except (AuthError, Cancelled):
+            raise
+        except Exception as e:  # noqa: BLE001
+            if emit:
+                emit("log", text=f"Judul AI batch {gi // 4 + 1} gagal: {e}")
+            continue
+        results = data.get("results") or data.get("clips") or []
+        if isinstance(results, dict):
+            results = list(results.values())
+        by_i = {}
+        for r in results or []:
+            if isinstance(r, dict) and r.get("i") is not None:
+                by_i[int(r["i"])] = r.get("titles") or []
+        for i, c in enumerate(group):
+            titles = by_i.get(i)
+            if not titles:
+                continue
+            best, opts = _pick_best_title(titles)
+            if not best:
+                continue
+            c["hook_title"] = best[:80]
+            c["title_options"] = opts[:5]
+            done += 1
+            if emit:
+                emit("log", text=f"Judul AI klip #{c.get('rank') or (gi + i + 1)}: \"{best}\"")
+    return done

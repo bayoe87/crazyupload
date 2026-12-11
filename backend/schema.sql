@@ -83,6 +83,7 @@ CREATE TABLE clips (
   heat_score    INTEGER NOT NULL DEFAULT 0 CHECK (heat_score BETWEEN 0 AND 100),
   reason        TEXT,                 -- alasan AI memilih momen ini
   hook_title    TEXT NOT NULL,
+  title_options TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(title_options)), -- 5 opsi judul AI, terurut terbaik dulu
   format        TEXT NOT NULL DEFAULT 'face916'
     CHECK (format IN ('face916','blurbg916','square','landscape','gaming916','template916')),
   face_tracking INTEGER NOT NULL DEFAULT 1 CHECK (face_tracking IN (0,1)),

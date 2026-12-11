@@ -870,7 +870,7 @@
             <input id="ed-title" maxlength="100" aria-label="Judul hook">
             <div class="row between mt wrap">
               <label class="switch"><input type="checkbox" id="ed-title-ov"><span class="sw"></span>Tampilkan di 3 detik awal</label>
-              <button class="ghost sm" id="ed-regen">Buat 3 pilihan dengan AI</button>
+              <button class="ghost sm" id="ed-regen">Buat 5 pilihan dengan AI</button>
             </div>
             <div id="ed-titles" class="titles"></div>
           </div>
@@ -1330,6 +1330,11 @@
               <button class="primary sm" id="save-groq-order" type="button">Simpan Urutan</button>
             </div>
             <p class="hint">Saat satu model kena batas kuota (429), sistem langsung pindah ke model di bawahnya untuk blok yang sama. Model di atas jadi cadangan pertama, dst.</p>
+            <label class="lbl" style="margin-top:12px" for="title-examples">Contoh judul bagus <span class="hint">(5-10 judul favoritmu, satu per baris — AI meniru gayanya)</span></label>
+            <textarea id="title-examples" rows="5" placeholder="Dia pikir aman, ternyata...&#10;Gak nyangka jawabannya begini&#10;Awalnya santai, tiba-tiba..."></textarea>
+            <div class="row" style="margin-top:6px">
+              <button class="primary sm" id="save-title-examples" type="button">Simpan Contoh Judul</button>
+            </div>
           </div>
         </div>
         <h3>API key</h3>

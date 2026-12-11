@@ -99,6 +99,8 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN segments TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(segments))")
     if "source_channel" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN source_channel TEXT")
+    if "title_options" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN title_options TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(title_options))")
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
@@ -349,6 +351,7 @@ DEFAULT_SETTINGS = {
     "welcome_seen": False,
     "groq_model_order": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b",
                          "openai/gpt-oss-20b", "allam-2-7b"],
+    "title_examples": "",  # contoh judul favorit user (satu per baris) — AI meniru gaya
 }
 
 

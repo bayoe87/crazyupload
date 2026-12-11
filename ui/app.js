@@ -2381,6 +2381,16 @@ async function loadSettings() {
   fillModels(st.settings.provider);
   fillGmodel();
   renderGroqOrder(st.settings.groq_model_order);
+  const tex = $('title-examples');
+  if (tex) {
+    tex.value = st.settings.title_examples || '';
+    $('save-title-examples').onclick = async () => {
+      try {
+        await api('/settings', { method: 'PUT', body: { title_examples: tex.value } });
+        toast('Contoh judul disimpan — dipakai AI untuk judul berikutnya.');
+      } catch (e) { toast(e.message, true); }
+    };
+  }
   if (st.keys[st.settings.provider] && !DYNAMIC_MODELS[st.settings.provider]) {
     fetchProviderModels(st.settings.provider, true);
   }
@@ -4468,7 +4478,15 @@ async function openEditor(cid) {
   $('ed-title').value = c.hook_title;
   $('ed-title-ov').checked = !!c.title_overlay;
   $('ed-subs').checked = !!c.subtitle_on;
-  $('ed-titles').innerHTML = '';
+  const edTitles = $('ed-titles');
+  edTitles.innerHTML = '';
+  // alternatif judul dari AI (terbaik sudah terpasang di ed-title)
+  let tOpts = [];
+  try { tOpts = JSON.parse(c.title_options || '[]'); } catch { tOpts = []; }
+  if (!Array.isArray(tOpts)) tOpts = [];
+  tOpts.filter((t) => t && t !== c.hook_title).slice(0, 2).forEach((t) =>
+    edTitles.append(el('button', { class: 'sm', type: 'button',
+      onclick: () => { $('ed-title').value = t; drawOverlay(); } }, t)));
   edStageShape();
   const v = $('ed-video');
   v.src = media(`/sessions/${c.session_id}/source`);
