@@ -2877,6 +2877,15 @@ async function loadUniversal() {
   UNI.logoPath = localStorage.getItem('cu_creator_logo') || '';
   const ln = $('uni-logo-name');
   if (ln) ln.textContent = UNI.logoPath ? UNI.logoPath.split(/[\\/]/).pop() : 'belum ada';
+  const _lsz = $('uni-logo-size');
+  if (_lsz) {
+    const sv = parseInt(localStorage.getItem('cu_logo_size') || '60', 10);
+    _lsz.value = String(Math.max(5, Math.min(100, Number.isFinite(sv) ? sv : 60)));
+    const lv = $('uni-logo-size-val');
+    if (lv) lv.textContent = `${_lsz.value}%`;
+    const dy = $('uni-logo-dirty');
+    if (dy) dy.classList.add('hidden');
+  }
   UNI.fx = localStorage.getItem('cu_title_fx') || 'normal';
   if (!UNI_FX.some(([id]) => id === UNI.fx)) UNI.fx = 'normal';
   const fxGrid = $('uni-fx');
@@ -3280,8 +3289,17 @@ if ($('uni-logo-pick')) {
   };
   $('uni-logo-size').addEventListener('input', () => {
     $('uni-logo-size-val').textContent = `${$('uni-logo-size').value}%`;
+    const dy = $('uni-logo-dirty');
+    if (dy) dy.classList.remove('hidden');
     drawUniPreview();
   });
+  $('uni-logo-save').onclick = () => {
+    const v = Math.max(5, Math.min(100, parseInt($('uni-logo-size').value, 10) || 60));
+    localStorage.setItem('cu_logo_size', String(v));
+    const dy = $('uni-logo-dirty');
+    if (dy) dy.classList.add('hidden');
+    toast(`Ukuran logo ${v}% tersimpan.`);
+  };
   $('uni-chan-save').onclick = () => {
     const p = uniChannelNames();
     if (!Object.keys(p).length) return toast('Isi minimal satu nama channel dulu.', true);
