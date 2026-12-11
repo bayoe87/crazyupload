@@ -135,7 +135,16 @@
       </div>
 
       <div class="panel">
-        <h2><span class="num">3</span>Format output</h2>
+        <div class="row between wrap">
+          <h2><span class="num">3</span>Pilih fokus momen <span class="hint" style="font-weight:400">(opsional)</span></h2>
+          <label class="switch" title="AI kumpulkan semua potongan singkat yang cocok sepanjang video lalu gabungkan jadi 1 klip kompilasi utuh"><input id="compile-mode" type="checkbox"><span class="sw"></span>Gabung jadi 1 klip (Kompilasi)</label>
+        </div>
+        <div class="focus-chips" id="focus-chips" role="group" aria-label="Fokus momen"></div>
+        <p class="hint" id="compile-hint"></p>
+      </div>
+
+      <div class="panel">
+        <h2><span class="num">4</span>Format output</h2>
         <div class="formats" id="format" role="radiogroup" aria-label="Format klip">
           <button role="radio" data-v="template916" class="on" aria-checked="true">
             <svg viewBox="0 0 64 64" aria-hidden="true"><rect class="fr soft" x="20" y="4" width="24" height="56" rx="4"/><rect class="hl" x="14" y="26" width="36" height="14" rx="2"/><circle class="hl" cx="26" cy="12" r="4"/></svg>
@@ -171,7 +180,7 @@
 
       <div class="panel">
         <div class="row between wrap">
-          <h2><span class="num">4</span>Template Tumbnail</h2>
+          <h2><span class="num">5</span>Template Tumbnail</h2>
           <div class="row gap-s wrap">
             <label class="switch" title="Taruh judul hook di 3 detik pertama klip"><input id="title-ov" type="checkbox"><span class="sw"></span>Judul hook di 3 detik awal</label>
             <label class="switch" title="Taruh 5 detik momen viral/Most Replayed di awal klip, lalu lanjut ke cerita sebelum momen itu terjadi"><input id="hook-clip" type="checkbox"><span class="sw"></span>Hook video 5 detik di depan</label>
@@ -276,7 +285,7 @@
       </div>
 
       <div class="panel">
-        <h2><span class="num">5</span>Subtitle</h2>
+        <h2><span class="num">6</span>Subtitle</h2>
         <div class="row between wrap">
           <span class="lbl">Preset gaya caption</span>
           <label class="switch"><input id="subs" type="checkbox" checked><span class="sw"></span>Subtitle</label>
@@ -303,15 +312,6 @@
             </select>
           </label>
         </div>
-      </div>
-
-      <div class="panel">
-        <div class="row between wrap">
-          <h2><span class="num">6</span>Pilih fokus momen <span class="hint" style="font-weight:400">(opsional)</span></h2>
-          <label class="switch" title="AI kumpulkan semua potongan singkat yang cocok sepanjang video lalu gabungkan jadi 1 klip kompilasi utuh"><input id="compile-mode" type="checkbox"><span class="sw"></span>Gabung jadi 1 klip (Kompilasi)</label>
-        </div>
-        <div class="focus-chips" id="focus-chips" role="group" aria-label="Fokus momen"></div>
-        <p class="hint" id="compile-hint"></p>
       </div>
 
       <div class="panel">
