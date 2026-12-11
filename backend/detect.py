@@ -217,8 +217,63 @@ def _err_message(r):
         return r.text[:200]
 
 
+# Model cadangan terakhir saat SEMUA model Groq kena limit 429.
+# google/gemma-4-31b-it:free = Gemma 4 31B (skor bahasa Indonesia SEA-HELM tertinggi
+# di antara model gratis OpenRouter); openrouter/free = router otomatis model gratis.
+OPENROUTER_FALLBACK_MODELS = ["google/gemma-4-31b-it:free", "openrouter/free"]
+
+
+def _openrouter_key():
+    try:
+        import keys
+        return (keys.get("openrouter") or "").strip() or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _note_provider_switch(msg: str, emit=None):
+    """Catat perpindahan provider: ke log global + event sesi bila ada."""
+    try:
+        from config import DATA
+        d = DATA / "logs"
+        d.mkdir(parents=True, exist_ok=True)
+        with open(d / "provider_fallback.log", "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+    except Exception:  # noqa: BLE001
+        pass
+    if emit:
+        try:
+            emit("log", text=msg)
+        except Exception:  # noqa: BLE001
+            pass
+
+
+_or_fail_until = 0.0  # cooldown: OpenRouter baru gagal -> jangan coba lagi 15 mnt
+
+
+def _openrouter_fallback(system, user, job, json_mode=True, timeout_s=45, emit=None):
+    """Coba OpenRouter (model gratis) sebagai cadangan terakhir. None = gagal."""
+    global _or_fail_until
+    key = _openrouter_key()
+    if not key or time.time() < _or_fail_until:
+        return None
+    for m in OPENROUTER_FALLBACK_MODELS:
+        try:
+            content = chat("openrouter", m, key, system, user, job,
+                           json_mode=json_mode, timeout_s=timeout_s, max_attempts=1)
+        except (AuthError, Cancelled):
+            raise
+        except Exception:  # noqa: BLE001  coba model cadangan berikutnya
+            continue
+        _note_provider_switch(
+            f"SEMUA model Groq kena limit — pindah ke OpenRouter ({m}) untuk request ini.", emit)
+        return content
+    _or_fail_until = time.time() + 900
+    return None
+
+
 def chat(provider, model, key, system, user, job, json_mode=True,
-         timeout_s=45, max_attempts=3):
+         timeout_s=45, max_attempts=3, emit=None):
     p = PROVIDERS[provider]
     body = {
         "model": model,
@@ -265,6 +320,12 @@ def chat(provider, model, key, system, user, job, json_mode=True,
             empty_retry = False
             continue
         return content
+    # Semua percobaan habis karena 429 -> cadangan terakhir: OpenRouter (bila key ada)
+    if provider == "groq":
+        fb = _openrouter_fallback(system, user, job, json_mode=json_mode,
+                                  timeout_s=timeout_s, emit=emit)
+        if fb is not None:
+            return fb
     raise RuntimeError(f"{p['label']} kena limit terus (HTTP 429). Coba model lain atau tunggu sebentar.")
 
 
@@ -328,7 +389,7 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
              else "AI mencari potongan kompilasi")
         try:
             raw = chat(provider, model, key, COMPILE_SYSTEM, user, job,
-                       timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1)
+                       timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1, emit=emit)
             data = parse_json(raw)
         except (AuthError, Cancelled):
             raise
@@ -764,7 +825,7 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
             for m in order:
                 try:
                     raw = chat("groq", m, key, CHUNK_SYSTEM, user, job,
-                               timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1)
+                               timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1, emit=emit)
                 except (AuthError, Cancelled):
                     raise
                 except Exception as e:  # noqa: BLE001  satu blok gagal: catat, lanjut blok lain
@@ -832,7 +893,7 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
                             "yang tersedia walau tidak sempurna; skor boleh lebih rendah.")
             try:
                 raw2 = chat("groq", used_model, key, CHUNK_SYSTEM, user2, job,
-                            timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1)
+                            timeout_s=CHUNK_CALL_TIMEOUT_S, max_attempts=1, emit=emit)
                 u = usage.setdefault(used_model, [0, 0, 0, 0])
                 u[0] += 1
                 u[1] += (len(CHUNK_SYSTEM) + len(user2)) // 4
@@ -933,7 +994,7 @@ def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, j
     cands = []
     try:
         raw = chat("groq", model, key, FAST_SYSTEM, user, job,
-                   timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1)
+                   timeout_s=AI_CALL_TIMEOUT_S, max_attempts=1, emit=emit)
         data = parse_json(raw)
     except (AuthError, Cancelled):
         raise
@@ -1055,7 +1116,7 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
         try:
             remaining = max(4.0, AI_BUDGET_S - (time.time() - t0))
             raw = chat(provider, model, key, sys_prompt, user, job,
-                       timeout_s=min(AI_CALL_TIMEOUT_S, remaining), max_attempts=1)
+                       timeout_s=min(AI_CALL_TIMEOUT_S, remaining), max_attempts=1, emit=emit)
             data = parse_json(raw)
         except (AuthError, Cancelled):
             raise
@@ -1149,7 +1210,7 @@ def _chat_retry(provider, model, key, sys_p, user, job, emit=None, tag="AI",
     for att in range(1, attempts + 1):
         try:
             return chat(provider, model, key, sys_p, user, job,
-                        timeout_s=timeout_s, max_attempts=1)
+                        timeout_s=timeout_s, max_attempts=1, emit=emit)
         except (AuthError, Cancelled):
             raise
         except Exception as e:  # noqa: BLE001

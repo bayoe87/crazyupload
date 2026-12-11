@@ -38,7 +38,7 @@ PROVIDERS = {
     "openrouter": {
         "label": "OpenRouter",
         "base": "https://openrouter.ai/api/v1",
-        "models": ["openrouter/free"],
+        "models": ["google/gemma-4-31b-it:free", "openrouter/free"],
         "key_url": "https://openrouter.ai/keys",
     },
 }
