@@ -150,7 +150,11 @@ function show(view) {
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
   if (view === 'process') { loadProcess(); clearInterval(PROC_TIMER); PROC_TIMER = setInterval(loadProcess, 3000); }
-  else clearInterval(PROC_TIMER);
+  else {
+    clearInterval(PROC_TIMER);
+    clearTimeout(PROC_NEXT_TIMER); PROC_NEXT_TIMER = null; PROC_NEXT_AT = 0;
+    const nx = $('proc-next'); if (nx) nx.classList.add('hidden');
+  }
   document.querySelector('main').scrollTop = 0;
 }
 document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () => show(n.dataset.view)));
@@ -158,6 +162,32 @@ document.querySelectorAll('.nav').forEach((n) => n.addEventListener('click', () 
 // ---------- Proses: monitor antrean render ----------
 
 let PROC_TIMER = null;
+let PROC_NEXT_AT = 0;
+let PROC_NEXT_TIMER = null;
+
+// Semua sesi selesai -> tampilkan tombol Berikutnya + hitung mundur 10 dtk ke Hasil video
+function updateProcNext(allDone) {
+  const box = $('proc-next');
+  if (!box) return;
+  clearTimeout(PROC_NEXT_TIMER);
+  PROC_NEXT_TIMER = null;
+  if (!allDone) { box.classList.add('hidden'); PROC_NEXT_AT = 0; return; }
+  if (!PROC_NEXT_AT) PROC_NEXT_AT = Date.now() + 10000;
+  box.classList.remove('hidden');
+  const tick = () => {
+    const left = Math.max(0, Math.ceil((PROC_NEXT_AT - Date.now()) / 1000));
+    const c = $('proc-next-count');
+    if (c) c.textContent = `Otomatis ke Hasil video dalam ${left} dtk`;
+    if (left <= 0) { PROC_NEXT_AT = 0; show('history'); return; }
+    PROC_NEXT_TIMER = setTimeout(tick, 500);
+  };
+  tick();
+}
+$('proc-next-btn')?.addEventListener('click', () => {
+  PROC_NEXT_AT = 0;
+  clearTimeout(PROC_NEXT_TIMER);
+  show('history');
+});
 const PROC_STAGE_LABEL = {
   queued: 'Antre', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen',
   render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
@@ -208,6 +238,7 @@ async function loadProcess() {
     };
     const focus = details.find(isRunning) || details[0];
     if (focus) syncProcProgress(focus);
+    updateProcNext(details.length > 0 && !details.some(isRunning));
     if (window.klipku) klipku.setPowerSave(details.some(isRunning));
     for (const d of details) {
       const clips = d.clips || [];
