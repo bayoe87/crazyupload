@@ -833,7 +833,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
     clip_row = (
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-        "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
+        "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, title_pending, created_at, updated_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
 
@@ -858,7 +858,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
             opts.get("hook_clip_on", 0), clip_segs[0]["s"],
             json.dumps(clip_segs, ensure_ascii=False), fo_json,
             1 if _clip_needs_review({"reason": reason, "score_total": avg_sc}) else 0,
-            db.now(), db.now()),
+            0, db.now(), db.now()),
         )
     else:
         # Mode multi-link biasa: 1 klip per segmen (momen) dari tiap link.
@@ -876,7 +876,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 opts.get("hook_clip_on", 0), seg["s"],
                 json.dumps([seg], ensure_ascii=False), fo_json,
                 1 if _clip_needs_review(chosen) else 0,
-                db.now(), db.now()),
+                0, db.now(), db.now()),
             )
     log_line(sid, f"Multi-Link siap: {len(picks)} klip dari {len(sources)} sumber ({total_dur:.1f} dtk total, {len(merged_words)} kata)")
     _maybe_translate_clips(sid, s, opts, merged_words, total_dur, job)
@@ -992,7 +992,7 @@ def _run_pipeline(sid, opts, job: Job):
             db.exec_(
                 "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
                 "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-                "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
+                "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, title_pending, created_at, updated_at) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
                  c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
@@ -1001,7 +1001,8 @@ def _run_pipeline(sid, opts, job: Job):
                  opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", cap_id,
                  opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
                  json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json,
-                 1 if _clip_needs_review(c) else 0, db.now(), db.now()),
+                 1 if _clip_needs_review(c) else 0, 1 if c.get("title_pending") else 0,
+                 db.now(), db.now()),
             )
             inserted += 1
         except Exception as e:  # noqa: BLE001  satu klip gagal simpan tidak membatalkan yang lain

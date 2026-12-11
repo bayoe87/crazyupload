@@ -420,7 +420,7 @@ def _detect_compile(units, wins, total_dur, clip_duration, provider, model, key,
         "score_flow": avg_sc,
         "score_value": avg_sc,
         "score_total": avg_sc,
-        "hook_title": title[:80],
+        "hook_title": _clean_title(title),
         "reason": reason[:300],
         "segments": segs,
     }]
@@ -535,7 +535,7 @@ def _local_fill(units, total_dur, lo, hi, clip_count, chosen, heatmap):
             "heat_score": round(heat * 100),
             "score_hook": 50, "score_flow": 50, "score_value": 50,
             "score_total": total,
-            "hook_title": _text_at(units, s)[:80].strip(),
+            "hook_title": _clean_title(_text_at(units, s)),
             "reason": "Pengisi otomatis — segmen heatmap YouTube (AI kurang hasil)",
             "segments": [],
         })
@@ -578,7 +578,7 @@ def _compile_heat_fallback(heatmap, total_dur, target_dur, units):
         "start_s": segs[0]["s"], "end_s": max(segs[-1]["e"], segs[0]["s"] + 1.0),
         "peak_s": segs[0]["s"], "heat_score": round(max(x["heat"] for x in merged) * 100),
         "score_hook": 60, "score_flow": 60, "score_value": 60, "score_total": 60,
-        "hook_title": (_text_at(units, segs[0]["s"]) or "Kompilasi momen terbaik")[:80].strip(),
+        "hook_title": _clean_title(_text_at(units, segs[0]["s"]) or "Kompilasi momen terbaik"),
         "reason": f"Kompilasi {len(segs)} potongan dari heatmap (AI timeout)",
         "segments": segs,
     }]
@@ -681,7 +681,7 @@ def _cand_from_ai(c, units, total_dur, lo, hi, heatmap):
         "peak_s": peak_s, "heat_score": round(heat * 100),
         "score_hook": sc["hook"], "score_flow": sc["flow"], "score_value": sc["value"],
         "score_total": total,
-        "hook_title": (c.get("title") or _text_at(units, s))[:80].strip(),
+        "hook_title": _clean_title(c.get("title") or _text_at(units, s)),
         "reason": (c.get("reason") or "")[:300],
         "segments": [],
     }
@@ -968,7 +968,7 @@ def _detect_groq_fast(units, total_dur, clip_count, clip_duration, model, key, j
             "peak_s": peak_s, "heat_score": round(heat * 100),
             "score_hook": sc["hook"], "score_flow": sc["flow"], "score_value": sc["value"],
             "score_total": total,
-            "hook_title": (c.get("title") or _text_at(units, s))[:80].strip(),
+            "hook_title": _clean_title(c.get("title") or _text_at(units, s)),
             "reason": (c.get("reason") or "")[:300],
             "segments": [],
         })
@@ -1096,7 +1096,7 @@ def detect(transcript, total_dur, clip_count, clip_duration, provider, model, ke
                 "peak_s": peak_s, "heat_score": round(heat * 100),
                 "score_hook": sc["hook"], "score_flow": sc["flow"], "score_value": sc["value"],
                 "score_total": total,
-                "hook_title": (c.get("title") or units[a]["text"])[:80].strip(),
+                "hook_title": _clean_title(c.get("title") or units[a]["text"]),
                 "reason": (c.get("reason") or "")[:300],
                 "segments": [],
             })
@@ -1127,7 +1127,45 @@ Aturan ketat: judul HARUS sesuai isi klip. Jangan mengarang fakta, tuduhan, atau
 
 TITLE_SYSTEM = f"""Kamu copywriter video pendek. Buat judul hook untuk klip dari transkripnya.
 {TITLE_RULES}
-Balas HANYA JSON: {{"titles":[{{"title":"...","hook":<0-100 daya pancing>,"fit":<0-100 kesesuaian isi>}}, ...5 judul...]}}"""
+Balas HANYA JSON SUPER RINGKAS (tanpa penjelasan): {{"titles":[{{"title":"...","hook":<0-100>,"fit":<0-100>}}, ...5 judul...]}}"""
+
+
+def _clean_title(text, cap=60):
+    """Rapikan judul mentah: potong di batas kata (bukan di tengah kata),
+    buang ekor '...' / tanda baca gantung."""
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    t = t.rstrip(" .,!?:;…-")
+    if len(t) <= cap:
+        return t
+    cut = t[:cap].rsplit(" ", 1)[0].rstrip(" .,!?:;…-")
+    return cut or t[:cap].rstrip(" .,!?:;…-")
+
+
+def _chat_retry(provider, model, key, sys_p, user, job, emit=None, tag="AI",
+                timeout_s=45, attempts=3):
+    """Panggil chat() dengan hormati 'try again in Ns' dari error 429 —
+    tunggu selama itu +2 dtk, coba lagi sampai `attempts` kali."""
+    last = None
+    for att in range(1, attempts + 1):
+        try:
+            return chat(provider, model, key, sys_p, user, job,
+                        timeout_s=timeout_s, max_attempts=1)
+        except (AuthError, Cancelled):
+            raise
+        except Exception as e:  # noqa: BLE001
+            last = e
+            msg = str(e)
+            wait = _retry_after_seconds(msg)
+            if wait is None and not _is_rate_limit(msg):
+                break
+            if att >= attempts:
+                break
+            w = min(90.0, (wait if wait is not None else 20.0) + 2.0)
+            if emit:
+                emit("log", text=f"{tag}: kena limit kuota — tunggu {w:.0f} dtk "
+                                 f"lalu coba lagi ({att + 1}/{attempts})")
+            time.sleep(w)
+    raise last
 
 
 def _title_examples_block(examples=""):
@@ -1178,8 +1216,8 @@ def regenerate_titles(text, current, provider, model, key, job, hint=None, examp
     if hint:
         user += f"Arahan tambahan: {hint}\n"
     user += f"\nTRANSKRIP KLIP:\n{text[:6000]}"
-    raw = chat(provider, model, key, TITLE_SYSTEM + _title_examples_block(examples),
-               user, job)
+    raw = _chat_retry(provider, model, key, TITLE_SYSTEM + _title_examples_block(examples),
+                      user, job, timeout_s=45, attempts=3)
     try:
         titles = parse_json(raw).get("titles", [])
     except Exception:  # noqa: BLE001
@@ -1218,8 +1256,11 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
             model = resolved
     sys_p = TITLE_SYSTEM + _title_examples_block(examples)
     done = 0
-    for gi in range(0, len(clips), 4):  # 4 klip per panggilan agar muat & cepat
-        group = clips[gi:gi + 4]
+    BATCH = 3  # batch kecil agar jawaban muat di limit output token Groq
+
+    def _run_batch(group):
+        """Satu batch judul. Return set index-klip yang berhasil dipoles."""
+        nonlocal done
         parts = []
         for i, c in enumerate(group):
             txt = _clip_transcript_text(words, float(c.get("start_s") or 0),
@@ -1229,16 +1270,9 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
         user = ("\n\n".join(parts)
                 + "\n\nBuat 5 judul untuk SETIAP klip di atas. Balas JSON: "
                   '{"results":[{"i":<nomor klip>,"titles":[{"title":"...","hook":<0-100>,"fit":<0-100>},...5]},...]}')
-        try:
-            raw = chat(provider, model, key, sys_p, user, job,
-                       timeout_s=45, max_attempts=1)
-            data = parse_json(raw)
-        except (AuthError, Cancelled):
-            raise
-        except Exception as e:  # noqa: BLE001
-            if emit:
-                emit("log", text=f"Judul AI batch {gi // 4 + 1} gagal: {e}")
-            continue
+        raw = _chat_retry(provider, model, key, sys_p, user, job,
+                          emit=emit, tag="Judul AI", timeout_s=45, attempts=3)
+        data = parse_json(raw)
         results = data.get("results") or data.get("clips") or []
         if isinstance(results, dict):
             results = list(results.values())
@@ -1246,6 +1280,7 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
         for r in results or []:
             if isinstance(r, dict) and r.get("i") is not None:
                 by_i[int(r["i"])] = r.get("titles") or []
+        ok = set()
         for i, c in enumerate(group):
             titles = by_i.get(i)
             if not titles:
@@ -1253,9 +1288,41 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
             best, opts = _pick_best_title(titles)
             if not best:
                 continue
-            c["hook_title"] = best[:80]
+            c["hook_title"] = _clean_title(best, 60)
             c["title_options"] = opts[:5]
             done += 1
-            if emit:
-                emit("log", text=f"Judul AI klip #{c.get('rank') or (gi + i + 1)}: \"{best}\"")
+            ok.add(i)
+        return ok
+
+    groups = [clips[i:i + BATCH] for i in range(0, len(clips), BATCH)]
+    pending = list(groups)
+    for sweep in (1, 2):
+        still = []
+        for g in pending:
+            try:
+                _run_batch(g)
+            except (AuthError, Cancelled):
+                raise
+            except Exception as e:  # noqa: BLE001
+                if emit:
+                    emit("log", text=f"Judul AI batch gagal: {e}")
+                still.append(g)
+            time.sleep(6)  # jeda kecil antar batch — hemat kuota OTPM per menit
+        pending = still
+        if not pending:
+            break
+        if sweep == 1 and emit:
+            emit("log", text=f"{sum(len(g) for g in pending)} klip judul belum "
+                             f"terpoles — tunggu 30 dtk lalu coba lagi (kuota mungkin longgar).")
+        if sweep == 1:
+            time.sleep(30)
+    # Klip yang tetap gagal dipoles ditandai — judul mentah tidak boleh jadi final
+    for c in clips:
+        if not c.get("title_options"):
+            c["title_pending"] = True
+    if emit:
+        left = sum(1 for c in clips if c.get("title_pending"))
+        if left:
+            emit("log", text=f"{left} klip judul belum sempat dipoles AI — "
+                             f"bisa dipoles ulang manual di halaman Edit.")
     return done

@@ -104,6 +104,7 @@ CREATE TABLE clips (
   status        TEXT NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
   needs_review  INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1)), -- mode otomatis: klip ragu -> daftar Perlu dicek
+  title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1)), -- judul belum dipoles AI (kuota habis)
   error         TEXT,
   output_path   TEXT,
   thumb_path    TEXT,

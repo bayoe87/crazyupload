@@ -103,6 +103,8 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN title_options TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(title_options))")
     if "needs_review" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1))")
+    if "title_pending" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1))")
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")

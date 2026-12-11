@@ -1473,6 +1473,7 @@ function renderEditStrip() {
       el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
       /pengisi otomatis/i.test(c.reason || '') ? el('span', { class: 'hint auto-badge' }, 'Otomatis') : null,
       c.needs_review ? el('span', { class: 'hint review-badge', title: 'Mode otomatis: skor rendah / hasil coba ulang / pengisi heatmap — periksa sebelum upload' }, 'Perlu dicek') : null,
+      c.title_pending ? el('span', { class: 'hint tp-badge', title: 'Judul belum dipoles AI (kuota habis) — klik "Buat ulang dengan AI" di kolom judul' }, 'Judul mentah') : null,
       el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`)));
     box.append(card);
   }

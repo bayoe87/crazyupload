@@ -130,8 +130,54 @@ def _restore_output_dir() -> None:
         pass
 
 
+def _sync_dev_backend() -> None:
+    """Mode dev: backend/ (sumber kebenaran, di-track git) -> engine/backend/.
+
+    Hanya aktif bila folder <repo>/backend ada di sebelah engine/ — di installer
+    hasil build tidak ada folder itu, jadi tidak pernah menimpa apa pun.
+    File yang berbeda disalin; kalau kode inti berubah, backend yang sedang
+    berjalan tetap versi lama sampai aplikasi di-restart."""
+    try:
+        here = Path(__file__).resolve().parent               # engine/backend
+        repo_backend = here.parent.parent / "backend"        # <repo>/backend
+        if not repo_backend.is_dir() or repo_backend.resolve() == here.resolve():
+            return
+        changed = []
+        for f in sorted(repo_backend.glob("*.py")) + sorted(repo_backend.glob("*.sql")):
+            dst = here / f.name
+            try:
+                if not dst.is_file() or dst.read_bytes() != f.read_bytes():
+                    dst.write_bytes(f.read_bytes())
+                    changed.append(f.name)
+            except OSError:
+                continue
+        # aset statis (assets/) juga disalin bila ada
+        src_assets = repo_backend / "assets"
+        dst_assets = here / "assets"
+        if src_assets.is_dir():
+            import shutil
+            for af in src_assets.rglob("*"):
+                if af.is_file():
+                    rel = af.relative_to(src_assets)
+                    out = dst_assets / rel
+                    if not out.is_file() or out.read_bytes() != af.read_bytes():
+                        out.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(af, out)
+                        if str(rel) not in changed:
+                            changed.append(f"assets/{rel}")
+        if changed:
+            print(f"[sync] backend -> engine/backend: {len(changed)} file diperbarui: "
+                  + ", ".join(changed[:10]) + (" …" if len(changed) > 10 else ""))
+            if any(n in ("server.py", "pipeline.py", "detect.py", "render.py",
+                         "captions.py", "thumbgen.py", "db.py") for n in changed):
+                print("[sync] PERINGATAN: kode inti berubah — restart aplikasi untuk menerapkan.")
+    except Exception as e:  # noqa: BLE001
+        print(f"[sync] sinkronisasi dilewati: {e}")
+
+
 @app.on_event("startup")
 def startup():
+    _sync_dev_backend()
     db.init()
     styles.seed()
     pipeline.start_worker()
@@ -1533,6 +1579,8 @@ def patch_clip(cid: str, body: ClipPatch):
     if "hook_sound" in data:
         d = str(data["hook_sound"] or "none").lower()
         data["hook_sound"] = d if d in pipeline.HOOK_SOUNDS else "none"
+    if "hook_title" in data:
+        data["title_pending"] = 0  # judul baru dipasang manual/AI -> tidak lagi mentah
     if "format_options" in data:
         data["format_options"] = json.dumps(data["format_options"] or {})
     if "gaming_crop" in data:
