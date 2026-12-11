@@ -398,7 +398,8 @@ def create_session(params: dict) -> dict:
              str(_bv("template", "") or ""), db.now(), db.now()))
         caption_csid = csid
     else:
-        caption_csid = params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID
+        caption_csid = _safe_style_id(
+            params.get("caption_style_id") or st.get("caption_style_id") or styles.DEFAULT_ID)
     opts = {
         "format": params.get("format") or "face916",
         "resolution": params.get("resolution") or st.get("resolution") or "1080p",
@@ -464,6 +465,17 @@ def cancel(session_id):
 
 def queue_variant(vid, attempt):
     _q.put(("variant", vid, {"attempt": attempt}))
+
+
+def _safe_style_id(csid):
+    """caption_style_id yang masih ada di DB; kalau sudah dihapus -> gaya default.
+    Mencegah FOREIGN KEY constraint failed saat insert clips."""
+    try:
+        if csid and db.one("SELECT id FROM caption_styles WHERE id=?", (csid,)):
+            return csid
+    except Exception:  # noqa: BLE001
+        pass
+    return styles.DEFAULT_ID
 
 
 def _clip_needs_review(c: dict) -> bool:
@@ -584,6 +596,13 @@ def _worker():
             log_line(sid, "Dibatalkan.")
         except Exception as e:  # noqa: BLE001
             msg = str(e) or e.__class__.__name__
+            low = msg.lower()
+            if "foreign key" in low or "integrityerror" in low:
+                msg = ("Data klip gagal disimpan karena referensi tidak valid "
+                       "(kemungkinan gaya subtitle sudah dihapus). Coba lagi — sistem kini "
+                       "otomatis memakai gaya default. Detail: " + msg[:160])
+            elif "no such table" in low or "no such column" in low:
+                msg = "Struktur database belum lengkap — restart aplikasi lalu coba lagi. Detail: " + msg[:160]
             db.update("sessions", sid, {"stage": "error", "error": msg})
             emit(sid, "stage", stage="error", error=msg)
             log_line(sid, "ERROR " + msg + "\n" + traceback.format_exc()[-1500:])
@@ -808,6 +827,9 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
 
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
+    cap_id = _safe_style_id(opts.get("caption_style_id"))
+    if cap_id != opts.get("caption_style_id"):
+        log_line(sid, "Gaya subtitle tersimpan sudah dihapus — dipakai gaya default.")
     clip_row = (
         "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
         "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
@@ -832,7 +854,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
         db.exec_(clip_row, (
             db.new_id(), sid, 1, 0.0, round(total_dur, 3), avg_sc, avg_hook, avg_flow, avg_val,
             0, reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
-            opts["resolution"], src_channel or None, "pending", opts["caption_style_id"], opts["title_overlay"],
+            opts["resolution"], src_channel or None, "pending", cap_id, opts["title_overlay"],
             opts.get("hook_clip_on", 0), clip_segs[0]["s"],
             json.dumps(clip_segs, ensure_ascii=False), fo_json,
             1 if _clip_needs_review({"reason": reason, "score_total": avg_sc}) else 0,
@@ -850,7 +872,7 @@ def _run_multilink_pipeline(sid, s, opts, work: Path, job: Job, ev):
                 _score(chosen, "score_flow"), _score(chosen, "score_value"),
                 int(round(max(0.0, min(100.0, float(chosen.get("heat_score") or 0))))),
                 reason[:300], hook_title, "[]", opts["format"], opts["subtitle_on"], opts["gaming_split"],
-                opts["resolution"], ch, "pending", opts["caption_style_id"], opts["title_overlay"],
+                opts["resolution"], ch, "pending", cap_id, opts["title_overlay"],
                 opts.get("hook_clip_on", 0), seg["s"],
                 json.dumps([seg], ensure_ascii=False), fo_json,
                 1 if _clip_needs_review(chosen) else 0,
@@ -961,22 +983,35 @@ def _run_pipeline(sid, opts, job: Job):
         log_line(sid, f"Judul otomatis AI dilewati: {_te}")
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
+    cap_id = _safe_style_id(opts.get("caption_style_id"))
+    if cap_id != opts.get("caption_style_id"):
+        log_line(sid, "Gaya subtitle tersimpan sudah dihapus — dipakai gaya default.")
+    inserted = 0
     for rank, c in enumerate(found, 1):
-        db.exec_(
-            "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
-            "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
-            "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
-            "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
-             c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
-             json.dumps(c.get("title_options") or [], ensure_ascii=False),
-             opts["format"],
-             opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", opts["caption_style_id"],
-             opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
-             json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json,
-             1 if _clip_needs_review(c) else 0, db.now(), db.now()),
-        )
-    log_line(sid, f"Momen ditemukan: {len(found)}")
+        try:
+            db.exec_(
+                "INSERT INTO clips(id, session_id, rank, start_s, end_s, score_total, score_hook, score_flow, score_value, "
+                "heat_score, reason, hook_title, title_options, format, subtitle_on, gaming_split, resolution, source_channel, status, caption_style_id, "
+                "title_overlay, hook_clip_on, peak_s, segments, format_options, needs_review, created_at, updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (db.new_id(), sid, rank, c["start_s"], c["end_s"], c["score_total"], c["score_hook"], c["score_flow"],
+                 c["score_value"], c.get("heat_score", 0), c["reason"], c["hook_title"],
+                 json.dumps(c.get("title_options") or [], ensure_ascii=False),
+                 opts["format"],
+                 opts["subtitle_on"], opts["gaming_split"], opts["resolution"], src_channel or None, "pending", cap_id,
+                 opts["title_overlay"], opts.get("hook_clip_on", 0), c.get("peak_s"),
+                 json.dumps(c.get("segments") or [], ensure_ascii=False), fo_json,
+                 1 if _clip_needs_review(c) else 0, db.now(), db.now()),
+            )
+            inserted += 1
+        except Exception as e:  # noqa: BLE001  satu klip gagal simpan tidak membatalkan yang lain
+            log_line(sid, f"Klip {rank} gagal disimpan: {e}")
+            emit(sid, "clip", rank=rank, status="failed", error=f"gagal disimpan: {str(e)[:160]}")
+    if not inserted:
+        raise RuntimeError(f"Semua {len(found)} klip gagal disimpan ke database: periksa log.")
+    if inserted < len(found):
+        log_line(sid, f"{len(found) - inserted} klip gagal disimpan — sisanya tetap diproses.")
+    log_line(sid, f"Momen ditemukan: {inserted}")
     _maybe_translate_clips(sid, s, opts, tr["words"], info["duration"], job)
     emit(sid, "clips")
 
