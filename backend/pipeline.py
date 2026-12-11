@@ -42,6 +42,11 @@ _jobs_lock = threading.Lock()
 # ---------- event ----------
 
 def emit(session_id, kind, **data):
+    if kind == "log":
+        # Cap waktu di setiap baris log teknis yang tampil di UI & SSE.
+        t = data.get("text")
+        if isinstance(t, str) and t and not t.startswith("["):
+            data["text"] = f"[{datetime.now():%H:%M:%S}] {t}"
     with _cond:
         lst = _events.setdefault(session_id, [])
         lst.append({"seq": len(lst), "kind": kind, "ts": time.time(), **data})
@@ -91,7 +96,7 @@ def log_line(session_id, text):
             p = work_dir(session_id, s["output_dir"])
             p.mkdir(parents=True, exist_ok=True)
             with open(p / "pipeline.log", "a", encoding="utf-8") as f:
-                f.write(f"{datetime.now():%H:%M:%S} {text}\n")
+                f.write(f"[{datetime.now():%H:%M:%S}] {text}\n")
         except OSError:
             pass
 
@@ -461,6 +466,7 @@ def cancel(session_id):
     job = _jobs.get(session_id)
     if not job:
         return
+    log_line(session_id, "Permintaan batalkan diterima — menghentikan proses…")
     job.cancel()
     # Paksa-final 10 dtk kemudian bila worker belum selesai — mis. macet di
     # panggilan native (cv2/ffmpeg) yang tidak bisa mengecek flag batal.
@@ -689,7 +695,7 @@ def _stage(sid, stage):
     # error dari tahap sebelumnya tidak boleh tampil saat tahap baru berjalan
     db.update("sessions", sid, {"stage": stage, "error": None})
     emit(sid, "stage", stage=stage)
-    log_line(sid, f"== {stage}")
+    log_line(sid, f"== {STAGE_DETAIL.get(stage, stage)}")
 
 
 def _maybe_translate_clips(sid, s, opts, words, total_dur, job: Job):
@@ -1071,6 +1077,7 @@ def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job,
     # Judul gaya santai: 5 opsi per klip, AI pilih yang terbaik (hook vs kesesuaian isi)
     try:
         from detect import title_pass_for_clips
+        log_line(sid, f"Memoles judul AI untuk {len(found)} klip…")
         _tok = title_pass_for_clips(
             found, tr["words"], s["provider"], s["model"], keys.get(s["provider"]), job,
             emit=ev, examples=(db.get_settings().get("title_examples") or ""))
@@ -1674,8 +1681,10 @@ def _dedupe_failed_sessions(sid: str) -> None:
 
 
 TRACKED = {"face916", "square", "gaming916"}
-STAGE_DETAIL = {"fetch": "Mengunduh video", "transcribe": "Mengubah suara jadi teks",
-                "detect": "AI membaca transkrip", "fetch_clips": "Mengunduh potongan klip"}
+STAGE_DETAIL = {"queued": "Antre", "fetch": "Ambil video", "transcribe": "Transkrip",
+                "detect": "Cari momen", "fetch_clips": "Unduh potongan klip",
+                "render": "Render video", "done": "Selesai", "error": "Gagal",
+                "cancelled": "Dibatalkan"}
 WATERMARK_IMG = DATA / "watermark.png"
 
 

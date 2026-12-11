@@ -294,6 +294,8 @@ def chat(provider, model, key, system, user, job, json_mode=True,
         r = httpx.post(p["base"] + "/chat/completions", json=body, headers=headers,
                        timeout=httpx.Timeout(timeout_s, connect=10))
         if r.status_code == 429 and attempt < max_attempts - 1:
+            if emit:
+                emit("log", text=f"{p['label']} · {model}: HTTP 429 — coba lagi")
             interruptible_sleep(job, 2)
             continue
         if r.status_code in (401, 403):
@@ -303,6 +305,9 @@ def chat(provider, model, key, system, user, job, json_mode=True,
             if "does not exist" in r.text or "not have access" in r.text or "invalid_model" in r.text:
                 alt = resolve_groq_model(key, model, job)
                 if alt and alt != model:
+                    if emit:
+                        emit("log", text=f"{p['label']}: model {model} tidak tersedia "
+                                         f"— pindah ke {alt}")
                     model = alt
                     body["model"] = alt
                     continue
@@ -763,8 +768,10 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
     relaxed_retries = 0
     t0 = time.time()
     model_chain = _groq_model_chain(model, job)
-    if len(model_chain) > 1:
-        emit("log", text="Model cadangan siap: " + ", ".join(model_chain[1:]))
+    if model_chain:
+        emit("log", text=f"Model utama: {model_chain[0]}"
+                         + (f"; cadangan berurutan: {', '.join(model_chain[1:])}"
+                            if len(model_chain) > 1 else ""))
     mi = 0  # indeks model aktif di model_chain (bergeser saat fallback)
     # File log jawaban mentah AI per blok — untuk audit "0 kandidat"
     raw_log_path = None
