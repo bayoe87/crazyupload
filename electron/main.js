@@ -12,6 +12,12 @@ let backendInfo = null;
 let lastLog = [];
 let mainWin = null;
 
+// Remote debugging CDP (localhost:9222) untuk inspeksi UI oleh Devin/agent.
+// Nonaktif dengan KLIPKU_CDP=0. Hanya localhost — aplikasi tetap lokal.
+if (process.env.KLIPKU_CDP !== '0') {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
+
 function engineDir() {
   // Saat terpasang: <install>/resources/engine. Saat dev: <repo>/engine.
   return app.isPackaged
