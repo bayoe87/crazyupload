@@ -19,6 +19,7 @@ class Job:
 
     def __init__(self):
         self.cancelled = threading.Event()
+        self.timeout_msg = None  # diisi watchdog tahap bila waktu habis
         self._proc = None
         self._procs = set()
         self._lock = threading.Lock()
@@ -93,6 +94,18 @@ class Job:
             err.returncode = p.returncode
             raise err
         return text
+
+
+def interruptible_sleep(job, seconds: float):
+    """Tidur yang bisa dibatalkan — diperiksa tiap <=1 detik supaya tombol
+    Batalkan tidak harus menunggu retry/jeda panjang selesai."""
+    end = time.time() + max(0.0, seconds)
+    while True:
+        job.check()
+        left = end - time.time()
+        if left <= 0:
+            return
+        time.sleep(min(1.0, left))
 
 
 def replace_file(src, dst, tries: int = 15, delay: float = 0.4):

@@ -11,6 +11,7 @@ from pathlib import Path
 import httpx
 
 from config import FFMPEG, GROQ_STT_MODEL, PROVIDERS
+from proc import interruptible_sleep
 
 CHUNK_S = 20 * 60
 CHUNK_S_LONG = 15 * 60
@@ -69,7 +70,7 @@ def groq_chunk(path: Path, key: str, language, job) -> dict:
             )
         if r.status_code in (429, 503) and attempt < 3:
             wait = float(r.headers.get("retry-after", "10") or 10)
-            time.sleep(min(wait, 60))
+            interruptible_sleep(job, min(wait, 60))
             continue
         if r.status_code in (401, 403):
             raise RuntimeError(explain_auth_error("Groq", r.status_code, r.text))

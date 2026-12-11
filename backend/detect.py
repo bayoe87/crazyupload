@@ -11,7 +11,7 @@ import time
 import httpx
 
 from config import PROVIDERS
-from proc import Cancelled
+from proc import Cancelled, interruptible_sleep
 
 DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65), "60-90": (55, 95)}
 WINDOW_WORDS = 1800
@@ -294,7 +294,7 @@ def chat(provider, model, key, system, user, job, json_mode=True,
         r = httpx.post(p["base"] + "/chat/completions", json=body, headers=headers,
                        timeout=httpx.Timeout(timeout_s, connect=10))
         if r.status_code == 429 and attempt < max_attempts - 1:
-            time.sleep(2)
+            interruptible_sleep(job, 2)
             continue
         if r.status_code in (401, 403):
             raise AuthError(explain_auth_error(p["label"], r.status_code, r.text))
@@ -311,7 +311,7 @@ def chat(provider, model, key, system, user, job, json_mode=True,
             # mode JSON ditolak / jawaban kosong: ulangi tanpa mode JSON, JSON dibaca manual
             return chat(provider, model, key, system, user, job, json_mode=False)
         if r.status_code >= 500 and attempt < max_attempts - 1:
-            time.sleep(2)
+            interruptible_sleep(job, 2)
             continue
         if r.status_code >= 400:
             raise RuntimeError(f"{p['label']} menolak permintaan (HTTP {r.status_code}): {_err_message(r)}")
@@ -859,13 +859,13 @@ def _detect_groq_chunked(units, total_dur, clip_count, clip_duration, model, key
             wait = min(65.0, wait + 2.0)
             emit("log", text=f"Blok {ci + 1}/{len(chunks)}: semua model kena limit — "
                              f"tunggu {wait:.0f} dtk (ronde {rnd + 2}/5)")
-            time.sleep(wait)
+            interruptible_sleep(job, wait)
         if used_model:
             mi = model_chain.index(used_model)
         if did_retry:
             retried_blocks += 1
         if ci < len(chunks) - 1:
-            time.sleep(1.2)  # jeda kecil antar blok agar tidak membebani kuota
+            interruptible_sleep(job, 1.2)  # jeda kecil antar blok agar tidak membebani kuota
         if data is None:
             stats.append((ci, False, str(last_err)[:150], "-", "gagal"))
             emit("log", text=f"Blok {ci + 1}/{len(chunks)} gagal: {last_err}")
@@ -1225,7 +1225,7 @@ def _chat_retry(provider, model, key, sys_p, user, job, emit=None, tag="AI",
             if emit:
                 emit("log", text=f"{tag}: kena limit kuota — tunggu {w:.0f} dtk "
                                  f"lalu coba lagi ({att + 1}/{attempts})")
-            time.sleep(w)
+            interruptible_sleep(job, w)
     raise last
 
 
@@ -1360,6 +1360,9 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
     for sweep in (1, 2):
         still = []
         for g in pending:
+            if emit:
+                emit("progress", stage="detect", pct=100,
+                     detail=f"Memoles judul AI · {done}/{len(clips)} klip")
             try:
                 _run_batch(g)
             except (AuthError, Cancelled):
@@ -1368,7 +1371,7 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
                 if emit:
                     emit("log", text=f"Judul AI batch gagal: {e}")
                 still.append(g)
-            time.sleep(6)  # jeda kecil antar batch — hemat kuota OTPM per menit
+            interruptible_sleep(job, 6)  # jeda kecil antar batch — hemat kuota OTPM per menit
         pending = still
         if not pending:
             break
@@ -1376,7 +1379,7 @@ def title_pass_for_clips(clips, words, provider, model, key, job, emit=None, exa
             emit("log", text=f"{sum(len(g) for g in pending)} klip judul belum "
                              f"terpoles — tunggu 30 dtk lalu coba lagi (kuota mungkin longgar).")
         if sweep == 1:
-            time.sleep(30)
+            interruptible_sleep(job, 30)
     # Klip yang tetap gagal dipoles ditandai — judul mentah tidak boleh jadi final
     for c in clips:
         if not c.get("title_options"):
