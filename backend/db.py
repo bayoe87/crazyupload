@@ -340,7 +340,7 @@ DEFAULT_SETTINGS = {
     "clip_count": 5,
     "clip_duration": "30-60",
     "resolution": "1080p",
-    "caption_style_id": "builtin-sorot",
+    "caption_style_id": "builtin-sinema",
     "whisper_model": "small",
     "watermark": {"mode": "off", "text": "", "position": "tr", "opacity": 0.85, "size": 0.18},
     "cookies_mode": "off",

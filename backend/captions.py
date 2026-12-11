@@ -13,8 +13,8 @@ DEFAULT_STYLE = {
     "outline_px": 6,
     "bold": 1,
     "uppercase": 1,
-    "words_per_line": 3,
-    "position_y": 0.70,
+    "words_per_line": 4,
+    "position_y": 0.64,
     "template": "",   # '' | 'bounce' | 'box' | 'karaoke' | 'berita' | 'comic' | 'thin'
 }
 
@@ -35,13 +35,19 @@ def clean(text):
     return text.replace("\\", "").replace("{", "(").replace("}", ")").replace("\n", " ")
 
 
-def group_words(words, max_words):
+def group_words(words, max_words, max_chars=64):
+    """Kelompokkan kata: maks max_words kata DAN maks ~max_chars karakter
+    (≈2 baris × 32 huruf) per grup — subtitle tidak pernah menumpuk panjang."""
     groups, cur = [], []
+    cur_len = 0
     for i, w in enumerate(words):
+        add = len(w["t"]) + (1 if cur else 0)
         cur.append(w)
+        cur_len += add
         nxt = words[i + 1] if i + 1 < len(words) else None
         brk = (
             len(cur) >= max_words
+            or cur_len > max_chars
             or re.search(r"[.,?!…;:]$", w["t"])
             or (nxt is not None and nxt["s"] - w["e"] > 0.5)
             or nxt is None
@@ -49,7 +55,28 @@ def group_words(words, max_words):
         if brk:
             groups.append(cur)
             cur = []
+            cur_len = 0
     return groups
+
+
+def _caption_breaks(texts):
+    """Indeks kata yang memulai baris baru — maksimal 2 baris, ±32 huruf/baris.
+    Bila total teks >64 huruf, batas per baris dilonggarkan secukupnya agar
+    tetap muat 2 baris (kata tidak pernah terpotong)."""
+    total = sum(len(t) for t in texts) + max(0, len(texts) - 1)
+    cpl = 32 if total <= 64 else max(32, -(-total // 2))
+    breaks = set()
+    line_len = 0
+    lines = 1
+    for i, t in enumerate(texts):
+        need = len(t) + (1 if line_len else 0)
+        if line_len and line_len + need > cpl and lines < 2:
+            breaks.add(i)
+            lines += 1
+            line_len = len(t)
+        else:
+            line_len += need
+    return breaks
 
 
 def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=None, positions=None,
@@ -155,9 +182,19 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                          f"{{\\an{an}\\pos({b['x']},{b['y']}){tags}}}{clean(txt)}")
     if subtitles:
         offset = 0.0
-        # pemecahan layar: maksimal 4 kata per baris (preset bisa memilih 2-4)
-        max_w = max(1, min(4, int(st["words_per_line"] or 3)))
+        # pemecahan layar: 3-6 kata per grup, maks ~64 karakter (2 baris)
+        max_w = max(3, min(6, int(st["words_per_line"] or 4)))
         big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
+        prev_cap_end = 0.0  # jaga: tidak ada 2 subtitle tampil bersamaan
+
+        def emit_cap(s, e, inner, text):
+            nonlocal prev_cap_end
+            if s < prev_cap_end:
+                s = prev_cap_end
+            if e <= s:
+                return
+            prev_cap_end = e
+            lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{{inner}}}{text}")
 
         def word_fx(active):
             """Tag override untuk kata aktif sesuai template."""
@@ -193,6 +230,20 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 g_end = g[-1]["e"]
                 nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
                 hold = min(nxt_start, g_end + 0.4, seg_end_out)
+                texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
+                breaks = _caption_breaks(texts)
+                # Font menyusut otomatis bila baris terpanjang melebihi 84% lebar
+                lens, cur_len = [], 0
+                for i, t in enumerate(texts):
+                    if i in breaks:
+                        lens.append(cur_len)
+                        cur_len = 0
+                    cur_len += len(t) + (1 if cur_len else 0)
+                lens.append(cur_len)
+                maxlen = max(lens) if lens else 1
+                est_w = maxlen * size * 0.55
+                shrink = 100 if est_w <= width * 0.84 else max(55, int(width * 0.84 / est_w * 100))
+                scale_tag = f"\\fscx{shrink}\\fscy{shrink}" if shrink < 100 else ""
                 if tpl == "karaoke":
                     # Satu event per grup dengan tag \k per kata: warna sorotan
                     # menyapu dari kiri ke kanan mengikuti ucapan (Primary=aktif).
@@ -200,11 +251,11 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                     for wi, w in enumerate(g):
                         nxt_w = g[wi + 1]["s"] if wi + 1 < len(g) else hold
                         dur_cs = max(1, round((nxt_w - w["s"]) * 100))
-                        txt = clean(w["t"].upper() if st["uppercase"] else w["t"])
-                        parts.append(f"{{\\k{dur_cs}}}{txt}")
-                    text = " ".join(parts)
-                    lines.append(f"Dialogue: 0,{ass_time(g[0]['s'])},{ass_time(hold)},Cap,,0,0,0,,"
-                                 f"{{\\pos({width // 2},{y_at(g[0]['s'])})\\1c{hi}\\2c{base}}}{text}")
+                        sep = "\\N" if wi in breaks else " "
+                        parts.append(f"{{\\k{dur_cs}}}{texts[wi]}" + (sep if wi < len(g) - 1 else ""))
+                    text = "".join(parts)
+                    emit_cap(g[0]["s"], hold,
+                             f"\\pos({width // 2},{y_at(g[0]['s'])}){scale_tag}\\1c{hi}\\2c{base}", text)
                     continue
                 for wi, w in enumerate(g):
                     s = w["s"]
@@ -213,10 +264,12 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                         continue
                     parts = []
                     for k, x in enumerate(g):
-                        txt = clean(x["t"].upper() if st["uppercase"] else x["t"])
                         open_tag, close_tag = word_fx(k == wi)
-                        parts.append(f"{open_tag}{txt}{close_tag}" if open_tag else txt)
-                    text = " ".join(parts)
-                    lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{\\pos({width // 2},{y_at(s)})}}{text}")
+                        parts.append(f"{open_tag}{texts[k]}{close_tag}" if open_tag else texts[k])
+                    # sisipkan \N (baris baru) tepat sebelum kata yang memulai baris 2
+                    text = parts[0]
+                    for k in range(1, len(parts)):
+                        text += ("\\N" if k in breaks else " ") + parts[k]
+                    emit_cap(s, e, f"\\pos({width // 2},{y_at(s)}){scale_tag}", text)
             offset = seg_end_out
     return head + "\n".join(lines) + "\n"

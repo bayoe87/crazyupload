@@ -771,8 +771,8 @@ $('count').addEventListener('blur', () => {
 
 // ---------- Reset ke Default halaman Buat klip ----------
 function resetCreateDefaults() {
-  // Subtitle: preset "Sorot Kuning"
-  createStyleId = 'builtin-sorot';
+  // Subtitle: preset "Sinema" (default)
+  createStyleId = 'builtin-sinema';
   if (typeof renderCreatePresets === 'function') renderCreatePresets();
   // Fokus momen: hanya "Lucu"
   focusSel.clear();
@@ -3147,18 +3147,35 @@ const ED = {
   start_s: 0, end_s: 30, segments: [], curSeg: 0, timeline: [], peak: null, wordsVersion: 0, wordsTimer: null,
 };
 
-function groupWords(ws, maxWords) {
+function groupWords(ws, maxWords, maxChars = 64) {
   const groups = [];
   let cur = [];
+  let curLen = 0;
   ws.forEach((w, i) => {
+    curLen += w.t.length + (cur.length ? 1 : 0);
     cur.push(w);
     const nxt = ws[i + 1];
-    if (cur.length >= maxWords || /[.,?!…;:]$/.test(w.t) || (nxt && nxt.s - w.e > 0.5) || !nxt) {
+    if (cur.length >= maxWords || curLen > maxChars || /[.,?!…;:]$/.test(w.t) || (nxt && nxt.s - w.e > 0.5) || !nxt) {
       groups.push(cur);
       cur = [];
+      curLen = 0;
     }
   });
   return groups;
+}
+
+// Samakan backend/captions.py::_caption_breaks — maks 2 baris ±32 huruf.
+function capBreaks(texts) {
+  const total = texts.reduce((a, t) => a + t.length, 0) + Math.max(0, texts.length - 1);
+  const cpl = total <= 64 ? 32 : Math.max(32, Math.ceil(total / 2));
+  const breaks = new Set();
+  let lineLen = 0, lines = 1;
+  texts.forEach((t, i) => {
+    const need = t.length + (lineLen ? 1 : 0);
+    if (lineLen && lineLen + need > cpl && lines < 2) { breaks.add(i); lines++; lineLen = t.length; }
+    else lineLen += need;
+  });
+  return breaks;
 }
 
 function edStyle() { return STYLES.find((x) => x.id === ED.styleId) || STYLES[0]; }
@@ -4665,7 +4682,9 @@ function drawOverlay() {
   }
   cap.style.top = `${y * 100}%`;
   if ($('ed-subs').checked) {
-    const groups = groupWords(edActiveWords().filter(w => w.seg === ED.curSeg), Math.max(1, st.words_per_line || 3));
+    const groups = groupWords(edActiveWords().filter(w => w.seg === ED.curSeg),
+      Math.max(3, Math.min(6, st.words_per_line || 4)), 64);
+    const stageW = stage.clientWidth || 1;
     for (let gi = 0; gi < groups.length; gi++) {
       const g = groups[gi];
       const nxt = gi + 1 < groups.length ? groups[gi + 1][0].s : (ED.timeline[ED.curSeg + 1]?.offset ?? dur);
@@ -4673,33 +4692,54 @@ function drawOverlay() {
       if (t < g[0].s || t >= hold) continue;
       let active = 0;
       for (let k = 0; k < g.length; k++) if (t >= g[k].s) active = k;
-      const line = el('span');
       const tpl = st.template || '';
-      g.forEach((w, k) => {
-        const txt = st.uppercase ? w.t.toUpperCase() : w.t;
-        // karaoke: semua kata yang sudah "ternyanyi" berwarna sorotan (\k sweep)
-        const sung = tpl === 'karaoke' ? k <= active : k === active;
-        const sp = el('span', { style: `color:${sung ? st.highlight_color : st.color}` }, txt);
-        if (k === active && tpl === 'bounce') {
-          Object.assign(sp.style, { display: 'inline-block', transform: 'scale(1.3)', transition: 'transform .08s' });
-        } else if (k === active && tpl === 'comic') {
-          Object.assign(sp.style, { display: 'inline-block', transform: 'rotate(-4deg) scale(1.12)', transition: 'transform .08s' });
-        }
-        line.append(sp, k < g.length - 1 ? ' ' : '');
+      const texts = g.map((w) => st.uppercase ? w.t.toUpperCase() : w.t);
+      const breaks = capBreaks(texts);
+      // font menyusut otomatis bila baris terpanjang > 84% lebar (sama dgn backend)
+      const lens = [];
+      let curLen = 0;
+      texts.forEach((tx, i) => {
+        if (breaks.has(i)) { lens.push(curLen); curLen = 0; }
+        curLen += tx.length + (curLen ? 1 : 0);
       });
-      Object.assign(line.style, {
-        fontFamily: `"${st.font_family}"`, fontSize: `${px}px`, fontWeight: st.bold ? '700' : '400',
-        color: st.color,
-      });
+      lens.push(curLen);
+      const maxlen = Math.max(...lens, 1);
+      const estW = maxlen * px * 0.55;
+      const avail = stageW * 0.84;
+      const fscale = estW <= avail ? 1 : Math.max(0.55, avail / estW);
+      const effPx = px * fscale;
+      const lineOf = [];
+      let li = 0;
+      texts.forEach((tx, i) => { if (breaks.has(i)) li++; lineOf.push(li); });
+      const nLines = Math.max(...lineOf) + 1;
       const o = Math.max(0, st.outline_px * (land ? 0.75 * H / 1080 : H / 1920));
-      if (st.box) {
-        const bg = st.template === 'berita' ? 'rgba(0,0,0,0.8)' : st.outline_color;
-        Object.assign(line.style, { background: bg, padding: `${o * 0.6}px ${o}px`, boxDecorationBreak: 'clone' });
-      } else if (o > 0) {
-        line.style.webkitTextStroke = `${o * 2}px ${st.outline_color}`;
-        line.style.paintOrder = 'stroke fill';
+      for (let L = 0; L < nLines; L++) {
+        const line = el('div');
+        Object.assign(line.style, {
+          fontFamily: `"${st.font_family}"`, fontSize: `${effPx}px`, fontWeight: st.bold ? '700' : '400',
+          color: st.color, textAlign: 'center',
+        });
+        if (st.box) {
+          const bg = tpl === 'berita' ? 'rgba(0,0,0,0.8)' : st.outline_color;
+          Object.assign(line.style, { background: bg, padding: `${o * 0.6}px ${o}px`, boxDecorationBreak: 'clone', display: 'inline-block' });
+        } else if (o > 0) {
+          line.style.webkitTextStroke = `${o * 2}px ${st.outline_color}`;
+          line.style.paintOrder = 'stroke fill';
+        }
+        g.forEach((w, k) => {
+          if (lineOf[k] !== L) return;
+          // karaoke: semua kata yang sudah "ternyanyi" berwarna sorotan (\k sweep)
+          const sung = tpl === 'karaoke' ? k <= active : k === active;
+          const sp = el('span', { style: `color:${sung ? st.highlight_color : st.color}` }, texts[k]);
+          if (k === active && tpl === 'bounce') {
+            Object.assign(sp.style, { display: 'inline-block', transform: 'scale(1.3)', transition: 'transform .08s' });
+          } else if (k === active && tpl === 'comic') {
+            Object.assign(sp.style, { display: 'inline-block', transform: 'rotate(-4deg) scale(1.12)', transition: 'transform .08s' });
+          }
+          line.append(sp, k < g.length - 1 && lineOf[k + 1] === L ? ' ' : '');
+        });
+        cap.append(line);
       }
-      cap.append(line);
       break;
     }
   }
@@ -4839,6 +4879,10 @@ $('ed-tr-btn').onclick = async () => {
 
 // Preview visual tiap preset subtitle (16 gaya ala CapCut Dasar)
 const SUB_PREVIEW = {
+  'builtin-sinema': '<span class="spv"><b class="sp-sn">The quick brown</b></span>',
+  'builtin-sorotkata': '<span class="spv"><b class="sp-sk">the <i>quick</i> brown</b></span>',
+  'builtin-kotak': '<span class="spv"><b class="sp-kb">The quick brown</b></span>',
+  'builtin-tebalkontras': '<span class="spv"><b class="sp-tk">The quick brown</b></span>',
   'builtin-piramide': '<span class="spv"><i>THE QUICK</i><b>BROWN FOX</b></span>',
   'builtin-rounded': '<span class="spv"><b class="sp-rd">Rubah</b></span>',
   'builtin-stikerpop': '<span class="spv"><b class="sp-pop">YANG</b></span>',

@@ -5,11 +5,25 @@ from pathlib import Path
 import db
 from config import CUSTOM_FONTS, FONTS
 
-DEFAULT_ID = "builtin-piramide"
+DEFAULT_ID = "builtin-sinema"
 
 # font_size diukur pada tinggi output 1920 px
-# 16 preset gaya subtitle ala template "Dasar" CapCut.
+# 4 preset gaya subtitle bersih ala film (default: Sinema).
+# 16 preset lama tetap ada di DB & kode (bisa dipakai sesi lama),
+# tapi disembunyikan dari daftar pilihan.
 BUILTIN = [
+    {"id": "builtin-sinema", "name": "Sinema", "font_family": "Poppins SemiBold", "font_size": 84,
+     "color": "#FFFFFF", "highlight_color": "#FFE9A8", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.64, "template": ""},
+    {"id": "builtin-sorotkata", "name": "Sorot Kata", "font_family": "Poppins SemiBold", "font_size": 84,
+     "color": "#FFFFFF", "highlight_color": "#FFE066", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.64, "template": ""},
+    {"id": "builtin-kotak", "name": "Kotak Transparan", "font_family": "Poppins SemiBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FFE9A8", "outline_color": "#000000", "outline_px": 6,
+     "bold": 0, "uppercase": 0, "box": 1, "words_per_line": 4, "position_y": 0.64, "template": "berita"},
+    {"id": "builtin-tebalkontras", "name": "Tebal Kontras", "font_family": "Poppins ExtraBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FFE066", "outline_color": "#000000", "outline_px": 9,
+     "bold": 1, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.64, "template": ""},
     {"id": "builtin-piramide", "name": "Piramide Tebal", "font_family": "Poppins ExtraBold", "font_size": 108,
      "color": "#FFFFFF", "highlight_color": "#FFD400", "outline_color": "#000000", "outline_px": 4,
      "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 2, "position_y": 0.70, "template": ""},
@@ -63,6 +77,15 @@ BUILTIN = [
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
           "bold", "uppercase", "box", "words_per_line", "position_y", "template"]
 
+# 16 preset lama: tetap di database & kode (sesi lama tidak rusak),
+# disembunyikan dari daftar pilihan.
+HIDDEN_BUILTIN_IDS = {
+    "builtin-piramide", "builtin-rounded", "builtin-stikerpop", "builtin-klasik",
+    "builtin-kuning", "builtin-duabaris", "builtin-narasi", "builtin-miring",
+    "builtin-sorot", "builtin-miringtebal", "builtin-stikerhitam", "builtin-hollow",
+    "builtin-miringoutline", "builtin-sentence", "builtin-poster", "builtin-kapsul",
+}
+
 # Efek visual template subtitle (kolom caption_styles.template)
 TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow"}
 
@@ -89,6 +112,12 @@ def seed():
     keep = ", ".join("?" * len(BUILTIN))
     db.exec_(f"DELETE FROM caption_styles WHERE id NOT IN ({keep})",
              [st["id"] for st in BUILTIN])
+    # Migrasi: gaya default yang menunjuk preset lama yang disembunyikan -> Sinema
+    hidden = ", ".join("?" * len(HIDDEN_BUILTIN_IDS))
+    db.exec_(
+        f"UPDATE settings SET value='\"builtin-sinema\"', updated_at=? "
+        f"WHERE key='caption_style_id' AND value IN ({hidden})",
+        [db.now(), *HIDDEN_BUILTIN_IDS])
 
 
 def get(style_id):
@@ -97,7 +126,18 @@ def get(style_id):
 
 
 def all_():
-    return db.all_("SELECT * FROM caption_styles ORDER BY builtin DESC, created_at")
+    """Daftar gaya untuk UI: 4 preset sinema dulu (urutan BUILTIN),
+    preset bawaan lama & preset user menyusul. Preset lama yang disembunyikan
+    tidak ikut ditampilkan."""
+    rows = db.all_("SELECT * FROM caption_styles")
+    rank = {s["id"]: i for i, s in enumerate(BUILTIN)}
+
+    def key(r):
+        if r.get("builtin"):
+            return (0, rank.get(r["id"], 99))
+        return (1, r.get("created_at") or "")
+
+    return sorted((r for r in rows if r["id"] not in HIDDEN_BUILTIN_IDS), key=key)
 
 
 # ---------- Font kustom (custom_fonts/) ----------
