@@ -1142,7 +1142,8 @@ button.xs { padding: 4px 9px; font-size: 12px; border-radius: 7px; }
 }
 .hv-col-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
 .hv-col-head .min0 { flex: 1; min-width: 0; }
-.hv-col-title { font-weight: 700; font-size: 15px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hv-col-title { font-weight: 700; font-size: 15px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.hv-col-title:hover { color: var(--accent); }
 .hv-col-head .hint { margin-top: 2px; }
 .hv-col .st { font-size: 12px; padding: 4px 10px; border-radius: 7px; background: rgba(255, 255, 255, 0.08); color: var(--muted); white-space: nowrap; flex: none; }
 .hv-col .st.done { background: var(--ok-soft); color: var(--ok); }

@@ -1478,7 +1478,9 @@ function hvSessionCol(s) {
   }, 'Hapus');
   const head = el('div', { class: 'hv-col-head' },
     el('div', { class: 'min0' },
-      el('div', { class: 'hv-col-title', title: s.title || s.source_url || '' },
+      el('div', { class: 'hv-col-title', title: `${s.title || s.source_url || ''} — klik untuk edit`,
+        role: 'button', tabindex: '0', onclick: () => openEdit(s.id),
+        onkeydown: (ev) => { if (ev.key === 'Enter') openEdit(s.id); } },
         s.title || s.source_url || s.source_path || 'Tanpa judul'),
       el('div', { class: 'hint' },
         [when, s.duration_s ? `video ${fmtDur(s.duration_s)}` : null,
