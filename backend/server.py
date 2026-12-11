@@ -1542,6 +1542,7 @@ class ClipPatch(BaseModel):
     peak_s: float | None = None
     segments: list[dict] | None = None
     hook_title: str | None = None
+    manual_title: str | None = None
     face_tracking: bool | None = None
     format: Format | None = None
     subtitle_on: bool | None = None
@@ -1611,6 +1612,8 @@ def patch_clip(cid: str, body: ClipPatch):
         raise HTTPException(400, "preset caption tidak ada")
     if "hook_title" in data:
         data["hook_title"] = (data["hook_title"] or "").strip()[:100] or c["hook_title"]
+    if "manual_title" in data:
+        data["manual_title"] = (data["manual_title"] or "").strip()[:100] or None
     has_segs = False
     if "segments" in data:
         segs = _clean_segments(data["segments"] or [], max_dur=max_dur)

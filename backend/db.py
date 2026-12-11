@@ -105,6 +105,8 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN needs_review INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1))")
     if "title_pending" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1))")
+    if "manual_title" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN manual_title TEXT")
     if "src_path" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN src_path TEXT")
     if "src_dur" not in cols:

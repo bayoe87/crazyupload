@@ -105,6 +105,7 @@ CREATE TABLE clips (
     CHECK (status IN ('pending','tracking','rendering','done','failed','cancelled')),
   needs_review  INTEGER NOT NULL DEFAULT 0 CHECK (needs_review IN (0,1)), -- mode otomatis: klip ragu -> daftar Perlu dicek
   title_pending INTEGER NOT NULL DEFAULT 0 CHECK (title_pending IN (0,1)), -- judul belum dipoles AI (kuota habis)
+  manual_title TEXT,                   -- judul manual per klip (override judul AI di thumbnail)
   src_path     TEXT,                   -- alur hemat: file video potongan sumber klip (NULL = pakai video penuh sesi)
   src_dur      REAL,                   -- durasi file potongan (detik)
   local_words  TEXT NOT NULL DEFAULT '', -- kata-kata sudah digeser ke waktu lokal file potongan (JSON)

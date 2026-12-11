@@ -1722,6 +1722,7 @@ function renderEditStrip() {
       el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`)));
     box.append(card);
   }
+  renderClipPanels();
 }
 
 function edtLoadVideo() {
@@ -1985,7 +1986,7 @@ function edtThOnClip() {
   EDT.faceCands = [];
   EDT.facesKey = '';
   const mt = $('edt-manual-title');
-  if (mt) mt.value = '';
+  if (mt) mt.value = c ? (c.manual_title || '') : '';
   const ai = $('edt-ai-title');
   if (ai) {
     ai.textContent = c ? (c.hook_title || '—') : '—';
@@ -2155,6 +2156,15 @@ $('edt-th-now').onclick = async () => {
 $('edt-slot-top-x').onclick = () => { EDT.th.top = null; edtSlotSync(); };
 $('edt-slot-bot-x').onclick = () => { EDT.th.bottom = null; edtSlotSync(); };
 $('edt-manual-title').addEventListener('input', edtThDraw);
+$('edt-manual-title').addEventListener('change', async () => {
+  const c = edtActive();
+  if (!c) return;
+  const v = ($('edt-manual-title').value || '').trim();
+  c.manual_title = v || null;
+  try { await api(`/clips/${c.id}`, { method: 'PATCH', body: { manual_title: v } }); }
+  catch (e) { toast(e.message, true); }
+  renderClipPanels();
+});
 $('edt-ai-title').onclick = () => {
   const c = edtActive();
   const mt = $('edt-manual-title');
@@ -7107,3 +7117,114 @@ $('up-connect-modal').addEventListener('click', (e) => {
 
 $('upq-filter').addEventListener('change', upLoadQueue);
 $('upq-refresh').onclick = () => loadSchedule();
+
+// ---------- Klippan thumbnail: satu panel per klip momen ----------
+
+const CP_FACES = {}; // cache wajah per clip id
+
+function cpFaceUrl(c, f) {
+  const t = Number.isFinite(+f.t) ? Math.max(0, +f.t) : 0;
+  let u = `/clips/${c.id}/thumb-frame?at=${t.toFixed(2)}`;
+  if (Array.isArray(f.crop) && f.crop.length === 4) u += `&crop=${f.crop.join(',')}`;
+  return media(u);
+}
+
+function cpPickClip(c) {
+  const v = $('edt-video'); if (v) v.pause();
+  const rv = $('edt-result'); if (rv) rv.pause();
+  EDT.active = c.id;
+  renderEditStrip();
+  edtLoadVideo();
+  edtPreviewSync();
+  edtThOnClip();
+  edtFacesLoad();
+}
+
+async function cpGenerate(c, btn, aiEl) {
+  btn.disabled = true;
+  const old = btn.textContent;
+  btn.textContent = '…';
+  try {
+    const artists = [];
+    for (const f of EDT.faceCands || []) if (f.name) artists.push(f.name);
+    let title = '';
+    try {
+      const r = await api('/edit/generate-hook-title', {
+        method: 'POST',
+        body: { clip_id: c.id,
+                session_title: (EDT.session && EDT.session.title) || '',
+                artists, previous: [] },
+      });
+      title = String((r && r.title) || '').trim();
+    } catch { /* fallback lokal */ }
+    if (!title) title = edtLocalTitle(c, artists, []);
+    await api(`/clips/${c.id}`, { method: 'PATCH', body: { hook_title: title } });
+    c.hook_title = title;
+    c.title_pending = 0;
+    if (aiEl) { aiEl.textContent = title; aiEl.title = title; }
+    toast(`Judul AI baru untuk klip #${c.rank}.`);
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = old || '✨ AI';
+  }
+}
+
+function cpPanel(c) {
+  const p = el('div', {
+    class: `edt-cp${EDT.active === c.id ? ' on' : ''}`, role: 'button', tabindex: '0',
+    title: c.hook_title || '',
+    onclick: () => cpPickClip(c),
+    onkeydown: (ev) => { if (ev.key === 'Enter') cpPickClip(c); },
+  });
+  p.append(el('div', { class: 'cp-thumb' },
+    c.thumb_path || c.status === 'done'
+      ? el('img', { src: `${media(`/clips/${c.id}/thumb`)}&v=${encodeURIComponent(c.updated_at || '')}`, alt: '', loading: 'lazy' })
+      : el('div', { class: 'ph' }, '…'),
+    el('span', { class: 'cp-rank' }, `#${c.rank}`)));
+  const face = el('img', { class: 'cp-face', alt: '' });
+  p.append(face);
+  if (!(c.id in CP_FACES)) {
+    CP_FACES[c.id] = null;
+    api(`/clips/${c.id}/faces`)
+      .then((r) => {
+        const f = (r.faces || [])[0];
+        CP_FACES[c.id] = f || false;
+        if (f && face.isConnected) face.src = cpFaceUrl(c, f);
+      })
+      .catch(() => { CP_FACES[c.id] = false; });
+  } else if (CP_FACES[c.id]) {
+    face.src = cpFaceUrl(c, CP_FACES[c.id]);
+  }
+  const ai = el('div', { class: 'cp-ai', title: c.hook_title || '' }, c.hook_title || '(tanpa judul)');
+  const gen = el('button', { class: 'ghost sm cp-gen', type: 'button',
+    onclick: (ev) => { ev.stopPropagation(); cpGenerate(c, ev.currentTarget, ai); } }, '✨ AI');
+  const man = el('input', {
+    class: 'cp-man', type: 'text', maxlength: '100',
+    placeholder: 'Judul manual', value: c.manual_title || '',
+    onclick: (ev) => ev.stopPropagation(),
+  });
+  man.addEventListener('change', async () => {
+    const v = man.value.trim();
+    c.manual_title = v || null;
+    try {
+      await api(`/clips/${c.id}`, { method: 'PATCH', body: { manual_title: v } });
+      toast(v ? 'Judul manual disimpan.' : 'Judul manual dihapus.');
+    } catch (e) { toast(e.message, true); }
+  });
+  p.append(ai, gen, man);
+  return p;
+}
+
+function renderClipPanels() {
+  const box = $('edt-clippanels');
+  if (!box) return;
+  box.innerHTML = '';
+  const clips = (EDT.clips || []).filter(edtClipReady);
+  if (!clips.length) {
+    box.append(el('p', { class: 'hint' }, 'Belum ada klip siap — kerjakan klip dulu di halaman Proses.'));
+    return;
+  }
+  for (const c of clips) box.append(cpPanel(c));
+}
