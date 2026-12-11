@@ -1442,6 +1442,24 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
   border-color: rgba(245, 179, 1, 0.55);
   color: var(--text-strong);
 }
+.groq-order {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 6px;
+}
+.groq-order-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+}
+.groq-order-num { color: var(--muted); font-size: 12px; min-width: 18px; }
+.groq-order-name { flex: 1; font-size: 12.5px; color: var(--text-strong); word-break: break-all; }
+.groq-order-row button { padding: 1px 8px; font-size: 11px; }
 
 /* ---------- v2.0 Studio Layout (Buat Klip 2-kolom, Tab 4-panel, Tema 3-mode) ---------- */
 .view-head {

@@ -202,6 +202,7 @@ class SettingsIn(BaseModel):
     clip_duration: str | None = None
     resolution: Resolution | None = None
     welcome_seen: bool | None = None
+    groq_model_order: list[str] | None = None
 
 
 @app.get("/settings")
@@ -243,6 +244,14 @@ def put_settings(body: SettingsIn):
         import whisper_local
         if data["whisper_model"] not in whisper_local.MODELS:
             raise HTTPException(400, "model tidak dikenal")
+    if "groq_model_order" in data:
+        order = []
+        for m in (data["groq_model_order"] or []):
+            m = str(m).strip()[:120]
+            if m and m not in order and not any(
+                    s in m.lower() for s in ("guard", "safeguard", "whisper", "tts", "orpheus")):
+                order.append(m)
+        data["groq_model_order"] = order[:6]
     if body.watermark is not None:
         data["watermark"] = w = body.watermark.model_dump()  # isi default untuk field yang tidak dikirim
         if w["mode"] not in ("off", "text", "image") or w["position"] not in ("tl", "tr", "bl", "br"):

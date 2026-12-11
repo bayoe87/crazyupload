@@ -250,8 +250,10 @@ def _detect_guarded(tr, total_dur, clip_count, clip_duration, provider, model, k
     fut = pool.submit(detect, tr, total_dur, clip_count, clip_duration,
                       provider, model, key, job, ev,
                       heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
+    # Groq chunked butuh waktu lebih lama (multi-blok + retry rate limit).
+    timeout_s = 300.0 if provider == "groq" and not compile_mode else DETECT_HARD_TIMEOUT_S
     try:
-        return fut.result(timeout=DETECT_HARD_TIMEOUT_S)
+        return fut.result(timeout=timeout_s)
     except concurrent.futures.TimeoutError:
         pool.shutdown(wait=False)  # jangan tunggu thread AI yang macet
         ev("log", text="AI melebihi batas waktu — momen diambil dari heatmap + transkrip.")

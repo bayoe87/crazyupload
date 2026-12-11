@@ -1307,6 +1307,12 @@
             </div>
             <select id="gmodel"></select>
             <p class="hint">Otomatis mendeteksi model Groq yang aktif di akunmu (llama-3.3 / llama-4 / qwen / gemma / llama-3.1-8b-instant). Dipakai untuk cari momen viral &amp; judul hook.</p>
+            <label class="lbl" style="margin-top:10px">Urutan Model Cadangan (atas = dipakai dulu)</label>
+            <div id="groq-order"></div>
+            <div class="row" style="margin-top:6px">
+              <button class="primary sm" id="save-groq-order" type="button">Simpan Urutan</button>
+            </div>
+            <p class="hint">Saat satu model kena batas kuota (429), sistem langsung pindah ke model di bawahnya untuk blok yang sama. Model di atas jadi cadangan pertama, dst.</p>
           </div>
         </div>
         <h3>API key</h3>

@@ -2378,6 +2378,7 @@ async function loadSettings() {
   $('model').value = st.settings.model;
   fillModels(st.settings.provider);
   fillGmodel();
+  renderGroqOrder(st.settings.groq_model_order);
   if (st.keys[st.settings.provider] && !DYNAMIC_MODELS[st.settings.provider]) {
     fetchProviderModels(st.settings.provider, true);
   }
@@ -2542,6 +2543,46 @@ $('check-groq-models').onclick = async () => {
   }
   btn.disabled = false;
   btn.textContent = 'Cek Model Tersedia';
+};
+
+// ---------- Urutan model cadangan Groq (naik/turun) ----------
+const GROQ_ORDER_DEFAULT = ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
+let groqOrderDraft = [];
+
+function renderGroqOrder(saved) {
+  const box = $('groq-order');
+  if (!box) return;
+  groqOrderDraft = (Array.isArray(saved) && saved.length ? saved : GROQ_ORDER_DEFAULT).slice();
+  box.innerHTML = '';
+  groqOrderDraft.forEach((m, i) => {
+    const row = el('div', { class: 'groq-order-row' });
+    row.append(el('span', { class: 'groq-order-num' }, `${i + 1}.`));
+    row.append(el('span', { class: 'groq-order-name' }, m));
+    const up = el('button', { class: 'ghost xs', type: 'button', title: 'Naik' }, '▲');
+    const dn = el('button', { class: 'ghost xs', type: 'button', title: 'Turun' }, '▼');
+    up.disabled = i === 0;
+    dn.disabled = i === groqOrderDraft.length - 1;
+    up.onclick = () => { [groqOrderDraft[i - 1], groqOrderDraft[i]] = [groqOrderDraft[i], groqOrderDraft[i - 1]]; renderGroqOrder(groqOrderDraft); };
+    dn.onclick = () => { [groqOrderDraft[i + 1], groqOrderDraft[i]] = [groqOrderDraft[i], groqOrderDraft[i + 1]]; renderGroqOrder(groqOrderDraft); };
+    row.append(up, dn);
+    box.append(row);
+  });
+}
+
+$('save-groq-order').onclick = async () => {
+  const order = groqOrderDraft.filter(Boolean);
+  if (!order.length) { toast('Urutan model kosong.', true); return; }
+  try {
+    const r = await api('/settings', { method: 'PUT', body: { groq_model_order: order, provider: 'groq', model: order[0] } });
+    if (r && r.settings) {
+      settingsCache.settings = r.settings;
+      $('model').value = order[0];
+      fillGmodel();
+    }
+    toast('Urutan model cadangan disimpan.');
+  } catch (e) {
+    toast(e.message, true);
+  }
 };
 
 $('gmodel').addEventListener('change', async () => {
