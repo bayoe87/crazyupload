@@ -1,11 +1,17 @@
 """Tahap fetch: unduh dari URL dengan yt-dlp (paket Python) atau pakai file lokal."""
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
 
-from config import BIN, FFPROBE
+from config import BIN, FFPROBE, FFMPEG
 from proc import Cancelled
+
+# deno.exe ikut dibundel di BIN/ — daftarkan ke PATH agar yt-dlp bisa
+# memakai JS runtime untuk YouTube (EJS) tanpa warning "no runtime".
+if str(BIN) not in os.environ.get("PATH", ""):
+    os.environ["PATH"] = str(BIN) + os.pathsep + os.environ.get("PATH", "")
 
 RES_HEIGHT = {"720p": 720, "1080p": 1080, "2k": 1440, "4k": 2160}
 COOKIES_MODES = ("off", "file", "browser")
@@ -152,6 +158,73 @@ def build_format(resolution: str, language: str | None = None) -> str:
     return "/".join(fmt_parts)
 
 
+def _has_audio_stream(path: Path) -> bool:
+    try:
+        p = subprocess.run(
+            [str(FFPROBE), "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
+            capture_output=True, timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return b"audio" in (p.stdout or b"")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _rescue_partial_download(work: Path, url: str, base_opts: dict) -> Path | None:
+    """Video sudah terunduh penuh tapi audio/gabung gagal (mis. HTTP 403):
+    unduh audio terpisah lalu mux ke source.mp4."""
+    vids = [p for p in work.glob("source.*")
+            if p.is_file() and p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")
+            and p.stat().st_size > 20_000_000 and p.name != "source.mp4"]
+    if not vids:
+        return None
+    vpath = max(vids, key=lambda p: p.stat().st_size)
+    import yt_dlp
+    aout = work / "source_audio.%(ext)s"
+    aopts = dict(base_opts)
+    aopts.update({"outtmpl": str(aout), "format": "bestaudio/best",
+                  "merge_output_format": None})
+    aopts.pop("merge_output_format", None)
+    apath = None
+    try:
+        with yt_dlp.YoutubeDL(aopts) as ydl:
+            ainfo = ydl.extract_info(url, download=True)
+            apath = Path(ydl.prepare_filename(ainfo))
+            if apath.suffix.lower() != ".mp4":
+                mp4 = apath.with_suffix(".mp4")
+                apath = mp4 if mp4.exists() else apath
+    except Exception:  # noqa: BLE001
+        apath = None
+    if not apath or not apath.exists():
+        cands = sorted(work.glob("source_audio.*"),
+                       key=lambda p: p.stat().st_size, reverse=True)
+        apath = cands[0] if cands else None
+    if not apath or not apath.exists():
+        return None
+    merged = work / "source.mp4"
+    tmp = work / "source.mux.mp4"
+    try:
+        p = subprocess.run(
+            [str(FFMPEG), "-y", "-v", "error", "-i", str(vpath), "-i", str(apath),
+             "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+             str(tmp)],
+            capture_output=True, timeout=600,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if p.returncode != 0 or not tmp.exists() or tmp.stat().st_size < 1024:
+            return None
+        os.replace(tmp, merged)
+        return merged
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _meta_from_info(info: dict, path: Path) -> dict:
+    heatmap = _parse_heatmap(info or {})
+    return {"path": path, "title": (info or {}).get("title") or "video",
+            "heatmap": heatmap,
+            "channel": ((info or {}).get("channel") or (info or {}).get("uploader") or "").strip()}
+
+
 def download(url: str, work: Path, resolution: str, job, emit, language: str | None = None,
              cookies_mode: str = "off", cookies_browser: str = "firefox", cookies_file: Path | None = None) -> dict:
     import yt_dlp
@@ -193,6 +266,18 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
         opts["cookiesfrombrowser"] = (cookies_browser,)
     elif legacy_cookies.is_file():
         opts["cookiefile"] = str(legacy_cookies)
+    # Cache per-URL: source.mp4 yang sudah lengkap (video+audio) dipakai ulang —
+    # retry tidak perlu mengunduh ratusan MB ulang.
+    cached = work / "source.mp4"
+    if cached.is_file() and cached.stat().st_size > 5_000_000 and _has_audio_stream(cached):
+        info = {}
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.extract_info(url, download=False) or {}
+        except Exception:  # noqa: BLE001
+            pass
+        return _meta_from_info(info, cached)
+    info = {}
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=True)
@@ -202,6 +287,14 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
     except Exception as e:  # noqa: BLE001
         if job.cancelled.is_set():  # yt-dlp membungkus exception dari hook
             raise Cancelled() from None
+        rescued = _rescue_partial_download(work, url, opts)
+        if rescued is not None:
+            try:
+                with yt_dlp.YoutubeDL(opts) as ydl:
+                    info = ydl.extract_info(url, download=False) or {}
+            except Exception:  # noqa: BLE001
+                info = {}
+            return _meta_from_info(info, rescued)
         raise RuntimeError(_friendly_download_error(str(e), cookies_mode, cookies_browser)) from None
     if not path.exists():
         cands = sorted(work.glob("source.*"), key=lambda p: p.stat().st_size, reverse=True)

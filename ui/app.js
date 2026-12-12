@@ -181,6 +181,15 @@ function updateProcNext(allDone) {
   clearTimeout(PROC_NEXT_TIMER);
   PROC_NEXT_TIMER = null;
   if (!allDone) { box.classList.add('hidden'); PROC_NEXT_AT = 0; return; }
+  const auto = $('proc-next-auto');
+  if (auto && !auto.checked) {
+    // Skip otomatis: tombol tetap tampil, tidak ada hitung mundur/redirect.
+    PROC_NEXT_AT = 0;
+    box.classList.remove('hidden');
+    const c = $('proc-next-count');
+    if (c) c.textContent = '';
+    return;
+  }
   if (!PROC_NEXT_AT) PROC_NEXT_AT = Date.now() + 10000;
   box.classList.remove('hidden');
   const tick = () => {
@@ -197,6 +206,16 @@ $('proc-next-btn')?.addEventListener('click', () => {
   clearTimeout(PROC_NEXT_TIMER);
   show('history');
 });
+{
+  const auto = $('proc-next-auto');
+  if (auto) {
+    auto.checked = localStorage.getItem('klipku_proc_auto') !== '0';
+    auto.addEventListener('change', () => {
+      localStorage.setItem('klipku_proc_auto', auto.checked ? '1' : '0');
+      PROC_NEXT_AT = 0; // reset hitung mundur agar langsung berlaku
+    });
+  }
+}
 const PROC_STAGE_LABEL = {
   queued: 'Antre', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen',
   render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
