@@ -961,7 +961,7 @@ def list_sessions(limit: int = 50, offset: int = 0):
     rows = db.all_(
         "SELECT s.*, (SELECT COUNT(*) FROM clips c WHERE c.session_id=s.id AND c.status='done') AS done_count, "
         "(SELECT c.id FROM clips c WHERE c.session_id=s.id AND c.thumb_path IS NOT NULL ORDER BY c.rank LIMIT 1) AS cover_clip "
-        "FROM sessions s ORDER BY s.created_at DESC LIMIT ? OFFSET ?", (limit, offset))
+        "FROM sessions s ORDER BY s.updated_at DESC LIMIT ? OFFSET ?", (limit, offset))
     return {"sessions": rows}
 
 

@@ -146,7 +146,13 @@ function show(view) {
   if (view !== 'edit') pauseAllEditVideos();
   const esub = $('nav-edit-sub');
   if (esub) esub.classList.toggle('hidden', view !== 'edit');
-  if (view === 'history') loadHistory();
+  if (view === 'history') {
+    loadHistory();
+    clearInterval(HIST_TIMER);
+    HIST_TIMER = setInterval(loadHistorySoft, 10000);
+  } else {
+    clearInterval(HIST_TIMER); HIST_TIMER = null;
+  }
   if (view === 'edit') { renderEditStrip(); edtControlsSync(); edtMaybeRestore(); }
   if (view === 'schedule') loadSchedule();
   if (view === 'settings') loadSettings();
@@ -1621,14 +1627,32 @@ function renderHistoryList() {
   }
 }
 
+let HIST_TIMER = null;
+let HIST_SIG = '';
+
 async function loadHistory() {
   hvBindTabs();
   try {
     const data = await api('/sessions?limit=100');
     HV.sessions = data.sessions || [];
     HV.clips = {};
+    HIST_SIG = HV.sessions.map((s) => `${s.id}:${s.updated_at || ''}`).join('|');
   } catch (e) { return toast(e.message, true); }
   renderHistoryList();
+}
+
+// Refresh ringan tiap 10 dtk selama di halaman Hasil video: hanya render ulang
+// bila ada sesi baru/berubah — hasil terbaru selalu muncul di urutan atas.
+async function loadHistorySoft() {
+  try {
+    const data = await api('/sessions?limit=100');
+    const sig = (data.sessions || []).map((s) => `${s.id}:${s.updated_at || ''}`).join('|');
+    if (sig === HIST_SIG) return;
+    HIST_SIG = sig;
+    HV.sessions = data.sessions || [];
+    HV.clips = {};
+    renderHistoryList();
+  } catch { /* abaikan — coba lagi siklus berikutnya */ }
 }
 
 // ---------- Edit: studio 3 zona — strip thumbnail, preview utama, panel kontrol + cover ----------
