@@ -1971,7 +1971,7 @@ function edtLoadVideo() {
 
 // Preview video pendek per format — render draft 4 dtk di backend, diputar di
 // panel kanan sebagai review sebelum render penuh.
-let _edtPvTimer = null, _edtPvUrl = null, _edtPvSeq = 0;
+let _edtPvTimer = null, _edtPvSeq = 0;
 let _edtPvBusy = false, _edtPvAgain = false;
 
 function edtSchedulePreviewVideo() {
@@ -2019,12 +2019,9 @@ async function edtLoadPreviewVideo() {
       body: JSON.stringify(body),
     });
     if (!res.ok || seq !== _edtPvSeq) return;
-    const blob = await res.blob();
-    if (seq !== _edtPvSeq) return;
-    const url = URL.createObjectURL(blob);
-    if (_edtPvUrl) URL.revokeObjectURL(_edtPvUrl);
-    _edtPvUrl = url;
-    v.src = url;
+    const d = await res.json().catch(() => null);
+    if (!d || !d.url || seq !== _edtPvSeq) return;
+    v.src = `${B.url}${d.url}&t=${B.token}&v=${Date.now()}`;
     v.load();
   } catch { /* pertahankan video lama */ }
   finally {

@@ -1884,7 +1884,16 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
         raise HTTPException(422, f"Preview video gagal: {exc}") from exc
     finally:
         _preview_slot.release()
-    return FileResponse(out, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+    return {"url": f"/preview-media/{out.name}"}
+
+
+@app.get("/preview-media/{name}")
+def preview_media(name: str):
+    root = (config.DATA / "preview_cache").resolve()
+    p = (root / name).resolve()
+    if root not in p.parents or p.suffix.lower() != ".mp4" or not p.is_file():
+        raise HTTPException(404, "preview tidak ada")
+    return FileResponse(p, media_type="video/mp4", headers={"Cache-Control": "no-store"})
 
 
 class SessionGamingCropIn(BaseModel):
