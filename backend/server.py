@@ -1858,11 +1858,21 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             win_segs = [(w["s"], w["e"]) for w in win]
             analysis = _preview_analysis(src, info, win_segs)
         words = json.loads(row["words"] or "[]")
+        # sertakan mtime file template agar cache invalid saat PNG diubah
+        tpl_m = 0.0
+        try:
+            _fo = json.loads(draft.get("format_options") or "{}")
+            _ut = (_fo.get(draft.get("format")) or {}).get("uni_template")
+            _tp = brand.universal_path(str(_ut or ""))
+            if _tp:
+                tpl_m = _tp.stat().st_mtime
+        except (OSError, ValueError, TypeError):
+            tpl_m = 0.0
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
             "sub": draft.get("subtitle_on"), "cs": draft.get("caption_style_id"),
-            "at": round(at, 1), "sec": round(secs, 1), "win": win,
+            "at": round(at, 1), "sec": round(secs, 1), "win": win, "tpl_m": tpl_m,
         }, sort_keys=True, default=str)
         out_dir = config.DATA / "preview_cache"
         out_dir.mkdir(parents=True, exist_ok=True)
