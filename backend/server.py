@@ -1804,12 +1804,13 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
     if not src.is_file():
         raise HTTPException(404, "Video sumber sudah tidak tersedia")
     duration = row["duration_s"]
-    draft = {**row, **body.model_dump(exclude_none=True, exclude={"timestamp", "seconds"})}
+    dump = body.model_dump(exclude_none=True, exclude={"timestamp", "seconds"})
+    draft = {**row, **dump}
     for key in ("start_s", "end_s", "peak_s"):
         if draft.get(key) is not None and not math.isfinite(draft[key]):
             raise HTTPException(400, "Waktu klip tidak valid")
-    if body.format_options is not None:
-        draft["format_options"] = json.dumps(body.format_options)
+    if "format_options" in dump:
+        draft["format_options"] = json.dumps(dump["format_options"])
     if body.gaming_crop is not None:
         draft["gaming_crop"] = _clean_gaming_crop(body.gaming_crop)
     draft["hook_clip_on"] = 0  # pratinjau = konten saja, tanpa teaser hook
