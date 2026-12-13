@@ -1782,6 +1782,109 @@ def clip_preview(cid: str, body: PreviewIn):
     })
 
 
+class PreviewVideoIn(ClipPatch):
+    timestamp: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0
+    seconds: Annotated[float, Field(ge=2, le=8, allow_inf_nan=False)] = 4
+
+
+@app.post("/clips/{cid}/preview-video")
+def clip_preview_video(cid: str, body: PreviewVideoIn):
+    """Render pratinjau video pendek (default 4 dtk) dengan draft format/opsi
+    — untuk review cepat tiap format output tanpa merender klip penuh."""
+    import hashlib
+    from proc import Job, probe
+    from render import clip_segments, render_clip
+
+    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, t.path AS analysis "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id "
+                 "LEFT JOIN crop_tracks t ON t.clip_id=c.id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    duration = row["duration_s"]
+    draft = {**row, **body.model_dump(exclude_none=True, exclude={"timestamp", "seconds"})}
+    for key in ("start_s", "end_s", "peak_s"):
+        if draft.get(key) is not None and not math.isfinite(draft[key]):
+            raise HTTPException(400, "Waktu klip tidak valid")
+    if body.format_options is not None:
+        draft["format_options"] = json.dumps(body.format_options)
+    if body.gaming_crop is not None:
+        draft["gaming_crop"] = _clean_gaming_crop(body.gaming_crop)
+    draft["hook_clip_on"] = 0  # pratinjau = konten saja, tanpa teaser hook
+
+    # Petakan jendela waktu output [timestamp, +seconds] ke segmen sumber.
+    base = dict(draft)
+    base.pop("segments", None)
+    base["hook_clip_on"] = 0
+    segs_full = clip_segments(base, duration)
+    total = sum(max(0.0, e - s) for s, e in segs_full)
+    secs = float(body.seconds)
+    at = min(max(0.0, float(body.timestamp)), max(0.0, total - secs))
+    win, acc = [], 0.0
+    for ss, se in segs_full:
+        d = max(0.0, se - ss)
+        a = max(at, acc) - acc
+        b = min(at + secs, acc + d) - acc
+        if b - a >= 0.4:
+            win.append({"s": round(ss + a, 3), "e": round(ss + b, 3), "note": "preview"})
+        acc += d
+        if acc >= at + secs:
+            break
+    if not win and segs_full:
+        ss, se = segs_full[0]
+        win = [{"s": round(ss, 3), "e": round(min(se, ss + secs), 3), "note": "preview"}]
+    if not win:
+        raise HTTPException(400, "Tidak ada segmen untuk preview")
+    draft["segments"] = json.dumps(win)
+
+    if not _preview_slot.acquire(blocking=False):
+        raise HTTPException(409, "Preview lain sedang diproses")
+    try:
+        info = probe(src)
+        gc_mode = json.loads(draft.get("gaming_crop") or "{}").get("mode")
+        framing = json.loads(draft.get("format_options") or "{}").get(draft["format"]) or {}
+        tracked = (
+            draft["format"] in pipeline.TRACKED
+            and bool(draft["face_tracking"])
+            and (gc_mode != "manual" if draft["format"] == "gaming916"
+                 else framing.get("mode", "auto") == "auto")
+        )
+        analysis = None
+        if tracked:
+            win_segs = [(w["s"], w["e"]) for w in win]
+            analysis = _preview_analysis(src, info, win_segs)
+        words = json.loads(row["words"] or "[]")
+        key_src = json.dumps({
+            "f": draft.get("format"), "fo": draft.get("format_options"),
+            "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
+            "sub": draft.get("subtitle_on"), "cs": draft.get("caption_style_id"),
+            "at": round(at, 1), "sec": round(secs, 1), "win": win,
+        }, sort_keys=True, default=str)
+        out_dir = config.DATA / "preview_cache"
+        out_dir.mkdir(parents=True, exist_ok=True)
+        out = out_dir / f"{cid[:8]}_{hashlib.sha1(key_src.encode()).hexdigest()[:14]}.mp4"
+        if not out.exists():
+            with TemporaryDirectory(prefix="klipku-pvvid-") as tmp:
+                render_clip(src, info["width"], info["height"], draft, words, out,
+                            Path(tmp), Job(), style=styles.get(draft.get("caption_style_id")),
+                            analysis=analysis, watermark=pipeline.watermark_settings(),
+                            source_dur=duration)
+        # batasi jumlah file cache (hapus yang terlama bila > 60)
+        try:
+            files = sorted(out_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+            for old in files[:-60]:
+                old.unlink(missing_ok=True)
+        except OSError:
+            pass
+    except (OSError, RuntimeError) as exc:
+        raise HTTPException(422, f"Preview video gagal: {exc}") from exc
+    finally:
+        _preview_slot.release()
+    return FileResponse(out, media_type="video/mp4", headers={"Cache-Control": "no-store"})
+
+
 class SessionGamingCropIn(BaseModel):
     gaming_crop: dict
     gaming_split: GamingSplit | None = None

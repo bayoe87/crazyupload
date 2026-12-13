@@ -1966,6 +1966,71 @@ function edtLoadVideo() {
   v.src = `${media(`/clips/${c.id}/video`)}&v=${encodeURIComponent(c.updated_at || '')}`;
   const sh2 = $('edt-stage-hint');
   if (sh2) sh2.textContent = `Klip #${c.rank} — ${c.hook_title || ''}`;
+  edtSchedulePreviewVideo();
+}
+
+// Preview video pendek per format — render draft 4 dtk di backend, diputar di
+// panel kanan sebagai review sebelum render penuh.
+let _edtPvTimer = null, _edtPvUrl = null, _edtPvSeq = 0;
+let _edtPvBusy = false, _edtPvAgain = false;
+
+function edtSchedulePreviewVideo() {
+  if (!EDT.sid) return;
+  clearTimeout(_edtPvTimer);
+  _edtPvTimer = setTimeout(edtLoadPreviewVideo, 900);
+}
+
+async function edtLoadPreviewVideo() {
+  const c = edtActive();
+  const v = $('edt-video');
+  if (!edtClipReady(c) || !v) return;
+  if (_edtPvBusy) { _edtPvAgain = true; return; }
+  _edtPvBusy = true;
+  const seq = ++_edtPvSeq;
+  try {
+    const fmt = EDT.format;
+    let fo = {};
+    try { fo = JSON.parse(c.format_options || '{}'); } catch { fo = {}; }
+    const cur = { ...(fo[fmt] || {}) };
+    if (fmt === 'template916' || fmt === 'square') {
+      cur.template_id = null; cur.preset_id = null;
+      if (EDT.uniTpl) cur.uni_template = EDT.uniTpl; else delete cur.uni_template;
+    } else {
+      delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
+    }
+    if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
+    if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
+    fo[fmt] = cur;
+    const dur = Math.max(4, (c.end_s || 0) - (c.start_s || 0) || 10);
+    const body = {
+      format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face,
+      subtitle_on: EDT.subs, caption_style_id: EDT.customStyleId || EDT.styleId,
+      format_options: fo, timestamp: Math.max(0, dur * 0.3), seconds: 4,
+    };
+    if (fmt === 'gaming916') {
+      let gc = {};
+      try { gc = JSON.parse(c.gaming_crop || '{}'); } catch { gc = {}; }
+      gc.swap = EDT.gameSwap;
+      body.gaming_crop = gc;
+    }
+    const res = await fetch(`${B.url}/clips/${c.id}/preview-video`, {
+      method: 'POST',
+      headers: { 'X-Klipku-Token': B.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok || seq !== _edtPvSeq) return;
+    const blob = await res.blob();
+    if (seq !== _edtPvSeq) return;
+    const url = URL.createObjectURL(blob);
+    if (_edtPvUrl) URL.revokeObjectURL(_edtPvUrl);
+    _edtPvUrl = url;
+    v.src = url;
+    v.load();
+  } catch { /* pertahankan video lama */ }
+  finally {
+    _edtPvBusy = false;
+    if (_edtPvAgain) { _edtPvAgain = false; edtSchedulePreviewVideo(); }
+  }
 }
 
 const EDT_FMT_CLS = {
@@ -1993,8 +2058,15 @@ function _bg(elm, url, extraCls) {
 function edtFrameRatioApply() {
   const frame = $('edt-frame');
   if (!frame) return;
-  frame.style.aspectRatio = '16 / 9';
-  frame.style.width = 'min(100%, 300px)';
+  const wh = EDT.frameWH;
+  if (wh && wh.w && wh.h) {
+    const r = wh.w / wh.h;
+    frame.style.aspectRatio = `${wh.w} / ${wh.h}`;
+    frame.style.width = r >= 1 ? 'min(100%, 360px)' : `min(100%, ${Math.round(360 * r)}px)`;
+  } else {
+    frame.style.aspectRatio = '16 / 9';
+    frame.style.width = 'min(100%, 300px)';
+  }
 }
 
 function edtPreviewSync() {
@@ -2002,6 +2074,7 @@ function edtPreviewSync() {
   if (!frame || !EDT.sid) return;
   frame.className = `edt-frame ${EDT_FMT_CLS[EDT.format] || 'f-face'}`;
   edtFrameRatioApply();
+  edtSchedulePreviewVideo();
   scheduleEditSave();
 }
 
