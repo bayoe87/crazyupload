@@ -2001,11 +2001,19 @@ async function edtLoadPreviewVideo() {
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     fo[fmt] = cur;
-    const dur = Math.max(4, (c.end_s || 0) - (c.start_s || 0) || 10);
+    // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
+    let cdur = Math.max(0, (c.end_s || 0) - (c.start_s || 0));
+    try {
+      const segs = JSON.parse(c.segments || '[]');
+      if (Array.isArray(segs) && segs.length) {
+        cdur = segs.reduce((a, x) => a + Math.max(0, (x.e || 0) - (x.s || 0)), 0);
+      }
+    } catch { /* abaikan */ }
+    cdur = Math.min(Math.max(4, cdur), 30);
     const body = {
       format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face,
       subtitle_on: EDT.subs, caption_style_id: EDT.customStyleId || EDT.styleId,
-      format_options: fo, timestamp: Math.max(0, dur * 0.3), seconds: 4,
+      format_options: fo, timestamp: 0, seconds: cdur,
     };
     if (fmt === 'gaming916') {
       let gc = {};
@@ -2056,15 +2064,26 @@ function edtFrameRatioApply() {
   const frame = $('edt-frame');
   if (!frame) return;
   const wh = EDT.frameWH;
-  if (wh && wh.w && wh.h) {
+  const wrap = frame.parentElement;
+  if (wh && wh.w && wh.h && wrap) {
+    // ukuran mengikuti rasio video asli, muat penuh tanpa letterbox
     const r = wh.w / wh.h;
-    frame.style.aspectRatio = `${wh.w} / ${wh.h}`;
-    frame.style.width = r >= 1 ? 'min(100%, 360px)' : `min(100%, ${Math.round(360 * r)}px)`;
+    const maxW = Math.max(120, wrap.clientWidth - 8);
+    const maxH = Math.max(160, window.innerHeight * 0.52);
+    let w = maxH * r, h = maxH;
+    if (w > maxW) { w = maxW; h = w / r; }
+    frame.style.width = `${Math.round(w)}px`;
+    frame.style.height = `${Math.round(h)}px`;
+    frame.style.aspectRatio = 'auto';
+    frame.style.maxHeight = 'none';
   } else {
-    frame.style.aspectRatio = '16 / 9';
     frame.style.width = 'min(100%, 300px)';
+    frame.style.height = 'auto';
+    frame.style.aspectRatio = '16 / 9';
+    frame.style.maxHeight = '';
   }
 }
+window.addEventListener('resize', () => { if (EDT.sid) edtFrameRatioApply(); });
 
 function edtPreviewSync() {
   const frame = $('edt-frame');
@@ -2134,6 +2153,7 @@ $('edt-shoot-auto').addEventListener('click', async () => {
     await api(`/clips/${c.id}/render`, { method: 'POST' });
     toast('Shoot otomatis berjalan — kamera mengikuti suara pembicara.');
     if (typeof pollActive === 'function') pollActive();
+    edtSchedulePreviewVideo();
     scheduleEditSave();
   } catch (e) { toast(e.message, true); }
 });

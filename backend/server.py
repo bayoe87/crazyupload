@@ -1784,7 +1784,7 @@ def clip_preview(cid: str, body: PreviewIn):
 
 class PreviewVideoIn(ClipPatch):
     timestamp: Annotated[float, Field(ge=0, allow_inf_nan=False)] = 0
-    seconds: Annotated[float, Field(ge=2, le=8, allow_inf_nan=False)] = 4
+    seconds: Annotated[float, Field(ge=2, le=120, allow_inf_nan=False)] = 4
 
 
 @app.post("/clips/{cid}/preview-video")
