@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('klipku', {
   readClipboard: () => ipcRenderer.invoke('clipboard:readText'),
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   pickImage: () => ipcRenderer.invoke('dialog:pickImage'),
+  pickImages: () => ipcRenderer.invoke('dialog:pickImages'),
   pickFonts: () => ipcRenderer.invoke('dialog:pickFonts'),
   relaunch: () => ipcRenderer.invoke('app:relaunch'),
   setPowerSave: (on) => ipcRenderer.invoke(on ? 'power:hold' : 'power:release'),

@@ -143,6 +143,13 @@ ipcMain.handle('dialog:pickImage', async () => {
   });
   return r.canceled ? null : r.filePaths[0];
 });
+ipcMain.handle('dialog:pickImages', async () => {
+  const r = await dialog.showOpenDialog({
+    properties: ['openFile', 'multiSelections'],
+    filters: [{ name: 'Gambar', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+  });
+  return r.canceled ? [] : r.filePaths;
+});
 ipcMain.handle('dialog:pickFonts', async () => {
   const r = await dialog.showOpenDialog({
     properties: ['openFile', 'multiSelections'],

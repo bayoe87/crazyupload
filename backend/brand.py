@@ -169,7 +169,11 @@ def universal_list() -> list[dict]:
     if d.is_dir():
         for p in sorted(d.iterdir(), key=lambda x: x.name.lower()):
             if p.suffix.lower() in _UNI_EXT and p.is_file():
-                out.append({"id": p.name, "name": p.stem[:60]})
+                try:
+                    mt = p.stat().st_mtime
+                except OSError:
+                    mt = 0.0
+                out.append({"id": p.name, "name": p.stem[:60], "mtime": mt})
     return out
 
 

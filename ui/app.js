@@ -10,6 +10,7 @@ const K = window.klipku || {
   openExternal: (url) => window.open(url, '_blank', 'noopener,noreferrer'),
   pickVideo: () => pickBrowserFile('.mp4,.mov,.mkv,.webm,.m4v,.avi'),
   pickImage: () => pickBrowserFile('.png,.jpg,.jpeg,.webp'),
+  pickImages: () => pickBrowserFiles('.png,.jpg,.jpeg,.webp'),
   pickFonts: () => pickBrowserFiles('.ttf,.otf'),
   pathForFile: (file) => file,
 };
@@ -2102,14 +2103,17 @@ async function edtTplRender() {
       const color = m ? m[1].trim() : 'Lainnya';
       const style = m ? `#${+m[2]}` : stem.slice(0, 12);
       if (!groups.has(color)) groups.set(color, []);
-      groups.get(color).push({ id: t.id, label: style, num: m ? +m[2] : 999 });
+      groups.get(color).push({ id: t.id, label: style, num: m ? +m[2] : 999, mt: +t.mtime || 0 });
     }
     [...groups.keys()].sort((a, b) => {
       if (a === 'Lainnya') return -1;
       if (b === 'Lainnya') return 1;
       return a.localeCompare(b, 'id');
     }).forEach((color) => {
-      const items = groups.get(color).sort((a, b) => a.num - b.num);
+      // Lainnya (upload): terbaru di atas; grup warna: urut nomor gaya
+      const items = groups.get(color).sort(color === 'Lainnya'
+        ? (a, b) => b.mt - a.mt || a.id.localeCompare(b.id)
+        : (a, b) => a.num - b.num);
       grid.append(edtTplGroup(color, items));
     });
     if (!groups.size) grid.append(el('p', { class: 'hint' }, 'Belum ada template.'));
@@ -2126,15 +2130,22 @@ async function edtTplRender() {
 
 $('edt-tpl-add').addEventListener('click', async () => {
   try {
-    const picked = await pickAssetPath();
-    if (!picked) return;
-    const r = await api('/templates/universal', { method: 'POST', body: { path: picked.path, name: picked.name } });
+    const files = await pickAssetPaths();
+    if (!files.length) return;
+    let lastId = '';
+    let ok = 0;
+    for (const f of files) {
+      try {
+        const r = await api('/templates/universal', { method: 'POST', body: { path: f.path, name: f.name } });
+        lastId = r.template.id;
+        ok++;
+      } catch (e) { toast(e.message, true); }
+    }
+    if (!ok) return;
     EDT.uniTpls = [];
     await edtTplRender();
-    EDT.uniTpl = r.template.id;
-    edtTplRender();
-    edtPreviewSync();
-    toast('Template ditambahkan.');
+    if (lastId) { EDT.uniTpl = lastId; edtTplRender(); edtPreviewSync(); }
+    toast(ok === files.length ? `${ok} template ditambahkan.` : `${ok}/${files.length} template ditambahkan.`);
   } catch (e) { toast(e.message, true); }
 });
 
@@ -4138,6 +4149,16 @@ async function pickAssetPath() {
   if (!p) return null;
   if (isWeb) return { path: (await uploadFile('asset', p)).path, name: p.name };
   return { path: p, name: String(p).split(/[\\/]/).pop() };
+}
+
+async function pickAssetPaths() {
+  const picked = isWeb ? await K.pickImages() : (await K.pickImages() || []);
+  const out = [];
+  for (const p of picked || []) {
+    if (isWeb) out.push({ path: (await uploadFile('asset', p)).path, name: p.name || 'template' });
+    else out.push({ path: p, name: String(p).split(/[\\/]/).pop() });
+  }
+  return out;
 }
 
 function tplOpts() {
