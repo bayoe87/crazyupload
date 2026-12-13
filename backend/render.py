@@ -473,7 +473,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
         fs = _brand_fs(opts, chan, 620, 1920, fy, 32)
-        items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
+        items.append({"text": chan + _VCHECK, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
                                + _chan_tags(luma, s, force=fcol or None))})
@@ -1016,7 +1016,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
         fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 30)
-        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
+        items.append({"text": chan.upper() + _VCHECK, "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or None)})
@@ -1178,6 +1178,10 @@ def _hex_luma(h: str) -> float:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
 
 
+# centang verifikasi biru di ujung nama channel sumber (semua format)
+_VCHECK = " {\\c&H00FF840B&}✓"
+
+
 def _chan_tags(luma, s, base="", force=None):
     """Override ASS untuk teks nama channel: bold + stroke + bayangan.
 
@@ -1232,10 +1236,14 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
     grid_tpl = _luma_grid(bg_tpl) if bg_tpl else None
     grid_vid = _luma_grid(bg_vid[0], bg_vid[1]) if bg_vid else None
     chan = (clip.get("source_channel") or "").strip()
+    _custom_src = bool(((opts.get("source") or "").strip()
+                        or (preset or {}).get("source_text") or "").strip())
     raw_src = ((opts.get("source") or "").strip()
                or ((preset or {}).get("source_text") or "").strip()
                or (f"Source : {chan}" if chan else ""))
     src_txt = _src_text(raw_src)
+    if src_txt and chan and not _custom_src:
+        src_txt += _VCHECK
     if src_txt:
         luma = (_region_luma(grid_tpl, W, H, W * 0.2, lay["src_y"] - 30, W * 0.6, 60)
                 if grid_tpl else None)
