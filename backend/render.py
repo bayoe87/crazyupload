@@ -467,13 +467,13 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     s = min(sx, sy)
     fy = H / 1920.0
     fcol, _msz = _brand_opts(opts)
-    chan = (clip.get("source_channel") or "").strip()
+    chan = _clean_chan(clip.get("source_channel"))
     if chan:
         # kanan ikon YouTube atas: X=215, Y=82 — ukuran otomatis muat lebar
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
         fs = _brand_fs(opts, chan, 620, 1920, fy, 32)
-        items.append({"text": chan + _VCHECK, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
+        items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
                                + _chan_tags(luma, s, force=fcol or None))})
@@ -510,7 +510,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
             if t:
                 luma = (_region_luma(grid, 1080, 1920, dx - 6, dy - 4, 360, 48)
                         if grid else None)
-                fs = _brand_fs(opts, t, 380, 1920, fy, 28)
+                fs = _brand_fs(opts, t, 380, 1920, fy, 34)
                 items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
                               "style": "BrandSm",
                               "tags": (f"\\fs{fs}"
@@ -990,7 +990,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
     grid = _luma_grid(bg[0], bg[1]) if bg else None
     fcol, _msz = _brand_opts(opts)
     items = []
-    chan = (clip.get("source_channel") or "").strip()
+    chan = _clean_chan(clip.get("source_channel"))
     if chan:
         r = max(8, int(round(30 * s)))
         # posisi blok kredit per mode (koordinat desain)
@@ -1016,7 +1016,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
         fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 30)
-        items.append({"text": chan.upper() + _VCHECK, "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
+        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or None)})
@@ -1089,12 +1089,17 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             # sampling kecerahan area di belakang nama channel (desain dw x dh)
             luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
                     if grid else None)
-            fs_t = _brand_fs(opts, t, 380, dh, fy, 26)
+            fs_t = _brand_fs(opts, t, 380, dh, fy, 32)
             items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
                                   + _chan_tags(luma, fy, force=fcol or None)})
     return items or None
 
+
+
+def _clean_chan(t) -> str:
+    """Nama channel sumber: buang spasi + tanda kurung di ujung."""
+    return re.sub(r"^[\s(\[{<]+|[\s)\]}>]+$", "", str(t or "").strip())
 
 
 def _src_text(raw: str) -> str:
@@ -1178,20 +1183,22 @@ def _hex_luma(h: str) -> float:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
 
 
-# centang verifikasi biru di ujung nama channel sumber (semua format)
-_VCHECK = " {\\c&H00FF840B&}✓"
-
-
 def _chan_tags(luma, s, base="", force=None):
     """Override ASS untuk teks nama channel: bold + stroke + bayangan.
 
-    Default otomatis: putih di latar gelap, #111111 di latar terang.
     force = warna manual '#RRGGBB' (outline tetap otomatis kontras).
+    Otomatis: pilih dari putih/kuning/hitam yang paling kontras thd latar.
     """
     bord = max(2, int(round(3 * s)))
     shad = max(2, int(round(3 * s)))
-    txt = force if force else ("#111111" if (luma is not None and luma >= 140)
-                               else "#FFFFFF")
+    if force:
+        txt = force
+    elif luma is None:
+        txt = "#FFFFFF"
+    else:
+        lv = min(1.0, max(0.0, luma / 255.0))
+        cands = ("#FFFFFF", "#FFD400", "#111111")
+        txt = max(cands, key=lambda c: abs(_hex_luma(c) - lv))
     outl = "#FFFFFF" if _hex_luma(txt) < 0.5 else "#000000"
     return (base + f"\\b1\\bord{bord}\\shad{shad}"
             f"\\1c{ass_color(txt)}&\\3c{ass_color(outl)}&")
@@ -1235,15 +1242,11 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
     # nama channel samar → di dalam area video (frame sumber).
     grid_tpl = _luma_grid(bg_tpl) if bg_tpl else None
     grid_vid = _luma_grid(bg_vid[0], bg_vid[1]) if bg_vid else None
-    chan = (clip.get("source_channel") or "").strip()
-    _custom_src = bool(((opts.get("source") or "").strip()
-                        or (preset or {}).get("source_text") or "").strip())
+    chan = _clean_chan(clip.get("source_channel"))
     raw_src = ((opts.get("source") or "").strip()
                or ((preset or {}).get("source_text") or "").strip()
                or (f"Source : {chan}" if chan else ""))
     src_txt = _src_text(raw_src)
-    if src_txt and chan and not _custom_src:
-        src_txt += _VCHECK
     if src_txt:
         luma = (_region_luma(grid_tpl, W, H, W * 0.2, lay["src_y"] - 30, W * 0.6, 60)
                 if grid_tpl else None)
