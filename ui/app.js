@@ -2021,7 +2021,7 @@ async function edtLoadPreviewVideo() {
     if (!res.ok || seq !== _edtPvSeq) return;
     const d = await res.json().catch(() => null);
     if (!d || !d.url || seq !== _edtPvSeq) return;
-    v.src = `${B.url}${d.url}&t=${B.token}&v=${Date.now()}`;
+    v.src = `${media(d.url)}&v=${Date.now()}`;
     v.load();
   } catch { /* pertahankan video lama */ }
   finally {
