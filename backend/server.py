@@ -1795,9 +1795,10 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
     from proc import Job, probe
     from render import clip_segments, render_clip
 
-    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, t.path AS analysis "
+    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, t.path AS analysis, tr.words "
                  "FROM clips c JOIN sessions s ON s.id=c.session_id "
-                 "LEFT JOIN crop_tracks t ON t.clip_id=c.id WHERE c.id=?", (cid,))
+                 "LEFT JOIN crop_tracks t ON t.clip_id=c.id "
+                 "LEFT JOIN transcripts tr ON tr.session_id=c.session_id WHERE c.id=?", (cid,))
     if not row:
         raise HTTPException(404, "klip tidak ada")
     src = Path(row["source_path"] or "")
