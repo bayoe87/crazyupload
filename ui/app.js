@@ -2027,7 +2027,6 @@ function edtFeatSync() {
 }
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
-$('edt-face').addEventListener('change', () => { EDT.face = $('edt-face').checked; edtPreviewSync(); });
 $('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
 function edtSegPick(id, fn) {
@@ -2204,7 +2203,8 @@ function edtSubOptsSync(st) {
 function edtControlsSync() {
   if (!EDT.sid) return;
   edtFmt.set(EDT.format);
-  $('edt-face').checked = EDT.face;
+  const fc = $('edt-face');
+  if (fc) fc.checked = EDT.face;
   $('edt-subs').checked = EDT.subs;
   const gs = $('edt-gameswap');
   if (gs) gs.checked = EDT.gameSwap;
@@ -2906,7 +2906,7 @@ async function edtRenderCombined() {
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
     const body = {
-      format: fmt, face_tracking: EDT.face, subtitle_on: EDT.subs,
+      format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
       caption_style_id: styleId, format_options: fo,
       hook_seconds: hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
     };
@@ -3074,7 +3074,7 @@ async function edtSave(render) {
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     fo[fmt] = cur;
-    const body = { format: fmt, face_tracking: EDT.face, subtitle_on: EDT.subs,
+    const body = { format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
     if (fmt === 'gaming916') {
       let gc = {};
