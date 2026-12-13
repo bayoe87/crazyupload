@@ -196,6 +196,18 @@ def universal_add(path: str, name: str | None = None) -> dict:
     return {"id": dst.name, "name": dst.stem[:60]}
 
 
+def universal_delete(name: str | None) -> bool:
+    """Hapus file template universal. Return True bila terhapus."""
+    p = universal_path(name)
+    if not p:
+        return False
+    try:
+        p.unlink()
+        return True
+    except OSError:
+        return False
+
+
 def universal_path(name: str | None) -> Path | None:
     """Resolve file template universal dengan guard traversal."""
     if not name or not isinstance(name, str):

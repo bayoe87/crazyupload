@@ -2126,6 +2126,13 @@ def universal_add(body: UniversalTemplateIn):
     return {"template": row}
 
 
+@app.delete("/templates/universal/{name}")
+def universal_delete(name: str):
+    if not brand.universal_delete(name):
+        raise HTTPException(404, "template tidak ada")
+    return {"ok": True}
+
+
 # ---------- editor layout visual (browser eksternal) ----------
 
 @app.get("/layout-editor")

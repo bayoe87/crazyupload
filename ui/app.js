@@ -2209,11 +2209,27 @@ const TPL_COLOR_HEX = {
   kuning: '#eab308', 'kuning tua': '#a16207', merah: '#ef4444', 'merah tua': '#b91c1c',
 };
 
-function edtTplBtn(id, name, img) {
+function edtTplBtn(id, name, img, deletable) {
   const b = el('button', { class: 'edt-tpl', type: 'button', role: 'radio', 'aria-checked': 'false', title: name || id || 'Template' });
   b.dataset.tpl = id || '';
   if (img) b.append(el('img', { src: img, alt: name || '', loading: 'lazy' }));
   b.append(el('span', {}, (name || '').slice(0, 14)));
+  if (deletable) {
+    const del = el('span', { class: 'edt-tpl-del', title: 'Hapus template', 'aria-hidden': 'true' }, '×');
+    del.onclick = async (e) => {
+      e.stopPropagation();
+      if (!confirm(`Hapus template "${name || id}"?`)) return;
+      try {
+        await api(`/templates/universal/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      } catch (err) { return toast(err.message, true); }
+      EDT.uniTpls = (EDT.uniTpls || []).filter((t) => t.id !== id);
+      if (EDT.uniTpl === id) EDT.uniTpl = '';
+      edtTplRender();
+      edtPreviewSync();
+      toast('Template dihapus.');
+    };
+    b.append(del);
+  }
   b.onclick = () => {
     // klik lagi pada template aktif = lepas pilihan
     EDT.uniTpl = (EDT.uniTpl === (id || '') && id) ? '' : (id || '');
@@ -2223,14 +2239,14 @@ function edtTplBtn(id, name, img) {
   return b;
 }
 
-function edtTplGroup(color, items) {
+function edtTplGroup(color, items, deletable) {
   const g = el('div', { class: 'tpl-group' });
   const hex = TPL_COLOR_HEX[color.toLowerCase()] ||
     `hsl(${[...color].reduce((a, ch) => a + ch.charCodeAt(0) * 37, 0) % 360} 60% 55%)`;
   g.append(el('div', { class: 'tpl-group-lbl' },
     el('i', { style: `background:${hex}` }), color));
   const row = el('div', { class: 'tpl-group-row' });
-  items.forEach((t) => row.append(edtTplBtn(t.id, t.label, media(`/templates/universal/${encodeURIComponent(t.id)}/file`))));
+  items.forEach((t) => row.append(edtTplBtn(t.id, t.label, media(`/templates/universal/${encodeURIComponent(t.id)}/file`), deletable)));
   g.append(row);
   return g;
 }
@@ -2264,7 +2280,7 @@ async function edtTplRender() {
       const items = groups.get(color).sort(color === 'Lainnya'
         ? (a, b) => b.mt - a.mt || a.id.localeCompare(b.id)
         : (a, b) => a.num - b.num);
-      grid.append(edtTplGroup(color, items));
+      grid.append(edtTplGroup(color, items, color === 'Lainnya'));
     });
     if (!groups.size) grid.append(el('p', { class: 'hint' }, 'Belum ada template.'));
   } else {
