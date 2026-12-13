@@ -2104,7 +2104,11 @@ async function edtTplRender() {
       if (!groups.has(color)) groups.set(color, []);
       groups.get(color).push({ id: t.id, label: style, num: m ? +m[2] : 999 });
     }
-    [...groups.keys()].sort((a, b) => a.localeCompare(b, 'id')).forEach((color) => {
+    [...groups.keys()].sort((a, b) => {
+      if (a === 'Lainnya') return -1;
+      if (b === 'Lainnya') return 1;
+      return a.localeCompare(b, 'id');
+    }).forEach((color) => {
       const items = groups.get(color).sort((a, b) => a.num - b.num);
       grid.append(edtTplGroup(color, items));
     });
