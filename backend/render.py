@@ -992,7 +992,6 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
     items = []
     chan = _clean_chan(clip.get("source_channel"))
     if chan:
-        r = max(8, int(round(30 * s)))
         # posisi blok kredit per mode (koordinat desain)
         if land:
             ccx, ccy = 78, 66            # left:48 top:36 (ikon 60px)
@@ -1000,23 +999,17 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             ccx, ccy = 78, 78            # left:48 top:48
         else:
             ccx, ccy = 80, 76
-        cx, cy = int(ccx * sx), int(ccy * sy)
-        # drawing \p1: \pos menambat di pojok kanan-bawah → geser +r agar pusat di (cx,cy)
-        bname, bdef = _badge_style("#FF0000", "#FFFFFF", s)
-        items.append({"text": _ass_circle(r), "x": cx + r, "y": cy + r, "an": 5,
-                      "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
-        items.append({"text": "YT", "x": cx, "y": cy, "an": 5, "style": "BrandSm",
-                      "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c&H00FFFFFF&"})
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
+        tx = int((ccx - 26) * sx)  # tanpa badge ikon: teks mulai di posisi ikon
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
-        luma_c = (_region_luma(grid, dw, dh, 115, ty1 - 16, 620, 34) if grid else None)
-        luma_n = (_region_luma(grid, dw, dh, 115, ty2 - 22, 700, 48) if grid else None)
-        items.append({"text": "Watch Full Video", "x": int(125 * sx), "y": int(ty1 * sy), "an": 7,
+        luma_c = (_region_luma(grid, dw, dh, tx / sx + 4, ty1 - 16, 620, 34) if grid else None)
+        luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
+        items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
         fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 30)
-        items.append({"text": chan.upper(), "x": int(125 * sx), "y": int(ty2 * sy), "an": 7,
+        items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or None)})
@@ -1069,28 +1062,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
-            r = max(8, int(round(26 * s)))
-            bx, by = int((dx + 26) * sx), int((dy + 26) * sy)
-            # badge ikon: warna kontras latar (atau warna manual), huruf lawannya
-            luma_b = (_region_luma(grid, dw, dh, dx - 4, dy - 4, 64, 64)
-                      if grid else None)
-            if fcol:
-                badge, ltr = fcol, ("#111111" if _hex_luma(fcol) < 0.5 else "#FFFFFF")
-            else:
-                light_bg = luma_b is not None and luma_b >= 140
-                badge = "#111111" if light_bg else "#FFFFFF"
-                ltr = "#FFFFFF" if light_bg else "#111111"
-            # +r: drawing \p1 menambat \pos di pojok kanan-bawah (lihat credit circle)
-            bname, bdef = _badge_style(badge, ltr, s)
-            items.append({"text": _ass_circle(r), "x": bx + r, "y": by + r, "an": 5,
-                          "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
-            items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c{ass_color(ltr)}&"})
-            # sampling kecerahan area di belakang nama channel (desain dw x dh)
-            luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
+            # tanpa badge ikon platform: nama channel mulai di posisi ikon
+            luma = (_region_luma(grid, dw, dh, dx - 4, dy - 4, 360, 54)
                     if grid else None)
             fs_t = _brand_fs(opts, t, 380, dh, fy, 32)
-            items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
+            items.append({"text": t, "x": int((dx + 8) * sx), "y": int((dy + 26) * sy), "an": 7, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
                                   + _chan_tags(luma, fy, force=fcol or None)})
     return items or None
