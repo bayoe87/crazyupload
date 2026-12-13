@@ -1739,7 +1739,7 @@ const EDT = {
   format: 'template916', face: true, subs: true, styleId: null,
   uniTpl: '', uniTpls: [], customStyleId: null,
   hookSec: 3, trans: 'fade', sound: 'none',
-  people: 2, blurLv: 20, gameSwap: false,
+  people: 'auto', blurLv: 20, gameSwap: false,
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
@@ -1775,7 +1775,8 @@ async function openEdit(sid, clipId) {
     const fo = JSON.parse((ref && ref.format_options) || '{}');
     const fopts = fo[EDT.format] || {};
     EDT.uniTpl = fopts.uni_template || '';
-    EDT.people = [2, 3, 4].includes(+fopts.people) ? +fopts.people : 2;
+    const _p = String(fopts.people || '').toLowerCase();
+    EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
   } catch { /* abaikan */ }
   try { EDT.gameSwap = !!(JSON.parse((ref && ref.gaming_crop) || '{}').swap); } catch { EDT.gameSwap = false; }
@@ -2045,6 +2046,28 @@ function edtSegPick(id, fn) {
 }
 edtSegPick('edt-people', (v) => { EDT.people = Math.min(4, Math.max(2, +v || 2)); edtPreviewSync(); });
 edtSegPick('edt-blur', (v) => { EDT.blurLv = Math.min(48, Math.max(2, +v || 20)); edtPreviewSync(); });
+$('edt-shoot-auto').addEventListener('click', async () => {
+  const c = edtActive();
+  if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
+  EDT.people = 'auto';
+  EDT.face = true;
+  let fo = {};
+  try { fo = JSON.parse(c.format_options || '{}'); } catch { fo = {}; }
+  const cur = { ...(fo.face916 || {}) };
+  cur.people = 'auto';
+  cur.split_screen = true;
+  fo.face916 = cur;
+  try {
+    await api(`/clips/${c.id}`, {
+      method: 'PATCH',
+      body: { format: 'face916', face_tracking: true, format_options: fo },
+    });
+    await api(`/clips/${c.id}/render`, { method: 'POST' });
+    toast('Shoot otomatis berjalan — kamera mengikuti suara pembicara.');
+    if (typeof pollActive === 'function') pollActive();
+    scheduleEditSave();
+  } catch (e) { toast(e.message, true); }
+});
 edtFeatSync();
 $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
 $('edt-sub-lang').disabled = true;
@@ -2198,6 +2221,7 @@ function edtControlsSync() {
     x.setAttribute('aria-checked', String(on));
   });
   edtFeatSync();
+  edtArtistRender();
   edtPresetsRender();
   edtSubOptsSync(STYLES.find((x) => x.id === EDT.styleId) || STYLES[0]);
   $('edt-sub-lang').value = '';
@@ -2409,6 +2433,33 @@ async function edtFacesLoad() {
     if (!EDT.th.bottom && (still[0] || free[0])) edtSetFace('bottom', still[0] || free[0]);
   }
   edtFacesRender();
+  edtArtistRender();
+}
+
+function edtArtistRender() {
+  const box = $('edt-artist-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const cands = (EDT.faceCands || []).slice(0, 5);
+  if (!cands.length) {
+    box.append(el('p', { class: 'hint' }, 'Deteksi wajah berjalan — nama artis muncul di sini.'));
+    return;
+  }
+  cands.forEach((f, i) => {
+    const row = el('div', { class: 'edt-artist-row' });
+    row.append(el('img', { src: edtFaceImgUrl(f), alt: '' }));
+    const inp = el('input', {
+      type: 'text', value: f.name || '', maxlength: '40',
+      placeholder: `Nama artis ${i + 1} (klik untuk edit)`,
+    });
+    inp.addEventListener('input', () => {
+      f.name = inp.value.trim();
+      edtPreviewSync();
+      scheduleEditSave();
+    });
+    row.append(inp);
+    box.append(row);
+  });
 }
 
 function edtFaceImgUrl(f) {
@@ -2780,7 +2831,7 @@ async function edtMaybeRestore() {
     if (d.format) EDT.format = d.format;
     if (typeof d.face === 'boolean') EDT.face = d.face;
     if (typeof d.subs === 'boolean') EDT.subs = d.subs;
-    if ([2, 3, 4].includes(+d.people)) EDT.people = +d.people;
+    if (d.people === 'auto' || [2, 3, 4].includes(+d.people)) EDT.people = d.people === 'auto' ? 'auto' : +d.people;
     if (+d.blur_lv > 0) EDT.blurLv = +d.blur_lv;
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;
     if (d.style_id) EDT.styleId = d.style_id;

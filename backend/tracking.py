@@ -304,29 +304,39 @@ def layout_segments(analysis, ratio, src_w, src_h, allow_dual=True, people=2):
     """Ubah analisis jadi segmen render: [{s,e,kind,boxes:[(w,h,x,y),...]}].
 
     ratio = W/H output. kind: single (1 kotak) | dual (2 kotak, atas-bawah) |
-    multi (3 kolom atau grid 2x2 untuk podcast banyak orang).
+    multi (panel banyak orang: col3, grid2x2, grid32).
+    people: 2/3/4 = jumlah panel tetap, "auto" = ikut jumlah wajah terdeteksi
+    per shot (1→single, 2→dual, 3→col3, 4→grid2x2, 5+→grid32).
     """
-    want = 4 if int(people or 2) >= 4 else (3 if int(people or 2) == 3 else 2)
+    auto = str(people).lower() == "auto"
+    cap = 5 if auto else (4 if int(people or 2) >= 4 else (3 if int(people or 2) == 3 else 2))
     segs = []
     single_w_frac = min(1.0, src_h * ratio / src_w)  # lebar kotak tinggi-penuh relatif frame
     prev = None
     for sh in analysis["shots"]:
         tr = sh["tracks"]
-        n = min(want, len(tr))
+        n = min(cap, len(tr))
         if n >= 3:
-            # podcast multi-orang: 3 = 3 panel bertumpuk, 4+ = grid 2x2
-            rows, cols = (3, 1) if n == 3 else (2, 2)
+            # podcast multi-orang: 3 = 3 panel bertumpuk, 4 = grid 2x2, 5+ = 3 atas + 2 bawah
+            if n == 3:
+                rows, fr = [1, 1, 1], [1 / 3, 1 / 3, 1 / 3]
+            elif n == 4:
+                rows, fr = [2, 2], [0.5, 0.5]
+            else:
+                rows, fr = [3, 2], [0.4, 0.6]
             ts = sorted(tr, key=lambda t: t["h"], reverse=True)[:n]
             ts.sort(key=lambda t: t["cy"])
-            rows_list = [ts[i * cols:(i + 1) * cols] for i in range(rows)]
-            for r in rows_list:
-                r.sort(key=lambda t: t["cx"])
-            ordered = [t for r in rows_list for t in r]
-            cell_ratio = ratio * rows / cols
+            ordered, aspects, pos = [], [], 0
+            for k, f in zip(rows, fr):
+                row_ts = ts[pos:pos + k]
+                pos += k
+                row_ts.sort(key=lambda t: t["cx"])
+                ordered += row_ts
+                aspects += [ratio / (k * f)] * k
             segs.append({"s": sh["s"], "e": sh["e"], "kind": "multi",
-                         "layout": "col3" if n == 3 else "grid2x2",
-                         "boxes": [_box(t["cx"], t["cy"], t["h"], cell_ratio, src_w, src_h)
-                                   for t in ordered]})
+                         "rows": rows, "row_frac": fr,
+                         "boxes": [_box(t["cx"], t["cy"], t["h"], ar, src_w, src_h)
+                                   for t, ar in zip(ordered, aspects)]})
         elif len(tr) >= 2 and allow_dual:
             a, b = sorted(tr[:2], key=lambda t: t["cx"])
             if b["cx"] - a["cx"] + max(a["w"], b["w"]) <= single_w_frac * 0.92:

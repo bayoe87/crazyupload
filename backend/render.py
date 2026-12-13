@@ -83,24 +83,32 @@ def _layout_filter(seg, W, H, tag):
     if seg["kind"] == "fit-gameplay":
         return _fit_filter(W, H)
     if seg["kind"] == "multi":
-        # podcast banyak orang: col3 = 3 panel bertumpuk, grid2x2 = 4 panel
+        # podcast banyak orang: rows = jumlah panel per baris, row_frac = tinggi
+        # relatif tiap baris (mis. [3,2] @ [0.4,0.6] = 3 atas + 2 bawah)
         boxes = seg["boxes"]
-        if seg.get("layout") == "col3":
-            ch = max(2, (H // 3) // 2 * 2)
-            chs = [ch, ch, H - 2 * ch]
-            parts = [f"split=3{''.join(f'[{tag}m{i}]' for i in range(3))}"]
-            for i, (b, hh) in enumerate(zip(boxes, chs)):
-                parts.append(f"[{tag}m{i}]{_crop(b, W, hh)}[{tag}p{i}]")
-            parts.append(f"[{tag}p0][{tag}p1][{tag}p2]vstack=inputs=3")
-            return ";".join(parts)
-        cw = max(2, (W // 2) // 2 * 2)
-        ch = max(2, (H // 2) // 2 * 2)
-        parts = [f"split=4{''.join(f'[{tag}m{i}]' for i in range(4))}"]
-        for i, b in enumerate(boxes):
-            parts.append(f"[{tag}m{i}]{_crop(b, cw, ch)}[{tag}p{i}]")
-        parts.append(f"[{tag}p0][{tag}p1]hstack=inputs=2[{tag}r0];"
-                     f"[{tag}p2][{tag}p3]hstack=inputs=2[{tag}r1];"
-                     f"[{tag}r0][{tag}r1]vstack=inputs=2")
+        rows = seg.get("rows") or [len(boxes)]
+        fr = seg.get("row_frac") or [1.0 / len(rows)] * len(rows)
+        hs, acc = [], 0
+        for i, f in enumerate(fr):
+            hh = (H - acc) if i == len(fr) - 1 else max(2, int(round(H * f / 2) * 2))
+            hs.append(hh)
+            acc += hh
+        parts = [f"split={len(boxes)}" + "".join(f"[{tag}m{i}]" for i in range(len(boxes)))]
+        i, row_labels = 0, []
+        for r, (k, hh) in enumerate(zip(rows, hs)):
+            cw = max(2, (W // k) // 2 * 2)
+            labs = []
+            for _ in range(k):
+                parts.append(f"[{tag}m{i}]{_crop(boxes[i], cw, hh)}[{tag}p{i}]")
+                labs.append(f"[{tag}p{i}]")
+                i += 1
+            if k == 1:
+                row_labels.append(labs[0])
+            else:
+                rl = f"{tag}r{r}"
+                parts.append("".join(labs) + f"hstack=inputs={k},scale={W}:{hh}[{rl}]")
+                row_labels.append(f"[{rl}]")
+        parts.append("".join(row_labels) + f"vstack=inputs={len(rows)}")
         return ";".join(parts)
     if seg["kind"] in ("dual", "gaming"):
         top = seg.get("top", H // 2 // 2 * 2)
@@ -208,10 +216,12 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gam
         if analysis and analysis.get("shots"):
             # Face 9:16: saklar "2 Layar Terbagi" (format_options.split_screen) menentukan
             # boleh/tidaknya shot 2 wajah dipecah jadi 2 panel atas-bawah.
+            _ppl = opts.get("people")
+            people = _ppl if str(_ppl).lower() == "auto" else int(_ppl or 2)
             segs = tracking.layout_segments(
                 analysis, W / H, src_w, src_h,
                 allow_dual=(fmt == "face916" and opts.get("split_screen", True)),
-                people=int(opts.get("people") or 2) if fmt == "face916" else 2)
+                people=people if fmt == "face916" else 2)
         else:
             w, h, x, y = center_crop(src_w, src_h, W / H)
             segs = [{"s": 0.0, "e": 0.0, "kind": "single", "boxes": [(w, h, x, y)]}]
