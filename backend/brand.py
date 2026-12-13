@@ -173,6 +173,25 @@ def universal_list() -> list[dict]:
     return out
 
 
+def universal_add(path: str, name: str | None = None) -> dict:
+    """Simpan gambar upload sebagai template universal baru (PNG) di folder template."""
+    src = Path(path)
+    if not src.is_file():
+        raise FileNotFoundError("File gambar tidak ditemukan")
+    if src.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".bmp"):
+        raise ValueError("Format harus PNG/JPG/WebP/BMP")
+    d = _universal_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "", (name or src.stem or "template")).strip()[:60] or "template"
+    cand = d / f"{stem}.png"
+    n = 1
+    while cand.exists():
+        cand = d / f"{stem}-{n}.png"
+        n += 1
+    dst = _to_png(src, cand.with_suffix(""))
+    return {"id": dst.name, "name": dst.stem[:60]}
+
+
 def universal_path(name: str | None) -> Path | None:
     """Resolve file template universal dengan guard traversal."""
     if not name or not isinstance(name, str):

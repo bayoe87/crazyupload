@@ -2120,6 +2120,20 @@ async function edtTplRender() {
   edtPreviewSync();
 }
 
+$('edt-tpl-add').addEventListener('click', async () => {
+  try {
+    const picked = await pickAssetPath();
+    if (!picked) return;
+    const r = await api('/templates/universal', { method: 'POST', body: { path: picked.path, name: picked.name } });
+    EDT.uniTpls = [];
+    await edtTplRender();
+    EDT.uniTpl = r.template.id;
+    edtTplRender();
+    edtPreviewSync();
+    toast('Template ditambahkan.');
+  } catch (e) { toast(e.message, true); }
+});
+
 function edtPresetsRender() {
   const box = $('edt-presets');
   if (!box) return;

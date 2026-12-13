@@ -1995,6 +1995,23 @@ def universal_file(name: str):
     return FileResponse(p, media_type=_TPL_MEDIA.get(p.suffix.lower(), "image/png"))
 
 
+class UniversalTemplateIn(BaseModel):
+    path: str
+    name: str = ""
+
+
+@app.post("/templates/universal")
+def universal_add(body: UniversalTemplateIn):
+    src = Path(body.path)
+    _assert_web_upload_path(src)
+    try:
+        row = brand.universal_add(src, body.name)
+    except (ValueError, OSError) as e:
+        raise HTTPException(400, str(e)) from None
+    _cleanup_web_upload(src)
+    return {"template": row}
+
+
 # ---------- editor layout visual (browser eksternal) ----------
 
 @app.get("/layout-editor")
