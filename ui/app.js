@@ -1745,7 +1745,33 @@ const EDT = {
   titlePos: { x: 0, y: 0 },
   genTitle: null, titleHistory: [],
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
+  channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
 };
+const EDT_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
+function edtChannelsClean() {
+  const o = {};
+  for (const k of EDT_CHAN_KEYS) {
+    const v = String(EDT.channels[k] || '').trim().slice(0, 60);
+    if (v) o[k] = v;
+  }
+  return o;
+}
+function edtChannelSync() {
+  for (const k of EDT_CHAN_KEYS) {
+    const inp = $(`edt-ch-${k}`);
+    if (inp) EDT.channels[k] = inp.value;
+  }
+  edtSchedulePreviewVideo();
+  scheduleEditSave();
+}
+function edtChannelsFill(src) {
+  for (const k of EDT_CHAN_KEYS) {
+    const v = src && src[k] != null ? String(src[k]) : '';
+    EDT.channels[k] = v;
+    const inp = $(`edt-ch-${k}`);
+    if (inp) inp.value = v;
+  }
+}
 
 function pauseAllEditVideos() {
   document.querySelectorAll('#view-edit video, #view-edit audio').forEach((m) => {
@@ -1778,6 +1804,7 @@ async function openEdit(sid, clipId) {
     const _p = String(fopts.people || '').toLowerCase();
     EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
+    if (fopts.channels && typeof fopts.channels === 'object') edtChannelsFill(fopts.channels);
   } catch { /* abaikan */ }
   try { EDT.gameSwap = !!(JSON.parse((ref && ref.gaming_crop) || '{}').swap); } catch { EDT.gameSwap = false; }
   if (!STYLES.length) await loadStyles();
@@ -2000,7 +2027,14 @@ async function edtLoadPreviewVideo() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    fo[fmt] = cur;
+    const ch = edtChannelsClean();
+    for (const k of Object.keys(fo)) {
+      const o = { ...(fo[k] || {}) };
+      if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
+      fo[k] = o;
+    }
+    fo[fmt] = { ...(fo[fmt] || {}), ...cur, ...(Object.keys(ch).length ? { channels: ch } : {}) };
+    if (!Object.keys(ch).length) delete fo[fmt].channels;
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     let cdur = Math.max(0, (c.end_s || 0) - (c.start_s || 0));
     try {
@@ -2118,6 +2152,10 @@ function edtFeatSync() {
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
 $('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
+for (const k of EDT_CHAN_KEYS) {
+  const inp = $(`edt-ch-${k}`);
+  if (inp) inp.addEventListener('input', edtChannelSync);
+}
 function edtSegPick(id, fn) {
   const box = $(id);
   if (!box) return;
@@ -2840,6 +2878,7 @@ function edtCollectState() {
     th_pos: JSON.parse(JSON.stringify(EDT.thPos)),
     title_pos: JSON.parse(JSON.stringify(EDT.titlePos)),
     faces: (EDT.faceCands || []).map((f) => ({ t: f.t, crop: f.crop || null, name: f.name || '' })),
+    channels: edtChannelsClean(),
     result_clip: c && c.status === 'done' ? c.id : null,
   };
   // gambar wajah live (dataURL kanvas) dikirim terpisah agar tersimpan sbg PNG di disk
@@ -2933,6 +2972,7 @@ async function edtMaybeRestore() {
     if (d.sound) { EDT.sound = d.sound; const sd = $('edt-sound'); if (sd) sd.value = d.sound; }
     const mt = $('edt-manual-title');
     if (mt && d.manual_title) mt.value = d.manual_title;
+    if (d.channels && typeof d.channels === 'object') edtChannelsFill(d.channels);
     EDT.genTitle = d.gen_title || null;
     if (d.th_pos) EDT.thPos = d.th_pos;
     if (d.title_pos) EDT.titlePos = d.title_pos;
@@ -2991,7 +3031,14 @@ async function edtRenderCombined() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    fo[fmt] = cur;
+    const ch = edtChannelsClean();
+    for (const k of Object.keys(fo)) {
+      const o = { ...(fo[k] || {}) };
+      if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
+      fo[k] = o;
+    }
+    fo[fmt] = { ...(fo[fmt] || {}), ...cur, ...(Object.keys(ch).length ? { channels: ch } : {}) };
+    if (!Object.keys(ch).length) delete fo[fmt].channels;
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
