@@ -20,7 +20,8 @@ app.whenReady().then(async () => {
     webPreferences: { offscreen: true },
   });
   for (const [k, svg] of Object.entries(LOGOS)) {
-    const html = `<!doctype html><body style="margin:0">${svg.replace('viewBox="0 0 24 24"', 'width="256" height="256" viewBox="0 0 24 24"')}</body>`;
+    const inner = svg.replace('viewBox="0 0 24 24"', 'width="216" height="216" viewBox="0 0 24 24"');
+    const html = `<!doctype html><html><body style="margin:0;width:256px;height:256px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:transparent">${inner}</body></html>`;
     await win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     await new Promise(r => setTimeout(r, 200));
     const img = await win.webContents.capturePage();

@@ -1183,7 +1183,8 @@ def _chan_tags(luma, s, base="", force=None):
         txt = max(cands, key=_cr)
     outl = "#FFFFFF" if _rel_luma(txt) < 0.5 else "#000000"
     return (base + f"\\b1\\bord{bord}\\shad{shad}"
-            f"\\1c{ass_color(txt)}&\\3c{ass_color(outl)}&")
+            f"\\1c{ass_color(txt)}&\\3c{ass_color(outl)}&"
+            f"\\1a&H00&\\2a&H00&\\3a&H00&")
 
 
 def _src_fs(opts, text, avail_w, dh, fy):
@@ -1300,18 +1301,18 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
     if mode == "uni":
         slots = [("youtube", 60, 1330, 460, 80), ("facebook", 560, 1330, 460, 80),
                  ("instagram", 60, 1450, 460, 80), ("tiktok", 560, 1450, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 48, 20
+        txt_dx, logo_sz, txt_pad = 84, 58, 20
     elif vmode == "land":
         slots = [(k, 164 + i * 404, 993, 380, 64) for i, k in enumerate(_PLAT_KEYS)]
-        txt_dx, logo_sz, txt_pad = 70, 40, 18
+        txt_dx, logo_sz, txt_pad = 70, 48, 18
     elif vmode == "blur":
         slots = [("youtube", 60, 1300, 460, 80), ("facebook", 560, 1300, 460, 80),
                  ("instagram", 60, 1420, 460, 80), ("tiktok", 560, 1420, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 48, 20
+        txt_dx, logo_sz, txt_pad = 84, 58, 20
     else:  # std & gaming
         slots = [("youtube", 60, 1600, 460, 80), ("facebook", 560, 1600, 460, 80),
                  ("instagram", 60, 1720, 460, 80), ("tiktok", 560, 1720, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 48, 20
+        txt_dx, logo_sz, txt_pad = 84, 58, 20
     out = []
     for key, bx, by, bw, bh in slots:
         if key in off or not str(chans.get(key) or "").strip():
