@@ -472,11 +472,11 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         # kanan ikon YouTube atas: X=215, Y=82 — ukuran otomatis muat lebar
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
-        fs = _brand_fs(opts, chan, 620, 1920, fy, 38)
+        fs = _src_fs(opts, chan, 620, 1920, fy)
         items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                               + _chan_tags(luma, s, force=fcol or None))})
+                               + _chan_tags(luma, s, force=fcol or "#FFD400"))})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -1014,11 +1014,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
-        fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 34)
+        fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
-                              + _chan_tags(luma_n, fy, force=fcol or None)})
+                              + _chan_tags(luma_n, fy, force=fcol or "#FFD400")})
     hook = (clip.get("hook_title") or "").strip()
     if hook:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
@@ -1209,6 +1209,17 @@ def _chan_tags(luma, s, base="", force=None):
             f"\\1c{ass_color(txt)}&\\3c{ass_color(outl)}&")
 
 
+def _src_fs(opts, text, avail_w, dh, fy):
+    """Ukuran font nama channel sumber: tetap ~48px @tinggi 1920
+    (brand_size manual menimpa), tetap di-fit ke lebar area."""
+    _c, m = _brand_opts(opts)
+    if m > 0:
+        return max(10, int(round(m * fy)))
+    norm = 1920.0 / max(1.0, dh)
+    fit = (avail_w * norm) / max(1, len(text or "x")) / 0.55
+    return max(10, int(round(min(48.0, fit) * fy)))
+
+
 def _brand_opts(opts):
     """Opsi manual elemen brand: (brand_color ''|#hex, brand_size 0|px@1920)."""
     col = str((opts or {}).get("brand_color") or "").strip()
@@ -1255,10 +1266,10 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
     if src_txt:
         luma = (_region_luma(grid_tpl, W, H, W * 0.2, lay["src_y"] - 30, W * 0.6, 60)
                 if grid_tpl else None)
-        fs = _brand_fs(opts, src_txt, W * 0.6, H, fy, 36)
+        fs = _src_fs(opts, src_txt, W * 0.6, H, fy)
         items.append({"text": src_txt, "x": W // 2, "y": lay["src_y"], "an": 8,
                       "style": "BrandSm",
-                      "tags": f"\\fs{fs}" + _chan_tags(luma, s, force=fcol or None)})
+                      "tags": f"\\fs{fs}" + _chan_tags(luma, s, force=fcol or "#FFD400")})
     name = ((preset or {}).get("channel_name") or "").strip()
     if name:
         gx, gy = W * 0.045, lay["vy"] + H * 0.024
