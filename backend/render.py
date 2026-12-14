@@ -472,7 +472,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         # kanan ikon YouTube atas: X=215, Y=82 — ukuran otomatis muat lebar
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
-        fs = _brand_fs(opts, chan, 620, 1920, fy, 32)
+        fs = _brand_fs(opts, chan, 620, 1920, fy, 38)
         items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
@@ -504,20 +504,34 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     chans = opts.get("channels") or {}
     _choff = set(opts.get("channels_off") or [])
     if isinstance(chans, dict):
-        # baris1 Y=1345, baris2 Y=1485; kolom kiri X=165, kanan X=630; font 28px
-        for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
-                              "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
+        # badge logo platform di slot ikon template + nama di sampingnya
+        # (key: huruf badge, warna brand, pusat ikon x/y, posisi teks x/y)
+        _UF = {"youtube": ("YT", "#FF0000", 105, 1337, 165, 1345),
+               "facebook": ("f", "#1877F2", 600, 1337, 630, 1345),
+               "instagram": ("Ig", "#C13584", 105, 1487, 165, 1485),
+               "tiktok": ("Tt", "#010101", 600, 1487, 630, 1485)}
+        for key, (letter, bgr, bx, by, tx, ty) in _UF.items():
             if key in _choff:
                 continue
             t = str(chans.get(key) or "").strip()
-            if t:
-                luma = (_region_luma(grid, 1080, 1920, dx - 6, dy - 4, 360, 48)
-                        if grid else None)
-                fs = _brand_fs(opts, t, 380, 1920, fy, 34)
-                items.append({"text": t, "x": int(dx * sx), "y": int(dy * sy), "an": 7,
-                              "style": "BrandSm",
-                              "tags": (f"\\fs{fs}"
-                                       + _chan_tags(luma, s, force=fcol or None))})
+            if not t:
+                continue
+            r = max(10, int(round(30 * s)))
+            icon_x, icon_y = int(bx * sx), int(by * sy)
+            ltr = "#25F4EE" if key == "tiktok" else "#FFFFFF"
+            bname, bdef = _badge_style(bgr, ltr, s)
+            items.append({"text": _ass_circle(r), "x": icon_x + r, "y": icon_y + r, "an": 5,
+                          "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
+            items.append({"text": letter, "x": icon_x, "y": icon_y, "an": 5,
+                          "style": "BrandSm",
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c{ass_color(ltr)}&"})
+            luma = (_region_luma(grid, 1080, 1920, tx - 6, ty - 4, 380, 48)
+                    if grid else None)
+            fs = _brand_fs(opts, t, 380, 1920, fy, 38)
+            items.append({"text": t, "x": int(tx * sx), "y": int(ty * sy), "an": 7,
+                          "style": "BrandSm",
+                          "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
+                                   + _chan_tags(luma, s, force=fcol or None))})
     return items or None
 
 
@@ -1011,7 +1025,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
-        fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 30)
+        fs_n = _brand_fs(opts, chan.upper(), 700, dh, fy, 34)
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
@@ -1068,11 +1082,21 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
-            # tanpa badge ikon platform: nama channel mulai di posisi ikon
-            luma = (_region_luma(grid, dw, dh, dx - 4, dy - 4, 360, 54)
+            r = max(8, int(round(26 * s)))
+            bx, by = int((dx + 26) * sx), int((dy + 26) * sy)
+            # badge logo platform berwarna brand + huruf di tengah
+            badge = "#" + bgr
+            ltr = "#25F4EE" if key == "tiktok" else "#FFFFFF"
+            bname, bdef = _badge_style(badge, ltr, s)
+            items.append({"text": _ass_circle(r), "x": bx + r, "y": by + r, "an": 5,
+                          "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
+            items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
+                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c{ass_color(ltr)}&"})
+            # sampling kecerahan area di belakang nama channel (desain dw x dh)
+            luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
                     if grid else None)
-            fs_t = _brand_fs(opts, t, 380, dh, fy, 32)
-            items.append({"text": t, "x": int((dx + 8) * sx), "y": int((dy + 26) * sy), "an": 7, "style": "BrandSm",
+            fs_t = _brand_fs(opts, t, 380, dh, fy, 34)
+            items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
                                   + _chan_tags(luma, fy, force=fcol or None)})
     return items or None
