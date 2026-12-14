@@ -2660,7 +2660,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 }
 #vf-logo { position: absolute; right: 48px; top: 40px; width: 130px; height: auto; object-fit: contain; }
 .vf-title {
-  position: absolute; left: 60px; top: 465px; width: 960px; height: 670px;
+  position: absolute; left: 60px; top: 315px; width: 960px; height: 670px;
   display: flex; align-items: center; justify-content: center; text-align: center;
   font-size: 92px; font-weight: 900; text-transform: uppercase; line-height: 1.05;
   word-break: break-word;
