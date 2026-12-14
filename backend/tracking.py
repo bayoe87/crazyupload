@@ -290,17 +290,20 @@ def _fit(w, h, x, y, src_w, src_h):
     return (w, h, x - x % 2, y - y % 2)
 
 
-def _box(cx, cy, face_h, ratio, src_w, src_h, scale_face=2.8, full_height=False):
-    """Kotak crop rasio w/h di sekitar wajah, di dalam frame. Koordinat piksel sumber."""
+def _box(cx, cy, face_h, ratio, src_w, src_h, scale_face=2.8, full_height=False,
+         anchor=0.38):
+    """Kotak crop rasio w/h di sekitar wajah, di dalam frame. Koordinat piksel sumber.
+    anchor = posisi relatif wajah dari atas kotak (0.38 = sepertiga atas)."""
     h = src_h if full_height else min(src_h, max(src_h * 0.32, face_h * src_h * scale_face))
     w = h * ratio
     if w > src_w:
         w, h = src_w, src_w / ratio
-    # wajah sekitar sepertiga atas kotak
-    return _fit(w, h, cx * src_w - w / 2, cy * src_h - h * 0.38, src_w, src_h)
+    # wajah di posisi anchor dari atas kotak
+    return _fit(w, h, cx * src_w - w / 2, cy * src_h - h * anchor, src_w, src_h)
 
 
-def layout_segments(analysis, ratio, src_w, src_h, allow_dual=True, people=2):
+def layout_segments(analysis, ratio, src_w, src_h, allow_dual=True, people=2,
+                    face_anchor=0.38, tight=False):
     """Ubah analisis jadi segmen render: [{s,e,kind,boxes:[(w,h,x,y),...]}].
 
     ratio = W/H output. kind: single (1 kotak) | dual (2 kotak, atas-bawah) |
@@ -343,7 +346,8 @@ def layout_segments(analysis, ratio, src_w, src_h, allow_dual=True, people=2):
                 # dua wajah muat dalam satu crop tinggi-penuh: crop di tengah keduanya
                 cx = (a["cx"] + b["cx"]) / 2
                 segs.append({"s": sh["s"], "e": sh["e"], "kind": "single",
-                             "boxes": [_box(cx, (a["cy"] + b["cy"]) / 2, 0, ratio, src_w, src_h, full_height=True)]})
+                             "boxes": [_box(cx, (a["cy"] + b["cy"]) / 2, 0, ratio, src_w, src_h,
+                                            full_height=not tight, anchor=face_anchor)]})
             else:
                 half = ratio * 2  # tiap panel = W x H/2
                 fh = max(a["h"], b["h"])
@@ -353,11 +357,13 @@ def layout_segments(analysis, ratio, src_w, src_h, allow_dual=True, people=2):
         elif tr:
             t = tr[0]
             segs.append({"s": sh["s"], "e": sh["e"], "kind": "single",
-                         "boxes": [_box(t["cx"], t["cy"], t["h"], ratio, src_w, src_h, full_height=True)]})
+                         "boxes": [_box(t["cx"], t["cy"], t["h"], ratio, src_w, src_h,
+                                        full_height=not tight, anchor=face_anchor)]})
         else:
             # tanpa wajah: pakai posisi shot sebelumnya kalau ada, kalau tidak di tengah
             box = prev["boxes"][0] if prev and prev["kind"] == "single" else \
-                _box(0.5, 0.5, 0, ratio, src_w, src_h, full_height=True)
+                _box(0.5, 0.5, 0, ratio, src_w, src_h, full_height=not tight,
+                     anchor=face_anchor)
             segs.append({"s": sh["s"], "e": sh["e"], "kind": "single", "boxes": [box]})
         prev = segs[-1]
     # gabungkan segmen berurutan yang layoutnya sama persis

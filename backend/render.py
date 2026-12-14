@@ -214,6 +214,9 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gam
         box = manual_fill(src_w, src_h, W / H, opts)
         return [{"s": 0.0, "e": 0.0, "kind": "single", "boxes": [box]}]
     if fmt in ("face916", "square"):
+        # square + template universal: base video dibuat persegi di-center wajah
+        # (video_graph memakai LW=LH), jadi anchor wajah di tengah kotak.
+        _uni_sq = fmt == "square" and bool((framing or {}).get("uni_template"))
         if analysis and analysis.get("shots"):
             # Face 9:16: saklar "2 Layar Terbagi" (format_options.split_screen) menentukan
             # boleh/tidaknya shot 2 wajah dipecah jadi 2 panel atas-bawah.
@@ -222,7 +225,9 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gam
             segs = tracking.layout_segments(
                 analysis, W / H, src_w, src_h,
                 allow_dual=(fmt == "face916" and opts.get("split_screen", True)),
-                people=people if fmt == "face916" else 2)
+                people=people if fmt == "face916" else 2,
+                face_anchor=0.5 if _uni_sq else 0.38,
+                tight=_uni_sq)
         else:
             w, h, x, y = center_crop(src_w, src_h, W / H)
             segs = [{"s": 0.0, "e": 0.0, "kind": "single", "boxes": [(w, h, x, y)]}]
@@ -272,25 +277,29 @@ def _gaming_layout(seg, sw, sh, W, H, split, gc):
 
 
 def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None):
-    segs = format_layout(fmt, src_w, src_h, W, H, gaming_split, analysis, gaming_crop, framing)
+    # square + template universal: base = video persegi (LW=LH) di-center wajah;
+    # jendela overlay menampilkan seluruh base, kanvas output tetap 9:16.
+    _sq_base = fmt == "square" and bool((framing or {}).get("uni_template"))
+    LW, LH = (min(W, H), min(W, H)) if _sq_base else (W, H)
+    segs = format_layout(fmt, src_w, src_h, LW, LH, gaming_split, analysis, gaming_crop, framing)
     if segs[0]["kind"] == "template":
         # video 16:9 utuh, lebarnya = lebar output; latar & branding ditambah di overlay_graph
         return f"[0:v]scale={W}:-2:flags=lanczos,setsar=1[base]", None
     if segs[0]["kind"] not in ("fit", "blur"):
-        pos = [(s["s"], s["e"], s["top"] / H if s["kind"] == "gaming"
+        pos = [(s["s"], s["e"], s["top"] / LH if s["kind"] == "gaming"
                 else 0.5 if s["kind"] == "dual" else None) for s in segs]
-        return segments_graph(segs, W, H), pos
-    fit = f"scale={W}:{H}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
+        return segments_graph(segs, LW, LH), pos
+    fit = f"scale={LW}:{LH}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
     shot = segs[0]
     y = shot.get("y", 0.5)
     if shot["kind"] == "fit":
-        return f"[0:v]{_fit_filter(W, H, y, shot['color'])}[base]", None
+        return f"[0:v]{_fit_filter(LW, LH, y, shot['color'])}[base]", None
     if shot["kind"] == "blur":
-        radius = min(shot["blur"], min(W, H) // 4)
+        radius = min(shot["blur"], min(LW, LH) // 4)
         dim = shot["dim"]
         return (f"[0:v]split=2[bg][fg];"
-                f"[bg]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},boxblur={radius}:2,drawbox=0:0:iw:ih:color=black@{dim}:t=fill[bgb];"
-                f"[fg]{fit}[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)*{y},setsar=1[base]"), None
+                f"[bg]scale={LW}:{LH}:force_original_aspect_ratio=increase,crop={LW}:{LH},boxblur={radius}:2,drawbox=0:0:iw:ih:color=black@{dim}:t=fill[bgb];"
+                f"[fg]{fit}[fgs];[bgb][fgs]overlay=(LW-w)/2:(LH-h)*{y},setsar=1[base]"), None
 
 
 
