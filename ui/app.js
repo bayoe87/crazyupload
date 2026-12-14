@@ -1746,9 +1746,10 @@ const EDT = {
   genTitle: null, titleHistory: [],
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
+  chanOff: {},
 };
 const EDT_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
-function edtChannelsClean() {
+function edtChannelsAll() {
   const o = {};
   for (const k of EDT_CHAN_KEYS) {
     const v = String(EDT.channels[k] || '').trim().slice(0, 60);
@@ -1756,13 +1757,26 @@ function edtChannelsClean() {
   }
   return o;
 }
+function edtChannelsClean() {
+  const o = edtChannelsAll();
+  for (const k of EDT_CHAN_KEYS) if (EDT.chanOff[k]) delete o[k];
+  return o;
+}
 function edtChannelSync() {
   for (const k of EDT_CHAN_KEYS) {
     const inp = $(`edt-ch-${k}`);
     if (inp) EDT.channels[k] = inp.value;
   }
+  const src = $('edt-ch-source');
+  if (src) EDT.sourceChan = src.value;
   edtSchedulePreviewVideo();
   scheduleEditSave();
+}
+function edtChanOffSync() {
+  document.querySelectorAll('.edt-ch-on').forEach((cb) => {
+    const k = cb.dataset.k;
+    if (cb.checked) delete EDT.chanOff[k]; else EDT.chanOff[k] = true;
+  });
 }
 function edtChannelsFill(src) {
   for (const k of EDT_CHAN_KEYS) {
@@ -1771,6 +1785,12 @@ function edtChannelsFill(src) {
     const inp = $(`edt-ch-${k}`);
     if (inp) inp.value = v;
   }
+}
+function edtChanClipSync() {
+  const c = edtActive();
+  const inp = $('edt-ch-source');
+  if (inp && c && document.activeElement !== inp) inp.value = c.source_channel || '';
+  edtChannelSync();
 }
 
 function pauseAllEditVideos() {
@@ -1817,6 +1837,7 @@ async function openEdit(sid, clipId) {
   renderEditStrip();
   edtLoadVideo();
   edtControlsSync();
+  edtChanClipSync();
   edtThOnClip();
   edtFacesLoad();
 }
@@ -1858,7 +1879,16 @@ function renderEditStrip() {
       if (EDT.active === c.id) return;
       const v = $('edt-video'); if (v) v.pause();
       const rv = $('edt-result'); if (rv) rv.pause();
+      // simpan nama channel sumber yang diketik ke klip sebelumnya
+      const prev = edtActive();
+      const sinp = $('edt-ch-source');
+      if (prev && sinp && String(sinp.value || '').trim() !== String(prev.source_channel || '').trim()) {
+        const sv = String(sinp.value || '').trim().slice(0, 80);
+        prev.source_channel = sv || null;
+        api(`/clips/${prev.id}`, { method: 'PATCH', body: { source_channel: sv } }).catch(() => {});
+      }
       EDT.active = c.id;
+      edtChanClipSync();
       edtHeadSync();
       renderEditStrip();
       edtStripCenter(true);
@@ -2027,14 +2057,19 @@ async function edtLoadPreviewVideo() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    const ch = edtChannelsClean();
+    const ch = edtChannelsAll();
+    const off = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
     for (const k of Object.keys(fo)) {
       const o = { ...(fo[k] || {}) };
       if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
+      if (off.length) o.channels_off = off.slice(); else delete o.channels_off;
       fo[k] = o;
     }
-    fo[fmt] = { ...(fo[fmt] || {}), ...cur, ...(Object.keys(ch).length ? { channels: ch } : {}) };
+    fo[fmt] = { ...(fo[fmt] || {}), ...cur,
+      ...(Object.keys(ch).length ? { channels: ch } : {}),
+      ...(off.length ? { channels_off: off.slice() } : {}) };
     if (!Object.keys(ch).length) delete fo[fmt].channels;
+    if (!off.length) delete fo[fmt].channels_off;
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     let cdur = Math.max(0, (c.end_s || 0) - (c.start_s || 0));
     try {
@@ -2048,6 +2083,7 @@ async function edtLoadPreviewVideo() {
       format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face,
       subtitle_on: EDT.subs, caption_style_id: EDT.customStyleId || EDT.styleId,
       format_options: fo, timestamp: 0, seconds: cdur,
+      source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
     };
     if (fmt === 'gaming916') {
       let gc = {};
@@ -2155,6 +2191,33 @@ $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-games
 for (const k of EDT_CHAN_KEYS) {
   const inp = $(`edt-ch-${k}`);
   if (inp) inp.addEventListener('input', edtChannelSync);
+}
+{
+  const sinp = $('edt-ch-source');
+  if (sinp) sinp.addEventListener('input', edtChannelSync);
+  document.querySelectorAll('.edt-ch-on').forEach((cb) => {
+    cb.addEventListener('change', () => { edtChanOffSync(); edtChannelSync(); });
+  });
+  const sv = $('edt-ch-save');
+  if (sv) sv.addEventListener('click', () => {
+    edtChannelSync();
+    const profs = uniChanProfiles();
+    const p = { ...(edtChannelsAll ? edtChannelsAll() : {}), source: String(EDT.sourceChan || '').trim() };
+    if (Object.keys(p).some((k) => p[k])) {
+      profs.push(p);
+      try { localStorage.setItem('cu_chan_profiles', JSON.stringify(profs.slice(-10))); } catch { /* abaikan */ }
+    }
+    toast('Profil channel tersimpan.');
+  });
+  const dl = $('edt-ch-del');
+  if (dl) dl.addEventListener('click', () => {
+    ['source', ...EDT_CHAN_KEYS].forEach((k) => {
+      const i = $(`edt-ch-${k}`);
+      if (i) i.value = '';
+    });
+    edtChannelSync();
+    toast('Nama channel dihapus.');
+  });
 }
 function edtSegPick(id, fn) {
   const box = $(id);
@@ -2894,7 +2957,9 @@ function edtCollectState() {
     th_pos: JSON.parse(JSON.stringify(EDT.thPos)),
     title_pos: JSON.parse(JSON.stringify(EDT.titlePos)),
     faces: (EDT.faceCands || []).map((f) => ({ t: f.t, crop: f.crop || null, name: f.name || '' })),
-    channels: edtChannelsClean(),
+    channels: edtChannelsAll(),
+    chan_off: EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]),
+    source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
     result_clip: c && c.status === 'done' ? c.id : null,
   };
   // gambar wajah live (dataURL kanvas) dikirim terpisah agar tersimpan sbg PNG di disk
@@ -2989,6 +3054,14 @@ async function edtMaybeRestore() {
     const mt = $('edt-manual-title');
     if (mt && d.manual_title) mt.value = d.manual_title;
     if (d.channels && typeof d.channels === 'object') edtChannelsFill(d.channels);
+    const sc = $('edt-ch-source');
+    if (sc && d.source_channel != null) sc.value = d.source_channel;
+    if (Array.isArray(d.chan_off)) {
+      EDT.chanOff = {};
+      d.chan_off.forEach((k) => { if (EDT_CHAN_KEYS.includes(k)) EDT.chanOff[k] = true; });
+    }
+    document.querySelectorAll('.edt-ch-on').forEach((cb) => { cb.checked = !EDT.chanOff[cb.dataset.k]; });
+    edtChannelSync();
     EDT.genTitle = d.gen_title || null;
     if (d.th_pos) EDT.thPos = d.th_pos;
     if (d.title_pos) EDT.titlePos = d.title_pos;
@@ -3047,14 +3120,19 @@ async function edtRenderCombined() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    const ch = edtChannelsClean();
+    const ch = edtChannelsAll();
+    const choff = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
     for (const k of Object.keys(fo)) {
       const o = { ...(fo[k] || {}) };
       if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
+      if (choff.length) o.channels_off = choff.slice(); else delete o.channels_off;
       fo[k] = o;
     }
-    fo[fmt] = { ...(fo[fmt] || {}), ...cur, ...(Object.keys(ch).length ? { channels: ch } : {}) };
+    fo[fmt] = { ...(fo[fmt] || {}), ...cur,
+      ...(Object.keys(ch).length ? { channels: ch } : {}),
+      ...(choff.length ? { channels_off: choff.slice() } : {}) };
     if (!Object.keys(ch).length) delete fo[fmt].channels;
+    if (!choff.length) delete fo[fmt].channels_off;
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
@@ -3062,6 +3140,7 @@ async function edtRenderCombined() {
       format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
       caption_style_id: styleId, format_options: fo,
       hook_seconds: hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
+      source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
     };
     if (fmt === 'gaming916') {
       let gc = {};

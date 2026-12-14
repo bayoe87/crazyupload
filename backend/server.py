@@ -1555,6 +1555,7 @@ class ClipPatch(BaseModel):
     hook_seconds: float | None = None
     hook_transition: str | None = None
     hook_sound: str | None = None
+    source_channel: str | None = None
 
 
 @app.patch("/clips/{cid}")
@@ -1614,6 +1615,8 @@ def patch_clip(cid: str, body: ClipPatch):
         data["hook_title"] = (data["hook_title"] or "").strip()[:100] or c["hook_title"]
     if "manual_title" in data:
         data["manual_title"] = (data["manual_title"] or "").strip()[:100] or None
+    if "source_channel" in data:
+        data["source_channel"] = (data["source_channel"] or "").strip()[:80] or None
     has_segs = False
     if "segments" in data:
         segs = _clean_segments(data["segments"] or [], max_dur=max_dur)

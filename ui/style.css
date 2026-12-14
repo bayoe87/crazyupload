@@ -3294,9 +3294,13 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .ez-ai-title:hover { background: rgba(245,158,11,0.15); }
 .edt-channels {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px; width: 100%; max-width: 780px; margin-bottom: 12px;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px; width: 100%; max-width: 860px; margin-bottom: 12px;
 }
+.edt-ch-on { width: 14px; height: 14px; flex: none; accent-color: var(--accent); cursor: pointer; }
+.edt-ch-btns { flex-direction: column; gap: 5px; }
+.edt-ch-btns .tpl-add-btn { margin-top: 0; padding: 5px 8px; font-size: 10px; text-align: center; }
+.edt-ch-src { border-color: rgba(59,130,246,0.35); }
 .edt-ch-col {
   display: flex; align-items: center; gap: 7px; min-width: 0;
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px;

@@ -502,10 +502,13 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
                                  light_bg=True)
     chans = opts.get("channels") or {}
+    _choff = set(opts.get("channels_off") or [])
     if isinstance(chans, dict):
         # baris1 Y=1345, baris2 Y=1485; kolom kiri X=165, kanan X=630; font 28px
         for key, (dx, dy) in {"youtube": (165, 1345), "facebook": (630, 1345),
                               "instagram": (165, 1485), "tiktok": (630, 1485)}.items():
+            if key in _choff:
+                continue
             t = str(chans.get(key) or "").strip()
             if t:
                 luma = (_region_luma(grid, 1080, 1920, dx - 6, dy - 4, 360, 48)
@@ -1047,6 +1050,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                         f"&\\shad{max(3, int(6 * fy))}&\\fs{tsize}"}
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     chans = opts.get("channels") or {}
+    _choff = set(opts.get("channels_off") or [])
     if isinstance(chans, dict):
         if land:
             # baris horizontal di bawah aman: bottom:40 left:48
@@ -1059,6 +1063,8 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         else:
             soc = _VF_SOC
         for key, letter, bgr, dx, dy in soc:
+            if key in _choff:
+                continue
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
