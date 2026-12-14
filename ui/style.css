@@ -3298,6 +3298,8 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   gap: 8px; width: 100%; margin-bottom: 12px;
 }
 .edt-ch-on { width: 15px; height: 15px; flex: none; accent-color: var(--accent); cursor: pointer; }
+.edt-ch-ico { display: flex; align-items: center; gap: 3px; flex: none; }
+.edt-ch-ico .edt-ch-on { margin: 0; }
 .edt-ch-btns { flex-direction: row; gap: 6px; }
 .edt-ch-btns .tpl-add-btn { margin-top: 0; padding: 7px 10px; font-size: 11px; flex: 1; text-align: center; }
 .edt-ch-src { border-color: rgba(59,130,246,0.35); }
