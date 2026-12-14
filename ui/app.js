@@ -1747,21 +1747,17 @@ const EDT = {
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
-  logoPath: '', logoSize: 30,
+  logoPath: '', logoSize: 20, // ukuran logo permanen 20%
 };
 function edtLogoSyncUI() {
   const nm = $('edt-logo-name');
   if (nm) nm.textContent = EDT.logoPath ? String(EDT.logoPath).split(/[\\/]/).pop() : 'belum ada';
   const cl = $('edt-logo-clear');
   if (cl) cl.classList.toggle('hidden', !EDT.logoPath);
-  const sl = $('edt-logo-size');
-  if (sl) sl.value = String(EDT.logoSize);
-  const vl = $('edt-logo-size-val');
-  if (vl) vl.textContent = `${EDT.logoSize}%`;
 }
 function edtLogoApply(path, sizePct) {
   EDT.logoPath = path || '';
-  EDT.logoSize = Math.max(5, Math.min(100, parseInt(sizePct, 10) || 30));
+  EDT.logoSize = 20;
   try {
     if (EDT.logoPath) localStorage.setItem('cu_creator_logo', EDT.logoPath);
     else localStorage.removeItem('cu_creator_logo');
@@ -1783,7 +1779,7 @@ function edtLogoLoad() {
   if (!p) { try { p = localStorage.getItem('cu_creator_logo') || ''; } catch { p = ''; } }
   if (!sz) { try { sz = parseInt(localStorage.getItem('cu_logo_size') || '30', 10) || 30; } catch { sz = 30; } }
   EDT.logoPath = p;
-  EDT.logoSize = Math.max(5, Math.min(100, sz || 30));
+  EDT.logoSize = 20; // permanen 20% — ukuran tersimpan diabaikan
   edtLogoSyncUI();
 }
 const EDT_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
@@ -1801,7 +1797,7 @@ function edtChannelsClean() {
   return o;
 }
 function edtFoApplyLogo(o) {
-  if (EDT.logoPath) { o.creator_logo = EDT.logoPath; o.logo_size = EDT.logoSize / 100; }
+  if (EDT.logoPath) { o.creator_logo = EDT.logoPath; o.logo_size = 0.20; }
   else { delete o.creator_logo; delete o.logo_size; }
 }
 function edtChanNamesSaved() {
@@ -2299,13 +2295,6 @@ for (const k of EDT_CHAN_KEYS) {
   });
   const lc = $('edt-logo-clear');
   if (lc) lc.addEventListener('click', () => edtLogoApply('', EDT.logoSize));
-  const ls = $('edt-logo-size');
-  if (ls) ls.addEventListener('input', () => {
-    EDT.logoSize = Math.max(5, Math.min(100, parseInt(ls.value, 10) || 30));
-    const vl = $('edt-logo-size-val');
-    if (vl) vl.textContent = `${EDT.logoSize}%`;
-  });
-  if (ls) ls.addEventListener('change', () => edtLogoApply(EDT.logoPath, EDT.logoSize));
 }
 function edtSegPick(id, fn) {
   const box = $(id);
@@ -4227,7 +4216,7 @@ function drawViralPreview() {
     const src = media(`/img-file?path=${encodeURIComponent(UNI.logoPath)}`);
     if (lg.getAttribute('src') !== src) lg.src = src;
     lg.hidden = false;
-    lg.style.width = `${((Number($('uni-logo-size').value || 60)) * 4.8).toFixed(1)}px`;
+    lg.style.width = `${Math.round((isLand ? 1920 : 1080) * 0.2 * (720 / 1080))}px`; // logo permanen 20%
     lg.onerror = () => { lg.hidden = true; };
   } else {
     lg.hidden = true;
