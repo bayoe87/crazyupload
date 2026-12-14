@@ -4210,13 +4210,9 @@ function drawViralPreview() {
   const tt = $('vf-title');
   const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
   tt.textContent = ttText;
-  const font = ($('tpl-font') && $('tpl-font').value) || '';
+  tt.style.fontFamily = '"Anton", sans-serif'; // judul viral: Google Font Anton, putih
+  tt.style.color = '#FFFFFF';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 162;
-  if (font) { ensureFont(font); tt.style.fontFamily = `"${font}", sans-serif`; }
-  else tt.style.fontFamily = '';
-  let col = ($('tpl-color') && $('tpl-color').value) || '#FFFFFF';
-  if (col === '#111111') col = '#FFFFFF'; // judul viral di atas video → jangan gelap
-  tt.style.color = col;
   // Landscape: kanvas 1920×1080 → skala font mengikuti tinggi desain (×0.5625)
   const fsScale = isLand ? 0.5625 : 1;
   let px = Math.min(260, size) * fsScale;
