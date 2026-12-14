@@ -4199,7 +4199,7 @@ function drawViralPreview() {
   const tt = $('vf-title');
   const ttText = (pvTitle && !/^\(tanpa judul\)$/i.test(pvTitle)) ? pvTitle.toUpperCase() : 'JUDUL HOOK VIRAL';
   tt.textContent = ttText;
-  tt.style.fontFamily = '"Anton", sans-serif'; // judul viral: Google Font Anton, putih
+  tt.style.fontFamily = isBlur ? '"Bebas Neue", sans-serif' : '"Anton", sans-serif'; // judul viral: Google Font (Blur BG = Bebas Neue)
   tt.style.color = '#FFFFFF';
   const size = parseInt($('tpl-size') && $('tpl-size').value, 10) || 162;
   // Landscape: kanvas 1920×1080 → skala font mengikuti tinggi desain (×0.5625)
