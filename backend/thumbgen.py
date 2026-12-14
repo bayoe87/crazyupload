@@ -289,7 +289,7 @@ def auto_thumbnail(clip: dict, src: Path, out_dir: Path, source_dur=None, job=No
         return None
     title = (clip.get("hook_title") or "").strip()
     fmt = clip.get("format") or "face916"
-    ratio = "square" if fmt == "square" else ("land" if fmt == "landscape" else "916")
+    ratio = "land" if fmt == "landscape" else "916"  # square = kanvas 9:16 + video kotak
     cid = str(clip.get("id") or "clip")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)

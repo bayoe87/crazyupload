@@ -41,7 +41,8 @@ def even(x):
 
 
 def out_size(fmt, resolution):
-    key = "square" if fmt == "square" else "landscape" if fmt == "landscape" else "916"
+    # square = kanvas 9:16 sama seperti template; hanya video di tengah yang kotak
+    key = "landscape" if fmt == "landscape" else "916"
     return SIZES[key].get(resolution, SIZES[key]["1080p"])
 
 
@@ -1386,10 +1387,10 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         # ===== Template Universal: frame 9:16 (atau square) =====
         # Kanvas desain 1080×1920 dipetakan per-sumbu ke output.
         # Template Frame: video 16:9 di (0,560) 1080×608.
-        # Square: video 1:1 di (110,470) 860×860.
+        # Square: video 1:1 di (236,560) 608×608 — kanvas & elemen lain sama.
         sx, sy = W / 1080.0, H / 1920.0
         if fmt == "square":
-            dx, dy, dw, dh = 110, 470, 860, 860
+            dx, dy, dw, dh = 236, 560, 608, 608
         else:
             dx, dy, dw, dh = 0, 560, 1080, 608
         vw = max(2, even(round(dw * sx)))
