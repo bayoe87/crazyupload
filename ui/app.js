@@ -1747,7 +1747,45 @@ const EDT = {
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
+  logoPath: '', logoSize: 30,
 };
+function edtLogoSyncUI() {
+  const nm = $('edt-logo-name');
+  if (nm) nm.textContent = EDT.logoPath ? String(EDT.logoPath).split(/[\\/]/).pop() : 'belum ada';
+  const cl = $('edt-logo-clear');
+  if (cl) cl.classList.toggle('hidden', !EDT.logoPath);
+  const sl = $('edt-logo-size');
+  if (sl) sl.value = String(EDT.logoSize);
+  const vl = $('edt-logo-size-val');
+  if (vl) vl.textContent = `${EDT.logoSize}%`;
+}
+function edtLogoApply(path, sizePct) {
+  EDT.logoPath = path || '';
+  EDT.logoSize = Math.max(5, Math.min(100, parseInt(sizePct, 10) || 30));
+  try {
+    if (EDT.logoPath) localStorage.setItem('cu_creator_logo', EDT.logoPath);
+    else localStorage.removeItem('cu_creator_logo');
+    localStorage.setItem('cu_logo_size', String(EDT.logoSize));
+  } catch { /* abaikan */ }
+  edtLogoSyncUI();
+  edtSchedulePreviewVideo();
+  scheduleEditSave();
+}
+function edtLogoLoad() {
+  // prioritas: logo tersimpan di format_options klip aktif -> localStorage global
+  let p = '', sz = 0;
+  try {
+    const fo = JSON.parse((edtActive() || {}).format_options || '{}');
+    const f = fo[EDT.format] || {};
+    if (f.creator_logo) p = String(f.creator_logo);
+    if (+f.logo_size > 0) sz = Math.round(+f.logo_size * 100);
+  } catch { /* abaikan */ }
+  if (!p) { try { p = localStorage.getItem('cu_creator_logo') || ''; } catch { p = ''; } }
+  if (!sz) { try { sz = parseInt(localStorage.getItem('cu_logo_size') || '30', 10) || 30; } catch { sz = 30; } }
+  EDT.logoPath = p;
+  EDT.logoSize = Math.max(5, Math.min(100, sz || 30));
+  edtLogoSyncUI();
+}
 const EDT_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 function edtChannelsAll() {
   const o = {};
@@ -1761,6 +1799,10 @@ function edtChannelsClean() {
   const o = edtChannelsAll();
   for (const k of EDT_CHAN_KEYS) if (EDT.chanOff[k]) delete o[k];
   return o;
+}
+function edtFoApplyLogo(o) {
+  if (EDT.logoPath) { o.creator_logo = EDT.logoPath; o.logo_size = EDT.logoSize / 100; }
+  else { delete o.creator_logo; delete o.logo_size; }
 }
 function edtChanNamesSaved() {
   try { return JSON.parse(localStorage.getItem('cu_chan_names') || 'null'); } catch { return null; }
@@ -1855,6 +1897,7 @@ async function openEdit(sid, clipId) {
   edtHeadSync();
   show('edit');
   renderEditStrip();
+  edtLogoLoad();
   edtLoadVideo();
   edtControlsSync();
   edtChanClipSync();
@@ -2077,12 +2120,14 @@ async function edtLoadPreviewVideo() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
+    edtFoApplyLogo(cur);
     const ch = edtChannelsAll();
     const off = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
     for (const k of Object.keys(fo)) {
       const o = { ...(fo[k] || {}) };
       if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
       if (off.length) o.channels_off = off.slice(); else delete o.channels_off;
+      edtFoApplyLogo(o);
       fo[k] = o;
     }
     fo[fmt] = { ...(fo[fmt] || {}), ...cur,
@@ -2238,6 +2283,29 @@ for (const k of EDT_CHAN_KEYS) {
     edtChannelSync();
     toast('Nama channel dihapus.');
   });
+  const lp = $('edt-logo-pick');
+  if (lp) lp.addEventListener('click', async () => {
+    try {
+      let p = null;
+      if (isWeb) {
+        const f = await pickBrowserFile('.png,.jpg,.jpeg,.webp');
+        if (f) p = (await uploadFile('asset', f)).path;
+      } else {
+        p = await K.pickImage();
+      }
+      if (!p) return;
+      edtLogoApply(p, EDT.logoSize);
+    } catch (e) { toast(e.message, true); }
+  });
+  const lc = $('edt-logo-clear');
+  if (lc) lc.addEventListener('click', () => edtLogoApply('', EDT.logoSize));
+  const ls = $('edt-logo-size');
+  if (ls) ls.addEventListener('input', () => {
+    EDT.logoSize = Math.max(5, Math.min(100, parseInt(ls.value, 10) || 30));
+    const vl = $('edt-logo-size-val');
+    if (vl) vl.textContent = `${EDT.logoSize}%`;
+  });
+  if (ls) ls.addEventListener('change', () => edtLogoApply(EDT.logoPath, EDT.logoSize));
 }
 function edtSegPick(id, fn) {
   const box = $(id);
@@ -2980,6 +3048,8 @@ function edtCollectState() {
     channels: edtChannelsAll(),
     chan_off: EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]),
     source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
+    logo_path: EDT.logoPath || '',
+    logo_size: EDT.logoSize || 0,
     result_clip: c && c.status === 'done' ? c.id : null,
   };
   // gambar wajah live (dataURL kanvas) dikirim terpisah agar tersimpan sbg PNG di disk
@@ -3081,6 +3151,7 @@ async function edtMaybeRestore() {
       d.chan_off.forEach((k) => { if (EDT_CHAN_KEYS.includes(k)) EDT.chanOff[k] = true; });
     }
     document.querySelectorAll('.edt-ch-on').forEach((cb) => { cb.checked = !EDT.chanOff[cb.dataset.k]; });
+    if (d.logo_path) edtLogoApply(d.logo_path, d.logo_size || EDT.logoSize);
     edtChannelSync();
     EDT.genTitle = d.gen_title || null;
     if (d.th_pos) EDT.thPos = d.th_pos;
@@ -3140,12 +3211,14 @@ async function edtRenderCombined() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
+    edtFoApplyLogo(cur);
     const ch = edtChannelsAll();
     const choff = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
     for (const k of Object.keys(fo)) {
       const o = { ...(fo[k] || {}) };
       if (Object.keys(ch).length) o.channels = ch; else delete o.channels;
       if (choff.length) o.channels_off = choff.slice(); else delete o.channels_off;
+      edtFoApplyLogo(o);
       fo[k] = o;
     }
     fo[fmt] = { ...(fo[fmt] || {}), ...cur,
@@ -3325,6 +3398,7 @@ async function edtSave(render) {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
+    edtFoApplyLogo(cur);
     fo[fmt] = cur;
     const body = { format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };

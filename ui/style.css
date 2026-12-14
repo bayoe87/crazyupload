@@ -3294,7 +3294,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .ez-ai-title:hover { background: rgba(245,158,11,0.15); }
 .edt-channels {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px; width: 100%; margin-bottom: 12px;
 }
 .edt-ch-on { width: 15px; height: 15px; flex: none; accent-color: var(--accent); cursor: pointer; }
@@ -3302,6 +3302,11 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-ch-ico .edt-ch-on { margin: 0; }
 .edt-ch-btns { flex-direction: row; gap: 6px; }
 .edt-ch-btns .tpl-add-btn { margin-top: 0; padding: 7px 10px; font-size: 11px; flex: 1; text-align: center; }
+.edt-ch-logo { flex-wrap: wrap; row-gap: 4px; }
+.edt-ch-logo .tpl-add-btn { margin-top: 0; padding: 6px 9px; font-size: 11px; white-space: nowrap; }
+.edt-ch-logo .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.edt-ch-logo input[type="range"] { flex: 1; min-width: 36px; height: 14px; accent-color: var(--accent); }
+.edt-ch-logo #edt-logo-size-val { flex: none; }
 .edt-ch-src { border-color: rgba(59,130,246,0.35); }
 .edt-ch-col {
   display: flex; align-items: center; gap: 7px; min-width: 0;
