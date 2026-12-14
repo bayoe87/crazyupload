@@ -457,7 +457,7 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
             "title_lh": (fit or {}).get("line_h")}
 
 
-def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
+def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, vbottom=None):
     """Item teks ASS untuk Template Universal: nama channel sumber di kanan ikon
     YouTube atas, judul di kotak putih, dan nama channel kreator di samping
     ikon medsos bawah — semua pada koordinat tetap desain 1080×1920.
@@ -469,9 +469,8 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     fcol, _msz = _brand_opts(opts)
     chan = _clean_chan(clip.get("source_channel"))
     if chan:
-        # nama sumber di dalam kartu gelap center, di atas kotak judul putih
-        # (kartu = overlay PNG lebar dinamis di overlay_graph; cy kartu = 140)
-        fs = min(_src_fs(opts, chan.upper(), 800, 1920, fy), int(round(40 * fy)))
+        # nama sumber center, tepat di atas kotak judul putih (font ~64px)
+        fs = min(_src_fs(opts, chan.upper(), 800, 1920, fy), int(round(64 * fy)))
         items.append({"text": chan.upper(), "x": W // 2, "y": int(140 * sy), "an": 5,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
@@ -502,7 +501,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
                                  light_bg=True)
     # semua nama channel: putih semibold di dalam kartu gelap
     # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
-    for cd in _chan_cards(opts, W, H, 1080, 1920, mode="uni"):
+    for cd in _chan_cards(opts, W, H, 1080, 1920, mode="uni", vbottom=vbottom):
         t = cd["name"]
         bx, by, bw, bh = cd["drect"]
         luma = (_region_luma(grid, 1080, 1920, bx + 8, by + 8, bw - 16, bh - 16)
@@ -1283,7 +1282,7 @@ _PLAT_DIR = Path(__file__).resolve().parent / "assets" / "plat"
 _PLAT_KEYS = ("youtube", "facebook", "instagram", "tiktok")
 
 
-def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
+def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std", vbottom=None):
     """Spec kartu channel per platform (kotak + logo + teks) dalam px output.
 
     mode='uni' -> template universal/square (dw=1080, dh=1920).
@@ -1296,12 +1295,17 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
         return []
     sx, sy = W / dw, H / dh
     fy = H / 1920.0
-    # slot desain (1080x1920): sel 460x80, gap horizontal 40 / vertikal 40,
-    # ikon 48px @pad20, teks mulai +84 dari tepi sel (20+48+16)
+    # slot desain (1080x1920). mode='uni': grid 2x2 tepat di bawah tepi
+    # bawah video (vbottom = dy+dh, default 1168 untuk template916),
+    # baris pertama +30px, gap vertikal 20 / horizontal 30, ikon ~52px,
+    # teks mulai +88 dari tepi sel (20+52+16).
+    acct_fs = 40
     if mode == "uni":
-        slots = [("youtube", 60, 1330, 460, 80), ("facebook", 560, 1330, 460, 80),
-                 ("instagram", 60, 1450, 460, 80), ("tiktok", 560, 1450, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 58, 20
+        vb = float(vbottom if vbottom is not None else 1168)
+        y1 = vb + 30
+        slots = [("youtube", 65, y1, 475, 80), ("facebook", 570, y1, 475, 80),
+                 ("instagram", 65, y1 + 100, 475, 80), ("tiktok", 570, y1 + 100, 475, 80)]
+        txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     elif vmode == "land":
         slots = [(k, 164 + i * 404, 993, 380, 64) for i, k in enumerate(_PLAT_KEYS)]
         txt_dx, logo_sz, txt_pad = 70, 48, 18
@@ -1330,7 +1334,7 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
                      int(round((cy - logo_sz / 2) * sy)),
                      max(8, int(round(logo_sz * min(sx, sy))))),
             "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
-            "fs_max": int(round(40 * fy)),
+            "fs_max": int(round(acct_fs * fy)),
             "drect": (bx, by, bw, bh),
         })
     return out
@@ -1434,10 +1438,11 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             cur = "ucmp3"
             idx += 1
             ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
-        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox, bg=str(uni_tpl))
-        # kartu + logo platform (PNG) per channel
+        brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox,
+                                     bg=str(uni_tpl), vbottom=dy + dh)
+        # logo platform (PNG) per channel — tanpa kartu/background
         _flts, cur, idx = _chan_card_filters(
-            _chan_cards(_fmt_opts, W, H, 1080, 1920, mode="uni"),
+            _chan_cards(_fmt_opts, W, H, 1080, 1920, mode="uni", vbottom=dy + dh),
             cur, idx, extra_inputs, work)
         parts += _flts
         graph += ";" + ";".join(parts)
