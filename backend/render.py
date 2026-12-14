@@ -473,7 +473,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         luma = (_region_luma(grid, 1080, 1920, 215, 60, 620, 46)
                 if grid else None)
         fs = _src_fs(opts, chan, 620, 1920, fy)
-        items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
+        items.append({"text": chan, "x": W // 2, "y": int(82 * sy), "an": 8,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
                                + _chan_tags(luma, s, force=fcol or "#FFFF00"))})
@@ -504,8 +504,8 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     chans = opts.get("channels") or {}
     _choff = set(opts.get("channels_off") or [])
     if isinstance(chans, dict):
-        # nama channel di samping slot logo platform (logo = overlay PNG,
-        # lihat _chan_logo_specs di overlay_graph)
+        # semua nama channel: kuning 80px bold seperti nama sumber
+        # (logo platform = overlay PNG, lihat _chan_logo_specs di overlay_graph)
         _UF = {"youtube": (165, 1345), "facebook": (630, 1345),
                "instagram": (165, 1485), "tiktok": (630, 1485)}
         for key, (tx, ty) in _UF.items():
@@ -516,11 +516,11 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
                 continue
             luma = (_region_luma(grid, 1080, 1920, tx - 6, ty - 4, 380, 48)
                     if grid else None)
-            fs = _brand_fs(opts, t, 380, 1920, fy, 38)
+            fs = _src_fs(opts, t, 380, 1920, fy)
             items.append({"text": t, "x": int(tx * sx), "y": int(ty * sy), "an": 7,
                           "style": "BrandSm",
                           "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                                   + _chan_tags(luma, s, force=fcol or None))})
+                                   + _chan_tags(luma, s, force=fcol or "#FFFF00"))})
     return items or None
 
 
@@ -1006,16 +1006,16 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         else:
             ccx, ccy = 80, 76
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
-        tx = int((ccx - 26) * sx)  # tanpa badge ikon: teks mulai di posisi ikon
+        tx = W // 2  # blok kredit channel sumber di-center horizontal
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
         luma_c = (_region_luma(grid, dw, dh, tx / sx + 4, ty1 - 16, 620, 34) if grid else None)
         luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
-        items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": 7,
+        items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": 8,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
-                               + _chan_tags(luma_c, fy, force=fcol or None) + "\\i1")})
+                               + _chan_tags(luma_c, fy, force=fcol or "#FFFF00") + "\\i1")})
         fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
-        items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 7,
+        items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 8,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or "#FFFF00")})
@@ -1074,10 +1074,10 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             # logo platform = overlay PNG (lihat _chan_logo_specs); nama di sampingnya
             luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
                     if grid else None)
-            fs_t = _brand_fs(opts, t, 380, dh, fy, 34)
+            fs_t = _src_fs(opts, t, 380, dh, fy)
             items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
                           "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
-                                  + _chan_tags(luma, fy, force=fcol or None)})
+                                  + _chan_tags(luma, fy, force=fcol or "#FFFF00")})
     return items or None
 
 
