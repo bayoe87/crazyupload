@@ -1006,7 +1006,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         else:
             ccx, ccy = 80, 76
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur"
-                                        else ((580, 640) if mode == "std" else (56, 100)))
+                                        else ((1430, 1490) if mode == "std" else (56, 100)))
         tx = W // 2  # blok kredit channel sumber di-center horizontal
         an_c = 8
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
@@ -1017,6 +1017,8 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(36 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or "#FFFF00") + "\\i1")})
         fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
+        if mode == "std":
+            fs_n = min(fs_n, int(round(44 * fy)))  # sama dgn ukuran nama platform
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": an_c,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
@@ -1051,8 +1053,8 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             tsize = int(tsize * 0.9)
         base = {"text": hook.upper(), "x": W // 2, "y": int(ty * sy), "an": 5,
                 "style": "BrandTitle",
-                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * fy))}"
-                        f"&\\shad{max(3, int(6 * fy))}&\\fs{tsize}"}
+                "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(3, int(6 * fy))}"
+                        f"&\\shad{max(2, int(3 * fy))}&\\fs{tsize}"}
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     # semua nama channel: putih solid di atas strip gelap tipis (BorderStyle 3)
     # agar tetap terbaca di atas background terang; kartu + logo = overlay PNG
@@ -1332,8 +1334,8 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std", vbottom=None):
                  ("instagram", 65, 1390, 475, 80), ("tiktok", 570, 1390, 475, 80)]
         txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     else:  # std & gaming
-        slots = [("youtube", 65, 1290, 475, 80), ("facebook", 570, 1290, 475, 80),
-                 ("instagram", 65, 1390, 475, 80), ("tiktok", 570, 1390, 475, 80)]
+        slots = [("youtube", 65, 1600, 475, 80), ("facebook", 570, 1600, 475, 80),
+                 ("instagram", 65, 1700, 475, 80), ("tiktok", 570, 1700, 475, 80)]
         txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     out = []
     for key, bx, by, bw, bh in slots:

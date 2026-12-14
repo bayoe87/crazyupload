@@ -3793,10 +3793,10 @@ const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 const UNI_SOC_POS = { youtube: [165, 1345], facebook: [630, 1345], instagram: [165, 1485], tiktok: [630, 1485] };
 // overlay viral: grid 2 kolom × 2 baris di area aman bawah (Y 1660–1780)
 const VF_SOC = [
-  ['youtube', 'YT', '#FF0000', 85, 1300],
-  ['facebook', 'f', '#1877F2', 590, 1300],
-  ['instagram', 'Ig', '#C13584', 85, 1400],
-  ['tiktok', 'Tt', '#010101', 590, 1400],
+  ['youtube', 'YT', '#FF0000', 85, 1610],
+  ['facebook', 'f', '#1877F2', 590, 1610],
+  ['instagram', 'Ig', '#C13584', 85, 1710],
+  ['tiktok', 'Tt', '#010101', 590, 1710],
 ];
 // mode Blur BG: channel kreator di area blur bawah (tepat di bawah video 16:9)
 const VF_SOC_BLUR = [
