@@ -42,6 +42,64 @@ def rounded_rect_rgba(w: int, h: int, radius: int, color: str, alpha: int = 250)
         yield bytes(row)
 
 
+def _rr_xrange(w, h, r, y):
+    """Rentang x terisi untuk rounded rect di baris y (0..h-1)."""
+    xl, xr = 0, w
+    if r:
+        if y < r:
+            dy = r - y - 0.5
+            dx = max(0.0, (r * r - dy * dy) ** 0.5)
+            xl = int(r - dx)
+            xr = int(r + dx + 1)
+        elif y >= h - r:
+            dy = y - (h - r - 0.5)
+            dx = max(0.0, (r * r - dy * dy) ** 0.5)
+            xl = int(w - r - dx)
+            xr = int(w - r + dx + 1)
+    return xl, xr
+
+
+def rounded_rect_border_png(path, w: int, h: int, radius: int,
+                            fill: str, border: str, border_w: int = 2):
+    """Rounded rect solid + border tepi dalam SATU shape (tanpa artefak sudut).
+
+    Pixel di dalam rounded rect -> fill; di ring border_w tepi -> border;
+    di luar -> transparan. Ukuran & radius dalam px output.
+    """
+    w = max(2, int(w))
+    h = max(2, int(h))
+    fr, fg, fb = _hex_rgb(fill)
+    br, bg_, bb = _hex_rgb(border)
+    bw = max(1, int(border_w))
+    radius = max(bw, min(int(radius), w // 2, h // 2))
+    iw, ih = w - 2 * bw, h - 2 * bw
+    ir = max(1, radius - bw)
+    rows = []
+    for y in range(h):
+        oxl, oxr = _rr_xrange(w, h, radius, y)
+        iy = y - bw
+        ixl = ixr = -1
+        if 0 <= iy < ih:
+            ixl, ixr = _rr_xrange(iw, ih, ir, iy)
+        row = bytearray(b"\x00\x00\x00\x00" * w)
+        for x in range(oxl, oxr):
+            ix = x - bw
+            inside = (iw > 0 and ih > 0 and 0 <= ix < iw and 0 <= iy < ih
+                      and ixl <= ix < ixr)
+            if inside:
+                row[x * 4:x * 4 + 4] = bytes((fr, fg, fb, 255))
+            else:
+                row[x * 4:x * 4 + 4] = bytes((br, bg_, bb, 255))
+        rows.append(b"\x00" + bytes(row))
+    raw = b"".join(rows)
+    png = (b"\x89PNG\r\n\x1a\n"
+           + _chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+           + _chunk(b"IDAT", zlib.compress(raw, 6))
+           + _chunk(b"IEND", b""))
+    Path(path).write_bytes(png)
+    return Path(path)
+
+
 def rounded_rect_png(path, w: int, h: int, radius: int, color: str, alpha: int = 250):
     w = max(2, int(w) // 2 * 2)
     h = max(2, int(h) // 2 * 2)
