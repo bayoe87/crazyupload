@@ -16,47 +16,34 @@ def _hex_rgb(color: str) -> tuple[int, int, int]:
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
+def _rr_xrange(w, h, r, y):
+    """Rentang x terisi untuk rounded rect di baris y (0..h-1).
+
+    Sudut dibulatkan dengan busur lingkaran berjari-jari r di keempat pojok;
+    bagian tengah atas/bawah tetap penuh selebar w.
+    """
+    if not r or (r <= y < h - r):
+        return 0, w
+    if y < r:
+        dy = r - y - 0.5
+    else:
+        dy = y - (h - r - 0.5)
+    dx = max(0.0, (r * r - dy * dy) ** 0.5)
+    xl = int(r - dx)
+    return xl, w - xl
+
+
 def rounded_rect_rgba(w: int, h: int, radius: int, color: str, alpha: int = 250):
     """Baris RGBA (per baris) untuk rounded rect Solid; di luar = transparan."""
     r, g, b = _hex_rgb(color)
     radius = max(0, min(radius, w // 2, h // 2))
-    r2 = radius * radius if radius else 0
     for y in range(h):
-        # rentang x yang terisi pada baris y (perhitungkan sudut lengkung)
-        xl, xr = 0, w
-        if radius:
-            if y < radius:
-                dy = radius - y - 0.5
-                dx = max(0.0, (r2 - dy * dy) ** 0.5)
-                xl = int(radius - dx)
-                xr = int(radius + dx + 1)
-            elif y >= h - radius:
-                dy = y - (h - radius - 0.5)
-                dx = max(0.0, (r2 - dy * dy) ** 0.5)
-                xl = int(w - radius - dx)
-                xr = int(w - radius + dx + 1)
+        xl, xr = _rr_xrange(w, h, radius, y)
         row = bytearray(b"\x00\x00\x00\x00" * w)
         if xl < xr:
             px = bytes((r, g, b, alpha))
             row[xl * 4:xr * 4] = px * (xr - xl)
         yield bytes(row)
-
-
-def _rr_xrange(w, h, r, y):
-    """Rentang x terisi untuk rounded rect di baris y (0..h-1)."""
-    xl, xr = 0, w
-    if r:
-        if y < r:
-            dy = r - y - 0.5
-            dx = max(0.0, (r * r - dy * dy) ** 0.5)
-            xl = int(r - dx)
-            xr = int(r + dx + 1)
-        elif y >= h - r:
-            dy = y - (h - r - 0.5)
-            dx = max(0.0, (r * r - dy * dy) ** 0.5)
-            xl = int(w - r - dx)
-            xr = int(w - r + dx + 1)
-    return xl, xr
 
 
 def rounded_rect_border_png(path, w: int, h: int, radius: int,
