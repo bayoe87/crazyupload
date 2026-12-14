@@ -471,11 +471,11 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     if chan:
         # nama sumber di dalam kartu gelap center, di atas kotak judul putih
         # (kartu = overlay PNG lebar dinamis di overlay_graph; cy kartu = 140)
-        fs = min(_src_fs(opts, chan.upper(), 800, 1920, fy), int(round(34 * fy)))
+        fs = min(_src_fs(opts, chan.upper(), 800, 1920, fy), int(round(40 * fy)))
         items.append({"text": chan.upper(), "x": W // 2, "y": int(140 * sy), "an": 5,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                               + _chan_tags(None, s, force="#FFD54A"))})
+                               + _chan_tags(None, s, force="#FFD500"))})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -507,10 +507,10 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         bx, by, bw, bh = cd["drect"]
         luma = (_region_luma(grid, 1080, 1920, bx + 8, by + 8, bw - 16, bh - 16)
                 if grid else None)
-        fs = min(_src_fs(opts, t, bw - 95, 1920, fy), cd["fs_max"])
+        fs = min(_src_fs(opts, t, bw - 105, 1920, fy), cd["fs_max"])
         tx, ty = cd["text"]
         items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandSm",
-                      "tags": (f"\\fnPoppins SemiBold\\fs{fs}"
+                      "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
                                + _chan_tags(luma, s, force="#FFFFFF"))})
     return items or None
 
@@ -1050,10 +1050,10 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         bx, by, bw, bh = cd["drect"]
         luma = (_region_luma(grid, dw, dh, bx + 8, by + 8, bw - 16, bh - 16)
                 if grid else None)
-        fs_t = min(_src_fs(opts, t, bw - 95, dh, fy), cd["fs_max"])
+        fs_t = min(_src_fs(opts, t, bw - 105, dh, fy), cd["fs_max"])
         tx, ty = cd["text"]
         items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandSm",
-                      "tags": f"\\fnPoppins SemiBold\\fs{fs_t}&"
+                      "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
                               + _chan_tags(luma, fy, force="#FFFFFF")})
     return items or None
 
@@ -1165,8 +1165,8 @@ def _chan_tags(luma, s, base="", force=None):
     force = warna manual '#RRGGBB' (outline tetap otomatis kontras).
     Otomatis: pilih putih/kuning/hitam dengan rasio kontras WCAG tertinggi.
     """
-    bord = max(2, int(round(3 * s)))
-    shad = max(2, int(round(3 * s)))
+    bord = max(1, int(round(2 * s)))
+    shad = max(1, int(round(1 * s)))
     if force:
         txt = force
     elif luma is None:
@@ -1295,23 +1295,23 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
         return []
     sx, sy = W / dw, H / dh
     fy = H / 1920.0
-    # slot desain (1080x1920): kartu 480x84, gap 24, ikon 44px @pad20,
-    # teks mulai +80 dari tepi kartu (20+44+16)
+    # slot desain (1080x1920): sel 460x80, gap horizontal 40 / vertikal 40,
+    # ikon 48px @pad20, teks mulai +84 dari tepi sel (20+48+16)
     if mode == "uni":
-        slots = [("youtube", 48, 1336, 480, 84), ("facebook", 552, 1336, 480, 84),
-                 ("instagram", 48, 1444, 480, 84), ("tiktok", 552, 1444, 480, 84)]
-        txt_dx, logo_sz, txt_pad = 80, 44, 20
+        slots = [("youtube", 60, 1330, 460, 80), ("facebook", 560, 1330, 460, 80),
+                 ("instagram", 60, 1450, 460, 80), ("tiktok", 560, 1450, 460, 80)]
+        txt_dx, logo_sz, txt_pad = 84, 48, 20
     elif vmode == "land":
-        slots = [(k, 114 + i * 424, 994, 400, 76) for i, k in enumerate(_PLAT_KEYS)]
-        txt_dx, logo_sz, txt_pad = 68, 40, 18
+        slots = [(k, 164 + i * 404, 993, 380, 64) for i, k in enumerate(_PLAT_KEYS)]
+        txt_dx, logo_sz, txt_pad = 70, 40, 18
     elif vmode == "blur":
-        slots = [("youtube", 48, 1310, 480, 84), ("facebook", 552, 1310, 480, 84),
-                 ("instagram", 48, 1418, 480, 84), ("tiktok", 552, 1418, 480, 84)]
-        txt_dx, logo_sz, txt_pad = 80, 44, 20
+        slots = [("youtube", 60, 1300, 460, 80), ("facebook", 560, 1300, 460, 80),
+                 ("instagram", 60, 1420, 460, 80), ("tiktok", 560, 1420, 460, 80)]
+        txt_dx, logo_sz, txt_pad = 84, 48, 20
     else:  # std & gaming
-        slots = [("youtube", 48, 1620, 480, 84), ("facebook", 552, 1620, 480, 84),
-                 ("instagram", 48, 1728, 480, 84), ("tiktok", 552, 1728, 480, 84)]
-        txt_dx, logo_sz, txt_pad = 80, 44, 20
+        slots = [("youtube", 60, 1600, 460, 80), ("facebook", 560, 1600, 460, 80),
+                 ("instagram", 60, 1720, 460, 80), ("tiktok", 560, 1720, 460, 80)]
+        txt_dx, logo_sz, txt_pad = 84, 48, 20
     out = []
     for key, bx, by, bw, bh in slots:
         if key in off or not str(chans.get(key) or "").strip():
@@ -1329,34 +1329,21 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
                      int(round((cy - logo_sz / 2) * sy)),
                      max(8, int(round(logo_sz * min(sx, sy))))),
             "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
-            "fs_max": int(round(bh * sy * 0.41)),
+            "fs_max": int(round(40 * fy)),
             "drect": (bx, by, bw, bh),
         })
     return out
 
 
 def _chan_card_filters(cards, cur, idx, extra_inputs, work):
-    """Filter overlay kartu channel (satu PNG bordered) + logo PNG.
+    """Filter overlay logo platform PNG per channel (tanpa kartu/background).
 
     Return (list_filter, label_baru, idx_baru). cards dari _chan_cards.
-    Style: fill #1B1E2B solid, border 2px #3A3F55, radius membulat.
     """
     if not cards:
         return [], cur, idx
-    cw, ch = cards[0]["card"][2], cards[0]["card"][3]
-    smin = min(cw / 480.0, ch / 84.0, 1.0)  # skala border/radius ikut kartu
-    card_png = work / "chan_card.png"
-    pngbox.rounded_rect_border_png(
-        card_png, cw, ch, max(10, int(round(16 * smin))),
-        "#1B1E2B", "#3A3F55", max(1, int(round(2 * smin))))
-    extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(card_png)]
-    n = len(cards)
-    flts = [f"[{idx}:v]format=rgba,split={n}" + "".join(f"[cch{k}]" for k in range(n))]
-    idx += 1
-    for k, cd in enumerate(cards):
-        x, y = cd["card"][0], cd["card"][1]
-        flts.append(f"[{cur}][cch{k}]overlay={x}:{y}:format=auto[cco{k}]")
-        cur = f"cco{k}"
+    flts = []
+    for cd in cards:
         lp = _PLAT_DIR / f"{cd['key']}.png"
         lx, ly, lsz = cd["logo"]
         extra_inputs += ["-loop", "1", "-i", str(lp)]
@@ -1452,27 +1439,6 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             _chan_cards(_fmt_opts, W, H, 1080, 1920, mode="uni"),
             cur, idx, extra_inputs, work)
         parts += _flts
-        # kartu nama channel sumber: lebar = teks + padding, center,
-        # tepat di atas kotak judul putih (y=108, h=64 -> gap ~23px)
-        _schan = _clean_chan(clip.get("source_channel")).upper()
-        if _schan:
-            _sw_d = int(round(min(960.0, max(220.0,
-                                            pngbox._est_w(_schan, 34) + 96))))
-            scx = int(round((1080 - _sw_d) / 2 * sx))
-            scy = int(round(108 * sy))
-            scw = int(round(_sw_d * sx))
-            sch = int(round(64 * sy))
-            smin = min(sx, sy, 1.0)
-            srad = max(10, int(round(16 * smin)))
-            sbw = max(1, int(round(2 * smin)))
-            s_png = work / "chan_src.png"
-            pngbox.rounded_rect_border_png(s_png, scw, sch, srad,
-                                           "#1B1E2B", "#3A3F55", sbw)
-            extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(s_png)]
-            parts.append(f"[{idx}:v]format=rgba[sco]")
-            parts.append(f"[{cur}][sco]overlay={scx}:{scy}:format=auto[scwi]")
-            cur = "scwi"
-            idx += 1
         graph += ";" + ";".join(parts)
         base_label = cur
         wm_idx = idx
