@@ -16,14 +16,15 @@ from config import CUSTOM_FONTS, FFMPEG, FONTS
 from proc import replace_file
 
 SIZES = {
-    "916": {"720p": (720, 1280), "1080p": (1080, 1920), "2k": (1440, 2560), "4k": (2160, 3840)},
+    "916": {"540p": (540, 960), "720p": (720, 1280), "1080p": (1080, 1920), "2k": (1440, 2560), "4k": (2160, 3840)},
     "square": {"720p": (720, 720), "1080p": (1080, 1080), "2k": (1440, 1440), "4k": (2160, 2160)},
-    "landscape": {"720p": (1280, 720), "1080p": (1920, 1080), "2k": (2560, 1440), "4k": (3840, 2160)},
+    "landscape": {"540p": (960, 540), "720p": (1280, 720), "1080p": (1920, 1080), "2k": (2560, 1440), "4k": (3840, 2160)},
 }
 
 # Preset kualitas encode per resolusi output: CRF makin kecil = makin tajam & file makin besar,
 # maxrate/bufsize jadi plafon bitrate VBV supaya file tidak membengkak di adegan ramai.
 QUALITY_PRESETS = {
+    "540p":  {"crf": "26", "maxrate": "2M",  "bufsize": "4M"},   # Preview internal — cepat & kecil
     "720p":  {"crf": "23", "maxrate": "4M",  "bufsize": "8M"},   # Hemat Ukuran
     "1080p": {"crf": "23", "maxrate": "8M",  "bufsize": "16M"},  # Full HD (cepat, preset veryfast)
     "2k":    {"crf": "18", "maxrate": "16M", "bufsize": "32M"},  # Tinggi
@@ -1777,7 +1778,8 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
 def _encode(job, input_args, dur, graph, audio_map, tmp, work, extra_inputs=(), on_progress=None,
             resolution="1080p"):
     q = quality_preset(resolution)
-    vargs = ["-c:v", "libx264", "-preset", "veryfast", "-crf", q["crf"]]
+    preset = "superfast" if resolution == "540p" else "veryfast"  # 540p = preview internal
+    vargs = ["-c:v", "libx264", "-preset", preset, "-crf", q["crf"]]
     if q["maxrate"]:
         vargs += ["-maxrate", q["maxrate"], "-bufsize", q["bufsize"]]
     vargs += ["-pix_fmt", "yuv420p", "-threads", "0"]

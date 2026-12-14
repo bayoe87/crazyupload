@@ -1818,7 +1818,7 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
     if body.gaming_crop is not None:
         draft["gaming_crop"] = _clean_gaming_crop(body.gaming_crop)
     draft["hook_clip_on"] = 0  # pratinjau = konten saja, tanpa teaser hook
-    draft["resolution"] = "720p"  # preview cukup 720p — frame tampil hanya ~350px
+    draft["resolution"] = "540p"  # preview cukup 540p — frame tampil hanya ~350px, encode ~2x lebih cepat
 
     # Petakan jendela waktu output [timestamp, +seconds] ke segmen sumber.
     base = dict(draft)
