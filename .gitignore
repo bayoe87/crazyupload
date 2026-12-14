@@ -6,3 +6,4 @@ selftest-out/
 klipku-offline/
 .DS_Store
 __pycache__/
+_frame_*.png
