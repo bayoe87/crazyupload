@@ -1012,7 +1012,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
         items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": 8,
                       "style": "BrandSm",
-                      "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(24 * fy))}&"
+                      "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(36 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or "#FFFF00") + "\\i1")})
         fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 8,
@@ -1052,8 +1052,12 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * fy))}"
                         f"&\\shad{max(3, int(6 * fy))}&\\fs{tsize}"}
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
-    # semua nama channel: kuning 80px bold di dalam kartu gelap
-    # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
+    # semua nama channel: putih solid di atas strip gelap tipis (BorderStyle 3)
+    # agar tetap terbaca di atas background terang; kartu + logo = overlay PNG
+    strip_def = ("Style: BrandStrip,Poppins ExtraBold,40,&H00FFFFFF,&H00FFFFFF,"
+                 "&H80000000,&H80000000,-1,0,0,0,100,100,0,0,3,0,1,4,0,0,0,1\n")
+    _ms = min(sx, sy)
+    xbp, ybp = max(4, int(round(10 * _ms))), max(2, int(round(5 * _ms)))
     for cd in _chan_cards(opts, W, H, dw, dh, mode="viral", vmode=mode):
         t = cd["name"]
         bx, by, bw, bh = cd["drect"]
@@ -1061,9 +1065,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                 if grid else None)
         fs_t = min(_src_fs(opts, t, bw - 105, dh, fy), cd["fs_max"])
         tx, ty = cd["text"]
-        items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandSm",
+        items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandStrip",
+                      "style_def": strip_def,
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
-                              + _chan_tags(luma, fy, force="#FFFFFF")})
+                              + _chan_tags(luma, fy, force="#FFFFFF")
+                              + f"\\xbord{xbp}\\ybord{ybp}"})
     return items or None
 
 
@@ -1317,16 +1323,16 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std", vbottom=None):
                  ("instagram", 65, y1 + 100, 475, 80), ("tiktok", 570, y1 + 100, 475, 80)]
         txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     elif vmode == "land":
-        slots = [(k, 164 + i * 404, 993, 380, 64) for i, k in enumerate(_PLAT_KEYS)]
+        slots = [(k, 164 + i * 404, 870, 380, 64) for i, k in enumerate(_PLAT_KEYS)]
         txt_dx, logo_sz, txt_pad = 70, 48, 18
     elif vmode == "blur":
-        slots = [("youtube", 60, 1300, 460, 80), ("facebook", 560, 1300, 460, 80),
-                 ("instagram", 60, 1420, 460, 80), ("tiktok", 560, 1420, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 58, 20
+        slots = [("youtube", 65, 1290, 475, 80), ("facebook", 570, 1290, 475, 80),
+                 ("instagram", 65, 1390, 475, 80), ("tiktok", 570, 1390, 475, 80)]
+        txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     else:  # std & gaming
-        slots = [("youtube", 60, 1600, 460, 80), ("facebook", 560, 1600, 460, 80),
-                 ("instagram", 60, 1720, 460, 80), ("tiktok", 560, 1720, 460, 80)]
-        txt_dx, logo_sz, txt_pad = 84, 58, 20
+        slots = [("youtube", 65, 1290, 475, 80), ("facebook", 570, 1290, 475, 80),
+                 ("instagram", 65, 1390, 475, 80), ("tiktok", 570, 1390, 475, 80)]
+        txt_dx, logo_sz, txt_pad, acct_fs = 88, 62, 20, 44
     out = []
     for key, bx, by, bw, bh in slots:
         if key in off or not str(chans.get(key) or "").strip():
@@ -1511,7 +1517,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                 lsize = float(_fmt_opts.get("logo_size") or 0.60)
             except (TypeError, ValueError):
                 lsize = 0.60
-            lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (480.0 / 1080.0))))
+            lw = max(2, even(round(W * max(0.05, min(1.0, lsize)) * (720.0 / 1080.0))))
             lpad = max(2, int(round(48 * (W / (1920 if vmode == "land" else 1080.0)))))
             tpad = max(2, int(round((44 if vmode == "blur" else 36 if vmode == "land" else 40)
                                     * (H / (1080 if vmode == "land" else 1920.0)))))
@@ -1557,6 +1563,13 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         if fmt == "template916" and isinstance(style, dict):
             cap_style = {**style,
                          "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
+        elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
+            # Format layar penuh: subtitle putih solid, outline tipis, bold,
+            # posisi sepertiga bawah (zona aman, tidak menutupi wajah).
+            cap_style = {**style,
+                         "color": "#FFFFFF", "outline_color": "#000000",
+                         "outline_px": min(3, int(style.get("outline_px") or 3)),
+                         "bold": 1, "font_size": 56, "position_y": 0.64}
         ass = work / ("captions.ass" if preview else f"clip_{clip['id']}.ass")
         ass.write_text(
             build_ass(words, start, end, W, H, style=cap_style,
