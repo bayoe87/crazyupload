@@ -476,7 +476,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
         items.append({"text": chan, "x": int(215 * sx), "y": int(82 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                               + _chan_tags(luma, s, force=fcol or "#FFD400"))})
+                               + _chan_tags(luma, s, force=fcol or "#FFFF00"))})
     if box:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#111111")
         tfont = str(opts.get("title_font") or opts.get("font") or "Poppins ExtraBold").strip()[:60]
@@ -1018,7 +1018,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 7,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
-                              + _chan_tags(luma_n, fy, force=fcol or "#FFD400")})
+                              + _chan_tags(luma_n, fy, force=fcol or "#FFFF00")})
     hook = (clip.get("hook_title") or "").strip()
     if hook:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
@@ -1197,7 +1197,7 @@ def _chan_tags(luma, s, base="", force=None):
     else:
         lv = min(1.0, max(0.0, luma / 255.0))
         bg = lv / 12.92 if lv <= 0.03928 else ((lv + 0.055) / 1.055) ** 2.4
-        cands = ("#FFFFFF", "#FFD400", "#111111")
+        cands = ("#FFFFFF", "#FFFF00", "#111111")
 
         def _cr(c: str) -> float:
             lc = _rel_luma(c)
@@ -1217,7 +1217,7 @@ def _src_fs(opts, text, avail_w, dh, fy):
         return max(10, int(round(m * fy)))
     norm = 1920.0 / max(1.0, dh)
     fit = (avail_w * norm) / max(1, len(text or "x")) / 0.55
-    return max(10, int(round(min(48.0, fit) * fy)))
+    return max(10, int(round(min(80.0, fit) * fy)))
 
 
 def _brand_opts(opts):
@@ -1269,7 +1269,7 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
         fs = _src_fs(opts, src_txt, W * 0.6, H, fy)
         items.append({"text": src_txt, "x": W // 2, "y": lay["src_y"], "an": 8,
                       "style": "BrandSm",
-                      "tags": f"\\fs{fs}" + _chan_tags(luma, s, force=fcol or "#FFD400")})
+                      "tags": f"\\fs{fs}" + _chan_tags(luma, s, force=fcol or "#FFFF00")})
     name = ((preset or {}).get("channel_name") or "").strip()
     if name:
         gx, gy = W * 0.045, lay["vy"] + H * 0.024
