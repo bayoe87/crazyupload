@@ -504,27 +504,16 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
     chans = opts.get("channels") or {}
     _choff = set(opts.get("channels_off") or [])
     if isinstance(chans, dict):
-        # badge logo platform di slot ikon template + nama di sampingnya
-        # (key: huruf badge, warna brand, pusat ikon x/y, posisi teks x/y)
-        _UF = {"youtube": ("YT", "#FF0000", 105, 1337, 165, 1345),
-               "facebook": ("f", "#1877F2", 600, 1337, 630, 1345),
-               "instagram": ("Ig", "#C13584", 105, 1487, 165, 1485),
-               "tiktok": ("Tt", "#010101", 600, 1487, 630, 1485)}
-        for key, (letter, bgr, bx, by, tx, ty) in _UF.items():
+        # nama channel di samping slot logo platform (logo = overlay PNG,
+        # lihat _chan_logo_specs di overlay_graph)
+        _UF = {"youtube": (165, 1345), "facebook": (630, 1345),
+               "instagram": (165, 1485), "tiktok": (630, 1485)}
+        for key, (tx, ty) in _UF.items():
             if key in _choff:
                 continue
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
-            r = max(10, int(round(30 * s)))
-            icon_x, icon_y = int(bx * sx), int(by * sy)
-            ltr = "#25F4EE" if key == "tiktok" else "#FFFFFF"
-            bname, bdef = _badge_style(bgr, ltr, s)
-            items.append({"text": _ass_circle(r), "x": icon_x + r, "y": icon_y + r, "an": 5,
-                          "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
-            items.append({"text": letter, "x": icon_x, "y": icon_y, "an": 5,
-                          "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(24 * s))}&\\bord0\\shad0\\1c{ass_color(ltr)}&"})
             luma = (_region_luma(grid, 1080, 1920, tx - 6, ty - 4, 380, 48)
                     if grid else None)
             fs = _brand_fs(opts, t, 380, 1920, fy, 38)
@@ -1082,17 +1071,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             t = str(chans.get(key) or "").strip()
             if not t:
                 continue
-            r = max(8, int(round(26 * s)))
-            bx, by = int((dx + 26) * sx), int((dy + 26) * sy)
-            # badge logo platform berwarna brand + huruf di tengah
-            badge = "#" + bgr
-            ltr = "#25F4EE" if key == "tiktok" else "#FFFFFF"
-            bname, bdef = _badge_style(badge, ltr, s)
-            items.append({"text": _ass_circle(r), "x": bx + r, "y": by + r, "an": 5,
-                          "style": bname, "style_def": bdef, "tags": "\\p1\\shad0"})
-            items.append({"text": letter, "x": bx, "y": by, "an": 5, "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{max(10, int(22 * s))}&\\bord0\\shad0\\1c{ass_color(ltr)}&"})
-            # sampling kecerahan area di belakang nama channel (desain dw x dh)
+            # logo platform = overlay PNG (lihat _chan_logo_specs); nama di sampingnya
             luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
                     if grid else None)
             fs_t = _brand_fs(opts, t, 380, dh, fy, 34)
@@ -1189,11 +1168,25 @@ def _hex_luma(h: str) -> float:
     return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
 
 
+def _rel_luma(h: str) -> float:
+    """Relative luminance WCAG 0..1 dari '#RRGGBB'."""
+    h = (h or "#FFFFFF").lstrip("#")
+    try:
+        r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return 1.0
+
+    def _lin(c: float) -> float:
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * _lin(r) + 0.7152 * _lin(g) + 0.0722 * _lin(b)
+
+
 def _chan_tags(luma, s, base="", force=None):
     """Override ASS untuk teks nama channel: bold + stroke + bayangan.
 
     force = warna manual '#RRGGBB' (outline tetap otomatis kontras).
-    Otomatis: pilih dari putih/kuning/hitam yang paling kontras thd latar.
+    Otomatis: pilih putih/kuning/hitam dengan rasio kontras WCAG tertinggi.
     """
     bord = max(2, int(round(3 * s)))
     shad = max(2, int(round(3 * s)))
@@ -1203,9 +1196,15 @@ def _chan_tags(luma, s, base="", force=None):
         txt = "#FFFFFF"
     else:
         lv = min(1.0, max(0.0, luma / 255.0))
+        bg = lv / 12.92 if lv <= 0.03928 else ((lv + 0.055) / 1.055) ** 2.4
         cands = ("#FFFFFF", "#FFD400", "#111111")
-        txt = max(cands, key=lambda c: abs(_hex_luma(c) - lv))
-    outl = "#FFFFFF" if _hex_luma(txt) < 0.5 else "#000000"
+
+        def _cr(c: str) -> float:
+            lc = _rel_luma(c)
+            return (max(lc, bg) + 0.05) / (min(lc, bg) + 0.05)
+
+        txt = max(cands, key=_cr)
+    outl = "#FFFFFF" if _rel_luma(txt) < 0.5 else "#000000"
     return (base + f"\\b1\\bord{bord}\\shad{shad}"
             f"\\1c{ass_color(txt)}&\\3c{ass_color(outl)}&")
 
@@ -1291,6 +1290,36 @@ def _brand_items(opts, preset, clip, lay, W, H, bg_tpl=None, bg_vid=None):
     return items or None
 
 
+_PLAT_DIR = Path(__file__).resolve().parent / "assets" / "plat"
+_PLAT_KEYS = ("youtube", "facebook", "instagram", "tiktok")
+
+
+def _chan_logo_specs(opts, W, H, dw, dh, size_d, slots):
+    """Posisi overlay logo platform (PNG assets/plat) dalam px output.
+
+    slots = [(key, cx, cy)] koordinat desain dw×dh; logo d tengah-titik tsb.
+    Hanya channel yang terisi & tidak dicentang-off yang mengembalikan spec.
+    """
+    chans = opts.get("channels") or {}
+    off = set(opts.get("channels_off") or [])
+    if not isinstance(chans, dict):
+        return []
+    sx, sy = W / dw, H / dh
+    s = min(sx, sy)
+    out = []
+    for key, cx, cy in slots:
+        if key not in _PLAT_KEYS or key in off:
+            continue
+        if not str(chans.get(key) or "").strip():
+            continue
+        if not (_PLAT_DIR / f"{key}.png").is_file():
+            continue
+        sz = max(8, int(round(size_d * s)))
+        out.append((key, int(round(cx * sx - sz / 2)),
+                    int(round(cy * sy - sz / 2)), sz))
+    return out
+
+
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
                   preview=False, src_w=0, src_h=0, src_path=None):
     import json
@@ -1371,6 +1400,16 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             idx += 1
             ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
         brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox, bg=str(uni_tpl))
+        # logo platform asli (PNG) di slot 2x2 bawah template
+        _uslots = [("youtube", 105, 1337), ("facebook", 600, 1337),
+                   ("instagram", 105, 1487), ("tiktok", 600, 1487)]
+        for k, lx, ly, lsz in _chan_logo_specs(_fmt_opts, W, H, 1080, 1920, 64, _uslots):
+            lp = _PLAT_DIR / f"{k}.png"
+            extra_inputs += ["-loop", "1", "-i", str(lp)]
+            parts.append(f"[{idx}:v]scale={lsz}:{lsz}:flags=lanczos,format=rgba[plg{idx}]")
+            parts.append(f"[{cur}][plg{idx}]overlay={lx}:{ly}:format=auto[pov{idx}]")
+            cur = f"pov{idx}"
+            idx += 1
         graph += ";" + ";".join(parts)
         base_label = cur
         wm_idx = idx
@@ -1437,6 +1476,24 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             base_label = "vln"
             wm_idx += 1
         brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode, bg=_bg_vid)
+        # logo platform asli (PNG) di posisi badge viral
+        if vmode == "land":
+            _dw, _dh = 1920, 1080
+            _vslots = [(k, 74 + i * 420 + 26, _dh - 40) for i, (k, *_r) in enumerate(_VF_SOC)]
+        elif vmode == "blur":
+            _dw, _dh = 1080, 1920
+            _vslots = [(k, dx + 26, (1330 if i < 2 else 1460) + 26)
+                       for i, (k, _l, _b, dx, _dy) in enumerate(_VF_SOC)]
+        else:
+            _dw, _dh = 1080, 1920
+            _vslots = [(k, dx + 26, dy + 26) for k, _l, _b, dx, dy in _VF_SOC]
+        for k, lx, ly, lsz in _chan_logo_specs(_fmt_opts, W, H, _dw, _dh, 56, _vslots):
+            lp = _PLAT_DIR / f"{k}.png"
+            extra_inputs += ["-loop", "1", "-i", str(lp)]
+            graph += (f";[{wm_idx}:v]scale={lsz}:{lsz}:flags=lanczos,format=rgba[plg{wm_idx}];"
+                      f"[{base_label}][plg{wm_idx}]overlay={lx}:{ly}:format=auto[pov{wm_idx}]")
+            base_label = f"pov{wm_idx}"
+            wm_idx += 1
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))
