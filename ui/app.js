@@ -2145,7 +2145,7 @@ async function edtLoadPreviewVideo() {
     } catch { /* abaikan */ }
     cdur = Math.min(Math.max(4, cdur), 30);
     const body = {
-      format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face,
+      format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face,
       subtitle_on: EDT.subs, caption_style_id: EDT.customStyleId || EDT.styleId,
       format_options: fo, timestamp: 0, seconds: cdur,
       source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
@@ -3230,7 +3230,7 @@ async function edtRenderCombined() {
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
     const body = {
-      format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
+      format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
       caption_style_id: styleId, format_options: fo,
       hook_seconds: hookSec, hook_transition: EDT.trans, hook_sound: EDT.sound,
       source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
@@ -3400,7 +3400,7 @@ async function edtSave(render) {
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     edtFoApplyLogo(cur);
     fo[fmt] = cur;
-    const body = { format: fmt, face_tracking: fmt === 'face916' ? true : EDT.face, subtitle_on: EDT.subs,
+    const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
     if (fmt === 'gaming916') {
       let gc = {};
