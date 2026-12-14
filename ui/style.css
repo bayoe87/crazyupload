@@ -3294,7 +3294,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .ez-ai-title:hover { background: rgba(245,158,11,0.15); }
 .edt-channels {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px; width: 100%; margin-bottom: 12px;
 }
 .edt-ch-on { width: 15px; height: 15px; flex: none; accent-color: var(--accent); cursor: pointer; }
