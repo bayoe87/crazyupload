@@ -1048,7 +1048,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             gsplit = max(0.25, min(0.60, gsplit))
             ty, bw_d = gsplit * dh, 960           # judul tepat di garis tengah facecam/gameplay
         else:
-            ty, bw_d = 700, 960                   # di atas tengah (face916)
+            ty, bw_d = 800, 960                   # di atas tengah (face916)
         bw = bw_d * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
