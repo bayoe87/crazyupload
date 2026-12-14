@@ -287,7 +287,7 @@ def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gamin
         return f"[0:v]scale={W}:-2:flags=lanczos,setsar=1[base]", None
     if segs[0]["kind"] not in ("fit", "blur"):
         pos = [(s["s"], s["e"], s["top"] / LH if s["kind"] == "gaming"
-                else 0.5 if s["kind"] == "dual" else None) for s in segs]
+                else 0.58 if s["kind"] == "dual" else None) for s in segs]
         return segments_graph(segs, LW, LH), pos
     fit = f"scale={LW}:{LH}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos"
     shot = segs[0]
