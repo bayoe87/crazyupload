@@ -2660,7 +2660,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 }
 #vf-logo { position: absolute; right: 48px; top: 40px; width: 130px; height: auto; object-fit: contain; }
 .vf-title {
-  position: absolute; left: 60px; top: 315px; width: 960px; height: 670px;
+  position: absolute; left: 60px; top: 20px; width: 960px; height: 240px;
   display: flex; align-items: center; justify-content: center; text-align: center;
   font-size: 92px; font-weight: 900; text-transform: uppercase; line-height: 1.05;
   word-break: break-word;
@@ -2685,9 +2685,9 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 }
 /* Face 9:16 (bukan blur/land/gaming): sinkron dgn render — judul atas tengah,
    kredit sumber rata kanan, logo kreator kiri, akun sosial di zona aman + strip gelap */
-.vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit { left: auto; right: 64px; }
+.vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit { left: 50%; right: auto; top: 590px; transform: translateX(-50%); }
 .vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-yt { display: none; }
-.vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit-t { align-items: flex-end; text-align: right; }
+.vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit-t { align-items: center; text-align: center; }
 .vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit-t i { font-size: 34px; }
 .vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) .vf-credit-t b { font-size: 56px; }
 .vf:not(.vf-blur):not(.vf-land):not(.vf-gaming) #vf-logo { right: auto; left: 64px; }

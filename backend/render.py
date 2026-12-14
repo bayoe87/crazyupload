@@ -1005,13 +1005,10 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             ccx, ccy = 78, 78            # left:48 top:48
         else:
             ccx, ccy = 80, 76
-        ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
+        ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur"
+                                        else ((580, 640) if mode == "std" else (56, 100)))
         tx = W // 2  # blok kredit channel sumber di-center horizontal
         an_c = 8
-        if mode == "std":
-            # Face 9:16: kredit sumber rata kanan atas (logo kreator di kiri)
-            tx = W - int(round(64 * sx))
-            an_c = 9
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
         luma_c = (_region_luma(grid, dw, dh, tx / sx + 4, ty1 - 16, 620, 34) if grid else None)
         luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
@@ -1048,7 +1045,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             gsplit = max(0.25, min(0.60, gsplit))
             ty, bw_d = gsplit * dh, 960           # judul tepat di garis tengah facecam/gameplay
         else:
-            ty, bw_d = 650, 960                   # sepertiga atas (face916)
+            ty, bw_d = 140, 960                   # tengah atas, posisi bekas kredit (face916)
         bw = bw_d * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
