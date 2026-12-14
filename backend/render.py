@@ -1297,20 +1297,20 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
     sx, sy = W / dw, H / dh
     fy = H / 1920.0
     if mode == "uni":
-        slots = [("youtube", 55, 1337, 455, 110), ("facebook", 565, 1337, 455, 110),
-                 ("instagram", 55, 1477, 455, 110), ("tiktok", 565, 1477, 455, 110)]
-        txt_dx, logo_sz = 92, 58
+        slots = [("youtube", 70, 1338, 440, 104), ("facebook", 575, 1338, 440, 104),
+                 ("instagram", 70, 1478, 440, 104), ("tiktok", 575, 1478, 440, 104)]
+        txt_dx, logo_sz = 88, 54
     elif vmode == "land":
-        slots = [(k, 64 + i * 420, 970, 380, 110) for i, k in enumerate(_PLAT_KEYS)]
-        txt_dx, logo_sz = 78, 50
+        slots = [(k, 64 + i * 420, 978, 380, 96) for i, k in enumerate(_PLAT_KEYS)]
+        txt_dx, logo_sz = 76, 48
     elif vmode == "blur":
-        slots = [("youtube", 38, 1300, 400, 105), ("facebook", 458, 1300, 400, 105),
-                 ("instagram", 38, 1430, 400, 105), ("tiktok", 458, 1430, 400, 105)]
-        txt_dx, logo_sz = 82, 56
+        slots = [("youtube", 48, 1300, 390, 100), ("facebook", 462, 1300, 390, 100),
+                 ("instagram", 48, 1430, 390, 100), ("tiktok", 462, 1430, 390, 100)]
+        txt_dx, logo_sz = 80, 52
     else:  # std & gaming
-        slots = [("youtube", 38, 1595, 400, 105), ("facebook", 458, 1595, 400, 105),
-                 ("instagram", 38, 1735, 400, 105), ("tiktok", 458, 1735, 400, 105)]
-        txt_dx, logo_sz = 82, 56
+        slots = [("youtube", 48, 1600, 390, 100), ("facebook", 462, 1600, 390, 100),
+                 ("instagram", 48, 1735, 390, 100), ("tiktok", 462, 1735, 390, 100)]
+        txt_dx, logo_sz = 80, 52
     out = []
     for key, bx, by, bw, bh in slots:
         if key in off or not str(chans.get(key) or "").strip():
@@ -1327,7 +1327,7 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
             "logo": (int(round(lcx * sx)), int(round(cy * sy)),
                      max(8, int(round(logo_sz * min(sx, sy))))),
             "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
-            "fs_max": int(round(bh * sy * 0.60)),
+            "fs_max": int(round(bh * sy * 0.56)),
             "drect": (bx, by, bw, bh),
         })
     return out
@@ -1342,7 +1342,7 @@ def _chan_card_filters(cards, cur, idx, extra_inputs, work):
         return [], cur, idx
     cw, ch = cards[0]["card"][2], cards[0]["card"][3]
     card_png = work / "chan_card.png"
-    pngbox.rounded_rect_png(card_png, cw, ch, max(8, ch // 5), "#0D0E11", 205)
+    pngbox.rounded_rect_png(card_png, cw, ch, max(10, int(ch * 0.30)), "#10141D", 190)
     extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(card_png)]
     n = len(cards)
     flts = [f"[{idx}:v]format=rgba,split={n}"
