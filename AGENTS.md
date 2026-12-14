@@ -31,3 +31,13 @@ Setiap kali `git push` selesai, **wajib langsung membuka ulang aplikasi CRAZY UP
      - `Start-Process npm -ArgumentList 'start'` (atau `Start-Process npm.cmd -ArgumentList 'start' -WorkingDirectory '<root proyek>' -WindowStyle Hidden`) untuk npm start
    - **Penting:** jika environment shell punya `ELECTRON_RUN_AS_NODE=1`, kosongkan dulu agar Electron tidak jalan sebagai Node biasa, mis. `Start-Process cmd -ArgumentList '/c','set ELECTRON_RUN_AS_NODE=&& npm start' -WorkingDirectory '<root proyek>' -WindowStyle Hidden`
 3. Jangan menjalankan `npm start` langsung di shell foreground/background biasa — gunakan `Start-Process` detached / perintah eksplisit di atas.
+
+## 4. Catatan Penting: taskkill di Git Bash
+
+`taskkill /F /IM electron.exe` di shell Git Bash **gagal diam-diam** — MSYS mengubah `/F` menjadi `F:/`. Wajib gunakan double slash:
+
+```
+taskkill //F //IM electron.exe
+```
+
+Selalu verifikasi dengan `tasklist | grep -i electron` setelah kill — pastikan PID berubah (artinya app benar-benar restart dan memuat kode baru).
