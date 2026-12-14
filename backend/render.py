@@ -1026,10 +1026,14 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
     hook = (clip.get("hook_title") or "").strip()
     if hook:
         tcolor = str(opts.get("title_color") or opts.get("color") or "#FFFFFF")
-        if tcolor.lower() == "#111111" or mode == "std":
-            tcolor = "#FFFFFF"  # judul viral 9:16 selalu putih
-        tfont = str(opts.get("title_font") or opts.get("font")
-                    or ("Anton" if mode in ("std", "blur") else "Poppins ExtraBold")).strip()[:60]
+        if tcolor.lower() == "#111111" or mode in ("std", "blur"):
+            tcolor = "#FFFFFF"  # judul viral 9:16 & Blur BG selalu putih
+        if mode == "blur":
+            # Blur BG: font khusus — abaikan title_font tersimpan agar konsisten dgn preview
+            tfont = "Montserrat ExtraBold"
+        else:
+            tfont = str(opts.get("title_font") or opts.get("font")
+                        or ("Anton" if mode == "std" else "Poppins ExtraBold")).strip()[:60]
         try:
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):

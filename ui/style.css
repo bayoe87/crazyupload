@@ -2,6 +2,7 @@
 @font-face { font-family: "Poppins SemiBold"; src: url("fonts/Poppins-SemiBold.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Bungee"; src: url("fonts/Bungee-Regular.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Anton"; src: url("fonts/Anton-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "Montserrat ExtraBold"; src: url("fonts/Montserrat-ExtraBold.ttf") format("truetype"); font-display: swap; }
 
 :root,
 html[data-theme="dark"] {
@@ -2636,6 +2637,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .vf-blur #vf-logo { right: 48px; top: 44px; }
 .vf-blur .vf-title {
   left: 70px; top: 210px; width: 940px; height: 390px;
+  font-family: "Montserrat ExtraBold", sans-serif;
 }
 
 /* Overlay viral 9:16 (Face / Blur BG / Landscape) — koordinat px kanvas 1080×1920 */
