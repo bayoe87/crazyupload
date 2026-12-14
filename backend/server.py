@@ -1862,7 +1862,8 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             win_segs = [(w["s"], w["e"]) for w in win]
             analysis = _preview_analysis(src, info, win_segs)
         words = json.loads(row["words"] or "[]")
-        # sertakan mtime file template agar cache invalid saat PNG diubah
+        # sertakan mtime file template & render.py agar cache invalid saat
+        # template diubah atau kode render diupdate
         tpl_m = 0.0
         try:
             _fo = json.loads(draft.get("format_options") or "{}")
@@ -1870,13 +1871,16 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             _tp = brand.universal_path(str(_ut or ""))
             if _tp:
                 tpl_m = _tp.stat().st_mtime
+            _rm = Path(__file__).with_name("render.py").stat().st_mtime
         except (OSError, ValueError, TypeError):
             tpl_m = 0.0
+            _rm = 0.0
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
             "sub": draft.get("subtitle_on"), "cs": draft.get("caption_style_id"),
             "at": round(at, 1), "sec": round(secs, 1), "win": win, "tpl_m": tpl_m,
+            "rm": _rm,
         }, sort_keys=True, default=str)
         out_dir = config.DATA / "preview_cache"
         out_dir.mkdir(parents=True, exist_ok=True)
