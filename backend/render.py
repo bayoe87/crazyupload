@@ -1324,7 +1324,9 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
             "name": str(chans.get(key)).strip(),
             "card": (int(round(bx * sx)), int(round(by * sy)),
                      int(round(bw * sx)), int(round(bh * sy))),
-            "logo": (int(round(lcx * sx)), int(round(cy * sy)),
+            # logo = pojok kiri-atas hasil overlay (bukan titik tengah)
+            "logo": (int(round((lcx - logo_sz / 2) * sx)),
+                     int(round((cy - logo_sz / 2) * sy)),
                      max(8, int(round(logo_sz * min(sx, sy))))),
             "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
             "fs_max": int(round(bh * sy * 0.56)),

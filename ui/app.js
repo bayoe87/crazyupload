@@ -1762,6 +1762,9 @@ function edtChannelsClean() {
   for (const k of EDT_CHAN_KEYS) if (EDT.chanOff[k]) delete o[k];
   return o;
 }
+function edtChanNamesSaved() {
+  try { return JSON.parse(localStorage.getItem('cu_chan_names') || 'null'); } catch { return null; }
+}
 function edtChannelSync() {
   for (const k of EDT_CHAN_KEYS) {
     const inp = $(`edt-ch-${k}`);
@@ -1769,6 +1772,12 @@ function edtChannelSync() {
   }
   const src = $('edt-ch-source');
   if (src) EDT.sourceChan = src.value;
+  // persist nama channel secara global agar tidak hilang saat app ditutup
+  try {
+    localStorage.setItem('cu_chan_names', JSON.stringify({
+      ...edtChannelsAll(), source: String(EDT.sourceChan || '').trim().slice(0, 80),
+    }));
+  } catch { /* abaikan */ }
   edtSchedulePreviewVideo();
   scheduleEditSave();
 }
@@ -1789,7 +1798,10 @@ function edtChannelsFill(src) {
 function edtChanClipSync() {
   const c = edtActive();
   const inp = $('edt-ch-source');
-  if (inp && c && document.activeElement !== inp) inp.value = c.source_channel || '';
+  // klip tanpa source_channel -> pakai nama tersimpan global, jangan kosongkan input
+  const _saved = edtChanNamesSaved();
+  const _fb = _saved ? String(_saved.source || '').trim() : '';
+  if (inp && c && document.activeElement !== inp) inp.value = c.source_channel || _fb;
   edtChannelSync();
 }
 
@@ -1825,6 +1837,14 @@ async function openEdit(sid, clipId) {
     EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
     if (fopts.channels && typeof fopts.channels === 'object') edtChannelsFill(fopts.channels);
+    // fallback: nama channel tersimpan global (tidak hilang antar sesi/app restart)
+    const _gn = edtChanNamesSaved();
+    if (_gn) {
+      if (!Object.keys(edtChannelsAll()).length) edtChannelsFill(_gn);
+      const _gs = String(_gn.source || '').trim();
+      const _si = $('edt-ch-source');
+      if (_gs && _si && !_si.value.trim()) _si.value = _gs;
+    }
   } catch { /* abaikan */ }
   try { EDT.gameSwap = !!(JSON.parse((ref && ref.gaming_crop) || '{}').swap); } catch { EDT.gameSwap = false; }
   if (!STYLES.length) await loadStyles();
