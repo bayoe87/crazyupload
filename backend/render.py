@@ -501,26 +501,18 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None):
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
         items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
                                  light_bg=True)
-    chans = opts.get("channels") or {}
-    _choff = set(opts.get("channels_off") or [])
-    if isinstance(chans, dict):
-        # semua nama channel: kuning 80px bold seperti nama sumber
-        # (logo platform = overlay PNG, lihat _chan_logo_specs di overlay_graph)
-        _UF = {"youtube": (165, 1345), "facebook": (630, 1345),
-               "instagram": (165, 1485), "tiktok": (630, 1485)}
-        for key, (tx, ty) in _UF.items():
-            if key in _choff:
-                continue
-            t = str(chans.get(key) or "").strip()
-            if not t:
-                continue
-            luma = (_region_luma(grid, 1080, 1920, tx - 6, ty - 4, 380, 48)
-                    if grid else None)
-            fs = _src_fs(opts, t, 380, 1920, fy)
-            items.append({"text": t, "x": int(tx * sx), "y": int(ty * sy), "an": 7,
-                          "style": "BrandSm",
-                          "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
-                                   + _chan_tags(luma, s, force=fcol or "#FFFF00"))})
+    # semua nama channel: kuning 80px bold di dalam kartu gelap
+    # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
+    for cd in _chan_cards(opts, W, H, 1080, 1920, mode="uni"):
+        t = cd["name"]
+        bx, by, bw, bh = cd["drect"]
+        luma = (_region_luma(grid, 1080, 1920, bx + 8, by + 8, bw - 16, bh - 16)
+                if grid else None)
+        fs = min(_src_fs(opts, t, bw - 110, 1920, fy), cd["fs_max"])
+        tx, ty = cd["text"]
+        items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandSm",
+                      "tags": (f"\\fnPoppins ExtraBold\\fs{fs}"
+                               + _chan_tags(luma, s, force=fcol or "#FFFF00"))})
     return items or None
 
 
@@ -1052,32 +1044,18 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(4, int(10 * fy))}"
                         f"&\\shad{max(3, int(6 * fy))}&\\fs{tsize}"}
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
-    chans = opts.get("channels") or {}
-    _choff = set(opts.get("channels_off") or [])
-    if isinstance(chans, dict):
-        if land:
-            # baris horizontal di bawah aman: bottom:40 left:48
-            soc = [(k, l, b, 74 + i * 420, dh - 40 - 26) for i, (k, l, b, dx, dy) in
-                   enumerate(_VF_SOC)]
-        elif mode == "blur":
-            # baris kreator di area blur bawah Y=1330/1460 (tepat di bawah video)
-            soc = [(k, l, b, dx, 1330 if i < 2 else 1460) for i, (k, l, b, dx, dy) in
-                   enumerate(_VF_SOC)]
-        else:
-            soc = _VF_SOC
-        for key, letter, bgr, dx, dy in soc:
-            if key in _choff:
-                continue
-            t = str(chans.get(key) or "").strip()
-            if not t:
-                continue
-            # logo platform = overlay PNG (lihat _chan_logo_specs); nama di sampingnya
-            luma = (_region_luma(grid, dw, dh, dx + 56, dy - 2, 360, 54)
-                    if grid else None)
-            fs_t = _src_fs(opts, t, 380, dh, fy)
-            items.append({"text": t, "x": int((dx + 64) * sx), "y": by, "an": 4, "style": "BrandSm",
-                          "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
-                                  + _chan_tags(luma, fy, force=fcol or "#FFFF00")})
+    # semua nama channel: kuning 80px bold di dalam kartu gelap
+    # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
+    for cd in _chan_cards(opts, W, H, dw, dh, mode="viral", vmode=vmode):
+        t = cd["name"]
+        bx, by, bw, bh = cd["drect"]
+        luma = (_region_luma(grid, dw, dh, bx + 8, by + 8, bw - 16, bh - 16)
+                if grid else None)
+        fs_t = min(_src_fs(opts, t, bw - 105, dh, fy), cd["fs_max"])
+        tx, ty = cd["text"]
+        items.append({"text": t, "x": tx, "y": ty, "an": 4, "style": "BrandSm",
+                      "tags": f"\\fnPoppins ExtraBold\\fs{fs_t}&"
+                              + _chan_tags(luma, fy, force=fcol or "#FFFF00")})
     return items or None
 
 
@@ -1305,30 +1283,83 @@ _PLAT_DIR = Path(__file__).resolve().parent / "assets" / "plat"
 _PLAT_KEYS = ("youtube", "facebook", "instagram", "tiktok")
 
 
-def _chan_logo_specs(opts, W, H, dw, dh, size_d, slots):
-    """Posisi overlay logo platform (PNG assets/plat) dalam px output.
+def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
+    """Spec kartu channel per platform (kotak + logo + teks) dalam px output.
 
-    slots = [(key, cx, cy)] koordinat desain dw×dh; logo d tengah-titik tsb.
-    Hanya channel yang terisi & tidak dicentang-off yang mengembalikan spec.
+    mode='uni' -> template universal/square (dw=1080, dh=1920).
+    mode='viral' -> vmode std/blur/gaming/land.
+    Hanya channel terisi & tidak off & punya file logo PNG.
     """
     chans = opts.get("channels") or {}
     off = set(opts.get("channels_off") or [])
     if not isinstance(chans, dict):
         return []
     sx, sy = W / dw, H / dh
-    s = min(sx, sy)
+    fy = H / 1920.0
+    if mode == "uni":
+        slots = [("youtube", 55, 1337, 455, 110), ("facebook", 565, 1337, 455, 110),
+                 ("instagram", 55, 1477, 455, 110), ("tiktok", 565, 1477, 455, 110)]
+        txt_dx, logo_sz = 92, 58
+    elif vmode == "land":
+        slots = [(k, 64 + i * 420, 970, 380, 110) for i, k in enumerate(_PLAT_KEYS)]
+        txt_dx, logo_sz = 78, 50
+    elif vmode == "blur":
+        slots = [("youtube", 38, 1300, 400, 105), ("facebook", 458, 1300, 400, 105),
+                 ("instagram", 38, 1430, 400, 105), ("tiktok", 458, 1430, 400, 105)]
+        txt_dx, logo_sz = 82, 56
+    else:  # std & gaming
+        slots = [("youtube", 38, 1595, 400, 105), ("facebook", 458, 1595, 400, 105),
+                 ("instagram", 38, 1735, 400, 105), ("tiktok", 458, 1735, 400, 105)]
+        txt_dx, logo_sz = 82, 56
     out = []
-    for key, cx, cy in slots:
-        if key not in _PLAT_KEYS or key in off:
-            continue
-        if not str(chans.get(key) or "").strip():
+    for key, bx, by, bw, bh in slots:
+        if key in off or not str(chans.get(key) or "").strip():
             continue
         if not (_PLAT_DIR / f"{key}.png").is_file():
             continue
-        sz = max(8, int(round(size_d * s)))
-        out.append((key, int(round(cx * sx - sz / 2)),
-                    int(round(cy * sy - sz / 2)), sz))
+        cx, cy = bx + bw / 2, by + bh / 2
+        lcx = bx + 16 + logo_sz / 2
+        out.append({
+            "key": key,
+            "name": str(chans.get(key)).strip(),
+            "card": (int(round(bx * sx)), int(round(by * sy)),
+                     int(round(bw * sx)), int(round(bh * sy))),
+            "logo": (int(round(lcx * sx)), int(round(cy * sy)),
+                     max(8, int(round(logo_sz * min(sx, sy))))),
+            "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
+            "fs_max": int(round(bh * sy * 0.60)),
+            "drect": (bx, by, bw, bh),
+        })
     return out
+
+
+def _chan_card_filters(cards, cur, idx, extra_inputs, work):
+    """Filter overlay kartu gelap + logo PNG per channel.
+
+    Return (list_filter, label_baru, idx_baru). cards dari _chan_cards.
+    """
+    if not cards:
+        return [], cur, idx
+    cw, ch = cards[0]["card"][2], cards[0]["card"][3]
+    card_png = work / "chan_card.png"
+    pngbox.rounded_rect_png(card_png, cw, ch, max(8, ch // 5), "#0D0E11", 205)
+    extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(card_png)]
+    n = len(cards)
+    flts = [f"[{idx}:v]format=rgba,split={n}"
+            + "".join(f"[cch{k}]" for k in range(n))]
+    idx += 1
+    for k, cd in enumerate(cards):
+        x, y = cd["card"][0], cd["card"][1]
+        flts.append(f"[{cur}][cch{k}]overlay={x}:{y}:format=auto[cco{k}]")
+        cur = f"cco{k}"
+        lp = _PLAT_DIR / f"{cd['key']}.png"
+        lx, ly, lsz = cd["logo"]
+        extra_inputs += ["-loop", "1", "-i", str(lp)]
+        flts.append(f"[{idx}:v]scale={lsz}:{lsz}:flags=lanczos,format=rgba[clg{idx}]")
+        flts.append(f"[{cur}][clg{idx}]overlay={lx}:{ly}:format=auto[clo{idx}]")
+        cur = f"clo{idx}"
+        idx += 1
+    return flts, cur, idx
 
 
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
@@ -1411,16 +1442,11 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             idx += 1
             ubox = {"box_top": by2, "box_h": bh2, "box_w": bw2, "title": utitle}
         brand_ass = _uni_brand_items(_fmt_opts, clip, W, H, sx, sy, ubox, bg=str(uni_tpl))
-        # logo platform asli (PNG) di slot 2x2 bawah template
-        _uslots = [("youtube", 105, 1337), ("facebook", 600, 1337),
-                   ("instagram", 105, 1487), ("tiktok", 600, 1487)]
-        for k, lx, ly, lsz in _chan_logo_specs(_fmt_opts, W, H, 1080, 1920, 64, _uslots):
-            lp = _PLAT_DIR / f"{k}.png"
-            extra_inputs += ["-loop", "1", "-i", str(lp)]
-            parts.append(f"[{idx}:v]scale={lsz}:{lsz}:flags=lanczos,format=rgba[plg{idx}]")
-            parts.append(f"[{cur}][plg{idx}]overlay={lx}:{ly}:format=auto[pov{idx}]")
-            cur = f"pov{idx}"
-            idx += 1
+        # kartu + logo platform (PNG) per channel
+        _flts, cur, idx = _chan_card_filters(
+            _chan_cards(_fmt_opts, W, H, 1080, 1920, mode="uni"),
+            cur, idx, extra_inputs, work)
+        parts += _flts
         graph += ";" + ";".join(parts)
         base_label = cur
         wm_idx = idx
@@ -1487,24 +1513,13 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             base_label = "vln"
             wm_idx += 1
         brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode, bg=_bg_vid)
-        # logo platform asli (PNG) di posisi badge viral
-        if vmode == "land":
-            _dw, _dh = 1920, 1080
-            _vslots = [(k, 74 + i * 420 + 26, _dh - 40) for i, (k, *_r) in enumerate(_VF_SOC)]
-        elif vmode == "blur":
-            _dw, _dh = 1080, 1920
-            _vslots = [(k, dx + 26, (1330 if i < 2 else 1460) + 26)
-                       for i, (k, _l, _b, dx, _dy) in enumerate(_VF_SOC)]
-        else:
-            _dw, _dh = 1080, 1920
-            _vslots = [(k, dx + 26, dy + 26) for k, _l, _b, dx, dy in _VF_SOC]
-        for k, lx, ly, lsz in _chan_logo_specs(_fmt_opts, W, H, _dw, _dh, 56, _vslots):
-            lp = _PLAT_DIR / f"{k}.png"
-            extra_inputs += ["-loop", "1", "-i", str(lp)]
-            graph += (f";[{wm_idx}:v]scale={lsz}:{lsz}:flags=lanczos,format=rgba[plg{wm_idx}];"
-                      f"[{base_label}][plg{wm_idx}]overlay={lx}:{ly}:format=auto[pov{wm_idx}]")
-            base_label = f"pov{wm_idx}"
-            wm_idx += 1
+        # kartu + logo platform (PNG) per channel
+        _dw, _dh = (1920, 1080) if vmode == "land" else (1080, 1920)
+        _flts, base_label, wm_idx = _chan_card_filters(
+            _chan_cards(_fmt_opts, W, H, _dw, _dh, mode="viral", vmode=vmode),
+            base_label, wm_idx, extra_inputs, work)
+        if _flts:
+            graph += ";" + ";".join(_flts)
     if wm.get("mode") == "image" and wm.get("image") and Path(wm["image"]).exists():
         ww = even(W * float(wm.get("size", 0.18)))
         op = max(0.05, min(1.0, float(wm.get("opacity", 0.85))))
