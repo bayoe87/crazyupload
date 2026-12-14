@@ -1329,31 +1329,21 @@ def _chan_cards(opts, W, H, dw, dh, mode="uni", vmode="std"):
                      int(round((cy - logo_sz / 2) * sy)),
                      max(8, int(round(logo_sz * min(sx, sy))))),
             "text": (int(round((bx + txt_dx) * sx)), int(round(cy * sy))),
-            "fs_max": int(round(bh * sy * 0.56)),
+            "fs_max": int(round(84 * fy)),
             "drect": (bx, by, bw, bh),
         })
     return out
 
 
 def _chan_card_filters(cards, cur, idx, extra_inputs, work):
-    """Filter overlay kartu gelap + logo PNG per channel.
+    """Filter overlay logo PNG per channel (tanpa kartu background).
 
     Return (list_filter, label_baru, idx_baru). cards dari _chan_cards.
     """
     if not cards:
         return [], cur, idx
-    cw, ch = cards[0]["card"][2], cards[0]["card"][3]
-    card_png = work / "chan_card.png"
-    pngbox.rounded_rect_png(card_png, cw, ch, max(10, int(ch * 0.30)), "#10141D", 190)
-    extra_inputs += ["-loop", "1", "-framerate", "30", "-i", str(card_png)]
-    n = len(cards)
-    flts = [f"[{idx}:v]format=rgba,split={n}"
-            + "".join(f"[cch{k}]" for k in range(n))]
-    idx += 1
-    for k, cd in enumerate(cards):
-        x, y = cd["card"][0], cd["card"][1]
-        flts.append(f"[{cur}][cch{k}]overlay={x}:{y}:format=auto[cco{k}]")
-        cur = f"cco{k}"
+    flts = []
+    for cd in cards:
         lp = _PLAT_DIR / f"{cd['key']}.png"
         lx, ly, lsz = cd["logo"]
         extra_inputs += ["-loop", "1", "-i", str(lp)]
