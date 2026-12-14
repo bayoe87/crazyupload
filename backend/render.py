@@ -1007,15 +1007,20 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             ccx, ccy = 80, 76
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur" else (56, 100))
         tx = W // 2  # blok kredit channel sumber di-center horizontal
+        an_c = 8
+        if mode == "std":
+            # Face 9:16: kredit sumber rata kanan atas (logo kreator di kiri)
+            tx = W - int(round(64 * sx))
+            an_c = 9
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
         luma_c = (_region_luma(grid, dw, dh, tx / sx + 4, ty1 - 16, 620, 34) if grid else None)
         luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
-        items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": 8,
+        items.append({"text": "Watch Full Video", "x": tx, "y": int(ty1 * sy), "an": an_c,
                       "style": "BrandSm",
                       "tags": (f"\\fnPoppins ExtraBold\\fs{max(12, int(36 * fy))}&"
                                + _chan_tags(luma_c, fy, force=fcol or "#FFFF00") + "\\i1")})
         fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
-        items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": 8,
+        items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": an_c,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or "#FFFF00")})
@@ -1043,7 +1048,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             gsplit = max(0.25, min(0.60, gsplit))
             ty, bw_d = gsplit * dh, 960           # judul tepat di garis tengah facecam/gameplay
         else:
-            ty, bw_d = 915, 960                   # tengah layar mode biasa
+            ty, bw_d = 700, 960                   # di atas tengah (face916)
         bw = bw_d * sx
         while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
             tsize = int(tsize * 0.9)
@@ -1522,8 +1527,9 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             tpad = max(2, int(round((44 if vmode == "blur" else 36 if vmode == "land" else 40)
                                     * (H / (1080 if vmode == "land" else 1920.0)))))
             extra_inputs += ["-loop", "1", "-i", str(logo)]
+            _lox = lpad if vmode == "std" else f"W-w-{lpad}"
             graph += (f";[{wm_idx}:v]scale={lw}:-2:flags=lanczos,format=rgba[vlg];"
-                      f"[{base_label}][vlg]overlay=W-w-{lpad}:{tpad}:format=auto[vln]")
+                      f"[{base_label}][vlg]overlay={_lox}:{tpad}:format=auto[vln]")
             base_label = "vln"
             wm_idx += 1
         brand_ass = _viral_brand_items(_fmt_opts, clip, W, H, mode=vmode, bg=_bg_vid)
