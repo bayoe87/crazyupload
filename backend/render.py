@@ -299,7 +299,7 @@ def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gamin
         dim = shot["dim"]
         return (f"[0:v]split=2[bg][fg];"
                 f"[bg]scale={LW}:{LH}:force_original_aspect_ratio=increase,crop={LW}:{LH},boxblur={radius}:2,drawbox=0:0:iw:ih:color=black@{dim}:t=fill[bgb];"
-                f"[fg]{fit}[fgs];[bgb][fgs]overlay=(LW-w)/2:(LH-h)*{y},setsar=1[base]"), None
+                f"[fg]{fit}[fgs];[bgb][fgs]overlay=(W-w)/2:(H-h)*{y},setsar=1[base]"), None
 
 
 
@@ -1054,7 +1054,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     # semua nama channel: kuning 80px bold di dalam kartu gelap
     # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
-    for cd in _chan_cards(opts, W, H, dw, dh, mode="viral", vmode=vmode):
+    for cd in _chan_cards(opts, W, H, dw, dh, mode="viral", vmode=mode):
         t = cd["name"]
         bx, by, bw, bh = cd["drect"]
         luma = (_region_luma(grid, dw, dh, bx + 8, by + 8, bw - 16, bh - 16)
