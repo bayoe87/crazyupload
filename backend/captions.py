@@ -232,6 +232,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     segments: daftar segmen sumber [(src_s, src_e), ...] untuk mode Hook 5 detik di depan.
     """
     st = {**DEFAULT_STYLE, **(style or {})}
+    st["box"] = 0  # semua overlay/kotak latar subtitle dinonaktifkan global
     overrides = overrides or {}
     scale = height / 1920
     if width > height:  # landscape: caption relatif ke tinggi lebih kecil
