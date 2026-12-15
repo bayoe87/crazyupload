@@ -1022,6 +1022,8 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         fs_n = _src_fs(opts, chan.upper(), 700, dh, fy)
         if mode == "std":
             fs_n = min(fs_n, int(round(44 * fy)))  # sama dgn ukuran nama platform
+        elif mode == "gaming":
+            fs_n = min(fs_n, int(round(40 * fy)))  # nama channel sumber lebih kecil
         items.append({"text": chan.upper(), "x": tx, "y": int(ty2 * sy), "an": an_c,
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
@@ -1038,16 +1040,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         tsize = max(40, min(260, int(round((usz or 162) * fy))))
         # posisi & lebar judul per mode (koordinat desain)
         if land:
-            ty, bw_d = 0.42 * dh, 1500            # di atas tengah (pusat ~42%)
+            ty, bw_d = 0.16 * dh, 1500            # paling atas tengah
         elif mode == "blur":
             ty, bw_d = 405, 940                   # area blur atas 210-600
         elif mode == "gaming":
-            try:
-                gsplit = float(clip.get("gaming_split") or 0.50)
-            except (TypeError, ValueError):
-                gsplit = 0.50
-            gsplit = max(0.25, min(0.60, gsplit))
-            ty, bw_d = (gsplit - 0.10) * dh, 960  # di atas tengah, tepat di atas garis facecam/gameplay
+            ty, bw_d = 0.15 * dh, 960             # paling atas tengah
         else:
             ty, bw_d = 140, 960                   # tengah atas, posisi bekas kredit (face916)
         bw = bw_d * sx
