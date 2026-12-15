@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('klipku', {
   showItem: (p) => ipcRenderer.invoke('shell:showItem', p),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   pickVideo: () => ipcRenderer.invoke('dialog:pickVideo'),
+  pickMedia: () => ipcRenderer.invoke('dialog:pickMedia'),
   readClipboard: () => ipcRenderer.invoke('clipboard:readText'),
   pickFolder: () => ipcRenderer.invoke('dialog:pickFolder'),
   pickImage: () => ipcRenderer.invoke('dialog:pickImage'),

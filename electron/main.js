@@ -136,6 +136,13 @@ ipcMain.handle('dialog:pickVideo', async () => {
   });
   return r.canceled ? null : r.filePaths[0];
 });
+ipcMain.handle('dialog:pickMedia', async () => {
+  const r = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [{ name: 'Media', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v', 'avi', 'png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif'] }],
+  });
+  return r.canceled ? null : r.filePaths[0];
+});
 ipcMain.handle('dialog:pickImage', async () => {
   const r = await dialog.showOpenDialog({
     properties: ['openFile'],

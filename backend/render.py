@@ -12,7 +12,7 @@ import brand
 import pngbox
 import tracking
 from captions import ass_color, build_ass
-from config import CUSTOM_FONTS, DATA, FFPROBE, FFMPEG, FONTS, NO_WINDOW
+from config import CUSTOM_FONTS, DATA, FFPROBE, FFMPEG, FONTS, NO_WINDOW, YUNET
 from proc import replace_file
 
 SIZES = {
@@ -273,14 +273,15 @@ def _ext_probe(path):
     """Probe ringan video eksternal (tanpa syarat audio) -> dict w/h/fps/dur."""
     import subprocess
     p = subprocess.run(
-        [str(FFPROBE), "-v", "error", "-select_streams", "v:0",
-         "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+        [str(FFPROBE), "-v", "error",
+         "-show_entries", "stream=codec_type,width,height,r_frame_rate:format=duration",
          "-of", "json", str(path)],
         capture_output=True, creationflags=NO_WINDOW)
     if p.returncode != 0:
         raise RuntimeError("Video facecam tidak bisa dibaca")
     info = json.loads(p.stdout or "{}")
-    v = next((s for s in info.get("streams", []) if s.get("width")), None)
+    streams = info.get("streams", [])
+    v = next((s for s in streams if s.get("width")), None)
     if not v:
         raise RuntimeError("Video facecam tidak punya stream video")
     num, den = (v.get("r_frame_rate") or "30/1").split("/")
@@ -289,12 +290,36 @@ def _ext_probe(path):
     except (TypeError, ValueError):
         dur = 0.0
     return {"w": int(v["width"]), "h": int(v["height"]),
-            "fps": float(num) / float(den or 1), "dur": dur}
+            "fps": float(num) / float(den or 1), "dur": dur,
+            "has_audio": any(s.get("codec_type") == "audio" for s in streams)}
+
+
+_IMG_EXT = {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif"}
+
+
+def _ext_image_fc(path, w, h):
+    """Deteksi wajah di gambar statis -> fc ternormalisasi (cx,cy,w,h); None bila tak ada."""
+    try:
+        import cv2
+        import numpy as np
+        img = cv2.imdecode(np.fromfile(str(path), dtype=np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return None
+        ih, iw = img.shape[:2]
+        det = cv2.FaceDetectorYN.create(str(YUNET), "", (iw, ih), tracking.MIN_SCORE, 0.3, 50)
+        _, faces = det.detect(img)
+        if faces is None or len(faces) == 0:
+            return None
+        f = max(faces, key=lambda r: (r[2] - r[0]) * (r[3] - r[1]))
+        x, y, bw, bh = f
+        return {"cx": (x + bw / 2) / iw, "cy": (y + bh / 2) / ih, "w": bw / iw, "h": bh / ih}
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def _ext_facecam(path, need_s, job):
-    """Video facecam gaming eksternal: probe + analisis wajah (di-cache per file).
-    Return {"path","w","h","fc"} — fc=None -> crop tengah."""
+    """Video/gambar facecam gaming eksternal: probe + analisis wajah (di-cache per file).
+    Return {"path","w","h","dur","fc","kind","has_audio"} — fc=None -> crop tengah."""
     import hashlib
     import subprocess  # noqa: F401  (dipakai _ext_probe)
     p = Path(path)
@@ -309,28 +334,34 @@ def _ext_facecam(path, need_s, job):
         except Exception:  # noqa: BLE001
             meta = None
     if meta is None:
+        is_img = p.suffix.lower() in _IMG_EXT
         pr = _ext_probe(p)
-        # analisis wajah: agregat track wajah dominan di seluruh video terpakai
-        res = tracking.analyze(str(p), 0.0, min(max(1.0, pr["dur"] or need_s), need_s, 90.0),
-                               pr["w"], pr["h"], job, pr["fps"] or 30.0)
-        best = None
-        for sh in (res.get("shots") or []):
-            for tr in (sh.get("tracks") or []):
-                score = float(tr.get("presence") or 0) * float(tr.get("w") or 0)
-                if best is None or score > best[0]:
-                    best = (score, tr)
-        fc = None
-        if best:
-            tr = best[1]
-            fc = {"cx": tr["cx"], "cy": tr["cy"], "w": tr["w"], "h": tr["h"]}
-        meta = {**pr, "fc": fc}
+        if is_img:
+            meta = {**pr, "kind": "image", "dur": max(1.0, need_s),
+                    "fc": _ext_image_fc(p, pr["w"], pr["h"])}
+        else:
+            # analisis wajah: agregat track wajah dominan di seluruh video terpakai
+            res = tracking.analyze(str(p), 0.0, min(max(1.0, pr["dur"] or need_s), need_s, 90.0),
+                                   pr["w"], pr["h"], job, pr["fps"] or 30.0)
+            best = None
+            for sh in (res.get("shots") or []):
+                for tr in (sh.get("tracks") or []):
+                    score = float(tr.get("presence") or 0) * float(tr.get("w") or 0)
+                    if best is None or score > best[0]:
+                        best = (score, tr)
+            fc = None
+            if best:
+                tr = best[1]
+                fc = {"cx": tr["cx"], "cy": tr["cy"], "w": tr["w"], "h": tr["h"]}
+            meta = {**pr, "kind": "video", "fc": fc}
         try:
             cdir.mkdir(parents=True, exist_ok=True)
             cfile.write_text(json.dumps(meta), encoding="utf-8")
         except OSError:
             pass
     return {"path": str(p), "w": meta["w"], "h": meta["h"], "dur": meta.get("dur") or 0.0,
-            "fc": meta.get("fc")}
+            "fc": meta.get("fc"), "kind": meta.get("kind") or "video",
+            "has_audio": bool(meta.get("has_audio"))}
 
 
 def _gaming_layout(seg, sw, sh, W, H, split, gc, ext=None):
@@ -1772,10 +1803,10 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
     multi = len(segs) >= 2
     framing = json.loads(clip.get("format_options") or "{}").get(fmt)
     dur = sum(max(0.0, e - s) for s, e in segs)
-    # Gaming + video facecam eksternal: probe & analisis wajah (cached)
+    # Gaming + media facecam eksternal: probe & analisis wajah (cached)
     ext = None
     if fmt == "gaming916" and framing:
-        _ev = str(framing.get("facecam_video") or "").strip()
+        _ev = str(framing.get("facecam_video") or framing.get("facecam_image") or "").strip()
         if _ev and Path(_ev).is_file():
             ext = _ext_facecam(_ev, dur, job)
     graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.50), analysis, gc, framing, ext)
@@ -1794,14 +1825,19 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
             input_args.extend(["-ss", f"{ss:.3f}", "-t", f"{d:.3f}", "-i", src])
             acc += d
         if ext is not None:
-            # input video ext SETELAH semua input sumber: index n+k untuk segmen k
+            # input media ext SETELAH semua input sumber: index n+k untuk segmen k
             acc = 0.0
             _ed = max(0.1, ext.get("dur") or dur)
             for k, (ss, se) in enumerate(segs):
                 d = max(0.2, se - ss)
                 es = (acc / max(dur, 0.1) * _ed) % _ed
-                input_args.extend(["-stream_loop", "-1", "-ss", f"{es:.3f}", "-t", f"{d:.3f}", "-i", ext["path"]])
+                if ext.get("kind") == "image":
+                    input_args.extend(["-loop", "1", "-framerate", "30", "-t", f"{d:.3f}", "-i", ext["path"]])
+                else:
+                    input_args.extend(["-stream_loop", "-1", "-ss", f"{es:.3f}", "-t", f"{d:.3f}", "-i", ext["path"]])
                 acc += d
+        for k, (ss, se) in enumerate(segs):
+            d = max(0.2, se - ss)
             pre.append(f"[{k}:v]setpts=PTS-STARTPTS[sv{k}]")
             af = ["asetpts=PTS-STARTPTS"]
             if d > 0.08:
@@ -1810,9 +1846,23 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
                 if k < n - 1:
                     af.append(f"afade=t=out:st={max(0.0, d - 0.02):.3f}:d=0.02")
             pre.append(f"[{k}:a:0]{','.join(af)}[sa{k}]")
+        # Opsi suara dari media facecam (atas): audio diambil dari input ext n+k
+        ext_audio = bool(ext is not None and ext.get("has_audio")
+                         and (framing or {}).get("audio_top"))
+        if ext_audio:
+            for k, (ss, se) in enumerate(segs):
+                d = max(0.2, se - ss)
+                af = ["asetpts=PTS-STARTPTS"]
+                if d > 0.08:
+                    if k > 0:
+                        af.append("afade=t=in:st=0:d=0.02")
+                    if k < n - 1:
+                        af.append(f"afade=t=out:st={max(0.0, d - 0.02):.3f}:d=0.02")
+                pre.append(f"[{n + k}:a:0]{','.join(af)}[sea{k}]")
         # Transisi halus antar segmen (hook 5 dtk -> video utama, kompilasi):
         # xfade fade 0.4 dtk untuk video + acrossfade untuk audio.
         xd = min(0.4, min(durs) * 0.45) if durs else 0.0
+        alab = (lambda k: f"sea{k}") if ext_audio else (lambda k: f"sa{k}")
         if xd > 0.08:
             chain = []
             off = durs[0] - xd
@@ -1822,12 +1872,12 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
                 off += durs[k] - xd
             achain = []
             for k in range(1, n):
-                aprev = "sa0" if k == 1 else f"xa{k - 1}"
-                achain.append(f"[{aprev}][sa{k}]acrossfade=d={xd:.2f}:c1=tri:c2=tri[xa{k}]")
+                aprev = alab(0) if k == 1 else f"xa{k - 1}"
+                achain.append(f"[{aprev}][{alab(k)}]acrossfade=d={xd:.2f}:c1=tri:c2=tri[xa{k}]")
             tail = (";" + ";".join(chain + achain)
                     + f";[xv{n - 1}]null[rawv];[xa{n - 1}]anull[aout];")
         else:
-            tail = ("".join(f"[sv{k}][sa{k}]" for k in range(n))
+            tail = ("".join(f"[sv{k}][{alab(k)}]" for k in range(n))
                     + f"concat=n={n}:v=1:a=1[rawv][aout];")
         prefix = ";".join(pre) + ";" + tail
         graph = prefix + graph.replace("[0:v]", "[rawv]", 1)
@@ -1835,11 +1885,17 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         wm_idx = n + (n if ext is not None else 0)
     else:
         ss, se = segs[0]
-        input_args = ["-ss", f"{ss:.3f}", "-t", f"{max(0.2, se - ss):.3f}", "-i", src]
+        d = max(0.2, se - ss)
+        input_args = ["-ss", f"{ss:.3f}", "-t", f"{d:.3f}", "-i", src]
         if ext is not None:
-            _ed = max(0.1, ext.get("dur") or dur)
-            input_args += ["-stream_loop", "-1", "-t", f"{max(0.2, se - ss):.3f}", "-i", ext["path"]]
-        audio_map = "0:a:0"
+            if ext.get("kind") == "image":
+                input_args += ["-loop", "1", "-framerate", "30", "-t", f"{d:.3f}", "-i", ext["path"]]
+            else:
+                _ed = max(0.1, ext.get("dur") or dur)
+                input_args += ["-stream_loop", "-1", "-t", f"{d:.3f}", "-i", ext["path"]]
+        audio_top = bool(ext is not None and ext.get("has_audio")
+                         and (framing or {}).get("audio_top"))
+        audio_map = "1:a:0?" if audio_top else "0:a:0"
         wm_idx = 2 if ext is not None else 1
 
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
@@ -1881,7 +1937,7 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
     _tot = sum(max(0.0, e - s) for s, e in segs)
     ext = None
     if fmt == "gaming916" and framing:
-        _ev = str(framing.get("facecam_video") or "").strip()
+        _ev = str(framing.get("facecam_video") or framing.get("facecam_image") or "").strip()
         if _ev and Path(_ev).is_file():
             ext = _ext_facecam(_ev, _tot, job)
     graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, split, analysis, gc, framing, ext)
@@ -1893,9 +1949,12 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
     graph = graph.replace("[0:v]", f"[0:v]{source},", 1)
     ext_args = []
     if ext is not None:
-        _ed = max(0.1, ext.get("dur") or _tot)
-        _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
-        ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
+        if ext.get("kind") == "image":
+            ext_args = ["-loop", "1", "-framerate", "30", "-i", ext["path"]]
+        else:
+            _ed = max(0.1, ext.get("dur") or _tot)
+            _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
+            ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
     graph, extra = overlay_graph(graph, 2 if ext is not None else 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
                                  preview=True, src_w=src_w, src_h=src_h, src_path=src)
     out = work / "preview.jpg"

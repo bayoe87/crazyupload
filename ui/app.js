@@ -1739,7 +1739,7 @@ const EDT = {
   format: 'template916', face: true, subs: true, styleId: null,
   uniTpl: '', uniTpls: [], customStyleId: null,
   hookSec: 3, trans: 'fade', sound: 'none',
-  people: 'auto', blurLv: 20, gameSwap: false, fcVideo: '',
+  people: 'auto', blurLv: 20, gameSwap: false, fcVideo: '', fcAudioTop: false,
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
@@ -1760,6 +1760,8 @@ function edtFcVideoSyncUI() {
   if (nm) nm.textContent = EDT.fcVideo ? String(EDT.fcVideo).split(/[\\/]/).pop() : 'dari video sumber';
   const cl = $('edt-fcvideo-clear');
   if (cl) cl.classList.toggle('hidden', !EDT.fcVideo);
+  const ar = $('edt-fcaudio-row');
+  if (ar) ar.classList.toggle('hidden', !EDT.fcVideo);
 }
 function edtFcVideoApply(path) {
   EDT.fcVideo = path || '';
@@ -2127,7 +2129,13 @@ async function edtLoadPreviewVideo() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    if (fmt === 'gaming916') { if (EDT.fcVideo) cur.facecam_video = EDT.fcVideo; else delete cur.facecam_video; }
+    if (fmt === 'gaming916') {
+      const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
+      if (EDT.fcVideo && _isImg) { cur.facecam_image = EDT.fcVideo; delete cur.facecam_video; }
+      else if (EDT.fcVideo) { cur.facecam_video = EDT.fcVideo; delete cur.facecam_image; }
+      else { delete cur.facecam_video; delete cur.facecam_image; }
+      if (EDT.fcVideo) cur.audio_top = !!EDT.fcAudioTop; else delete cur.audio_top;
+    }
     edtFoApplyLogo(cur);
     const ch = edtChannelsAll();
     const off = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
@@ -2312,16 +2320,18 @@ for (const k of EDT_CHAN_KEYS) {
     try {
       let p = null;
       if (isWeb) {
-        const f = await pickBrowserFile('video/*,.mp4,.mov,.mkv,.webm,.m4v,.avi');
+        const f = await pickBrowserFile('video/*,image/*,.mp4,.mov,.mkv,.webm,.m4v,.avi,.png,.jpg,.jpeg,.webp,.bmp,.gif');
         if (f) p = (await uploadFile('asset', f)).path;
       } else {
-        p = await K.pickVideo();
+        p = (K.pickMedia ? await K.pickMedia() : await K.pickVideo());
       }
       if (p) edtFcVideoApply(p);
     } catch (e) { toast(e.message, true); }
   });
   const fcl = $('edt-fcvideo-clear');
   if (fcl) fcl.addEventListener('click', () => edtFcVideoApply(''));
+  const fat = $('edt-fcaudio-top');
+  if (fat) fat.addEventListener('change', () => { EDT.fcAudioTop = fat.checked; edtPreviewSync(); });
 }
 function edtSegPick(id, fn) {
   const box = $(id);
@@ -3067,6 +3077,7 @@ function edtCollectState() {
     logo_path: EDT.logoPath || '',
     logo_size: EDT.logoSize || 0,
     fc_video: EDT.fcVideo || '',
+    fc_audio_top: !!EDT.fcAudioTop,
     result_clip: c && c.status === 'done' ? c.id : null,
   };
   // gambar wajah live (dataURL kanvas) dikirim terpisah agar tersimpan sbg PNG di disk
@@ -3170,6 +3181,7 @@ async function edtMaybeRestore() {
     document.querySelectorAll('.edt-ch-on').forEach((cb) => { cb.checked = !EDT.chanOff[cb.dataset.k]; });
     if (d.logo_path) edtLogoApply(d.logo_path, d.logo_size || EDT.logoSize);
     if (d.fc_video != null) { EDT.fcVideo = d.fc_video || ''; edtFcVideoSyncUI(); }
+    if (d.fc_audio_top != null) { EDT.fcAudioTop = !!d.fc_audio_top; const at = $('edt-fcaudio-top'); if (at) at.checked = EDT.fcAudioTop; }
     edtChannelSync();
     EDT.genTitle = d.gen_title || null;
     if (d.th_pos) EDT.thPos = d.th_pos;
@@ -3229,7 +3241,13 @@ async function edtRenderCombined() {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    if (fmt === 'gaming916') { if (EDT.fcVideo) cur.facecam_video = EDT.fcVideo; else delete cur.facecam_video; }
+    if (fmt === 'gaming916') {
+      const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
+      if (EDT.fcVideo && _isImg) { cur.facecam_image = EDT.fcVideo; delete cur.facecam_video; }
+      else if (EDT.fcVideo) { cur.facecam_video = EDT.fcVideo; delete cur.facecam_image; }
+      else { delete cur.facecam_video; delete cur.facecam_image; }
+      if (EDT.fcVideo) cur.audio_top = !!EDT.fcAudioTop; else delete cur.audio_top;
+    }
     edtFoApplyLogo(cur);
     const ch = edtChannelsAll();
     const choff = EDT_CHAN_KEYS.filter((k) => EDT.chanOff[k]);
@@ -3417,7 +3435,13 @@ async function edtSave(render) {
     }
     if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
-    if (fmt === 'gaming916') { if (EDT.fcVideo) cur.facecam_video = EDT.fcVideo; else delete cur.facecam_video; }
+    if (fmt === 'gaming916') {
+      const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
+      if (EDT.fcVideo && _isImg) { cur.facecam_image = EDT.fcVideo; delete cur.facecam_video; }
+      else if (EDT.fcVideo) { cur.facecam_video = EDT.fcVideo; delete cur.facecam_image; }
+      else { delete cur.facecam_video; delete cur.facecam_image; }
+      if (EDT.fcVideo) cur.audio_top = !!EDT.fcAudioTop; else delete cur.audio_top;
+    }
     edtFoApplyLogo(cur);
     fo[fmt] = cur;
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
