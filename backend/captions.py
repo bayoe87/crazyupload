@@ -59,18 +59,16 @@ def group_words(words, max_words, max_chars=64):
     return groups
 
 
-def _caption_breaks(texts):
-    """Indeks kata yang memulai baris baru — maksimal 2 baris, ±32 huruf/baris.
-    Bila total teks >64 huruf, batas per baris dilonggarkan secukupnya agar
-    tetap muat 2 baris (kata tidak pernah terpotong)."""
-    total = sum(len(t) for t in texts) + max(0, len(texts) - 1)
-    cpl = 32 if total <= 64 else max(32, -(-total // 2))
+def _caption_breaks(texts, cpl=32, max_lines=2):
+    """Indeks kata yang memulai baris baru — maks max_lines baris, ±cpl huruf/baris.
+    cpl adaptif mengikuti ukuran font (font besar -> baris lebih pendek) agar
+    ukuran font benar-benar terlihat tanpa shrink proporsional."""
     breaks = set()
     line_len = 0
     lines = 1
     for i, t in enumerate(texts):
         need = len(t) + (1 if line_len else 0)
-        if line_len and line_len + need > cpl and lines < 2:
+        if line_len and line_len + need > cpl and lines < max_lines:
             breaks.add(i)
             lines += 1
             line_len = len(t)
@@ -194,6 +192,12 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         offset = 0.0
         # pemecahan layar: 3-6 kata per grup, maks ~64 karakter (2 baris)
         max_w = max(3, min(6, int(st["words_per_line"] or 4)))
+        # Karakter per baris adaptif mengikuti ukuran font: font besar -> baris
+        # lebih pendek. Tanpa ini, auto-shrink di bawah menetralkan selisih ukuran
+        # (font 100 vs 200 menghasilkan tinggi yang sama karena shrink ∝ 1/size).
+        cpl = min(32, max(10, int(width * 0.84 / max(1.0, size * 0.55))))
+        max_lines = 4 if cpl < 14 else (3 if cpl < 20 else 2)
+        max_chars = max(16, min(64, cpl * max_lines))
         big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
         prev_cap_end = 0.0  # jaga: tidak ada 2 subtitle tampil bersamaan
 
@@ -239,14 +243,14 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                     "s": offset + (max(w["s"], seg_s) - seg_s),
                     "e": offset + (min(w["e"], seg_e) - seg_s),
                 })
-            groups = group_words(sel, max_w)
+            groups = group_words(sel, max_w, max_chars)
             seg_end_out = offset + seg_dur
             for gi, g in enumerate(groups):
                 g_end = g[-1]["e"]
                 nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
                 hold = min(nxt_start, g_end + 0.4, seg_end_out)
                 texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
-                breaks = _caption_breaks(texts)
+                breaks = _caption_breaks(texts, cpl, max_lines)
                 # Font menyusut otomatis bila baris terpanjang melebihi 84% lebar
                 lens, cur_len = [], 0
                 for i, t in enumerate(texts):
