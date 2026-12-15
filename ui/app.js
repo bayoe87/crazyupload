@@ -2522,9 +2522,6 @@ function edtPresetsRender() {
   const box = $('edt-presets');
   if (!box) return;
   box.innerHTML = '';
-  const cur = STYLES.find((x) => x.id === EDT.styleId);
-  const nm = $('edt-style-name');
-  if (nm) nm.textContent = cur ? cur.name : 'Pilih Gaya';
   // Preset otomatis "Edit HH:MM" (hasil override font/ukuran/warna) tidak ditampilkan
   // sebagai kotak — perubahannya cukup terlihat di preview & video.
   for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
@@ -2599,6 +2596,7 @@ function edtSubMetricsFetch(sig) {
         caption_style_id: EDT.customStyleId || EDT.styleId,
         timestamp: 0, seconds: edtClipDurS(c),
         style_patch: {
+          font_family: f || base.font_family,
           font_size: Math.min(200, Math.max(20, sIn || base.font_size || 48)),
           words_per_line: base.words_per_line || 3,
           uppercase: base.uppercase ?? 1,
@@ -2613,6 +2611,23 @@ function edtSubMetricsFetch(sig) {
   }, 250);
 }
 
+// Tiru caption_style_for backend: format viral memaksa look untuk preset
+// bawaan (putih/outline tipis/posisi tetap); style kustom & Impact/Pill verbatim.
+function edtCapEff(st, fmt) {
+  const s = { ...st };
+  if (fmt === 'template916') {
+    s.position_y = Math.max(0.45, (st.position_y ?? 0.70) - 0.04);
+  } else if (['face916', 'blurbg916', 'gaming916', 'landscape'].includes(fmt)) {
+    const verbatim = ['builtin-impact', 'builtin-pill'].includes(st.id) || !st.builtin;
+    if (!verbatim) {
+      s.color = '#FFFFFF'; s.outline_color = '#000000';
+      s.outline_px = Math.min(3, st.outline_px || 3);
+      s.position_y = 0.64;
+    }
+  }
+  return s;
+}
+
 function edtSubPreview() {
   const box = $('edt-sub-preview-in');
   if (!box) return;
@@ -2623,16 +2638,28 @@ function edtSubPreview() {
   const c = (($('edt-sub-color') && $('edt-sub-color').value) || base.color || '#FFFFFF').toLowerCase();
   const pv = parseInt(($('edt-sub-pos') || {}).value, 10);
   const posY = Number.isFinite(pv) ? pv / 100 : (base.position_y ?? 0.7);
-  // Aspect frame mengikuti format output; tinggi frame -> skala font sama
-  // seperti render (font_size pada tinggi desain 1920).
-  box.className = `edt-subprev-in ${(EDT_FMT_CLS[EDT.format] || 'f-face')}`;
-  // Samakan tinggi frame preview dengan tinggi frame video yang tampil,
-  // sehingga ukuran font di kotak = ukuran font di layar video (pixel-perfect).
+  // Style efektif = apa yang backend pakai (termasuk override input &
+  // pemaksaan format viral) supaya kotak = frame output persis.
+  const dirtyBasic = (f && f !== base.font_family) || (s && s !== base.font_size) ||
+    (c && c !== String(base.color).toLowerCase()) ||
+    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 || !!EDT.customStyleId;
+  const eff = edtCapEff({ ...base, builtin: dirtyBasic ? 0 : base.builtin,
+    color: c || base.color, position_y: posY }, EDT.format);
+  const fcls = EDT_FMT_CLS[EDT.format] || 'f-face';
+  box.className = `edt-subprev-in ${fcls}`;
+  // Ukuran frame = tinggi video player dengan rasio format tetap — dihitung
+  // eksplisit (bukan aspect-ratio + max-width) agar tidak pernah distorsi.
   const vf = $('edt-frame');
   const vh = (vf && vf.clientHeight) || 300;
-  box.style.height = `${vh}px`;
+  const ratio = fcls === 'f-land' ? 16 / 9 : (fcls === 'f-square' ? 1 : 9 / 16);
+  const wrapW = (box.parentElement && box.parentElement.clientWidth) || 320;
+  let fh = Math.min(vh, wrapW / ratio);
+  let fw = fh * ratio;
+  box.style.height = `${Math.round(fh)}px`;
+  box.style.width = `${Math.round(fw)}px`;
+  box.style.aspectRatio = 'auto';
   const c2 = edtActive();
-  const sig = [c2 && c2.id, EDT.format, s, EDT.styleId, EDT.customStyleId].join('|');
+  const sig = [c2 && c2.id, EDT.format, s, f, EDT.styleId, EDT.customStyleId].join('|');
   let vp;
   if (_edtCapMetric && _edtCapMetric.sig === sig) {
     vp = { px: _edtCapMetric.px, pH: _edtCapMetric.h };
@@ -2640,26 +2667,26 @@ function edtSubPreview() {
     vp = edtSubVideoPx(s, EDT.format);  // estimasi lokal sampai metrik tiba
     edtSubMetricsFetch(sig);
   }
-  const fs = Math.max(4, Math.round(vp.px * vh / vp.pH));
+  const fs = Math.max(4, Math.round(vp.px * fh / vp.pH));
   const line = el('span', {},
     'Kata ',
-    el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
+    el('span', { style: `color:${eff.highlight_color || '#FFD34D'}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
     ' selalu terlihat');
   const sample = el('span', { class: 'spv-pos' }, line);
   Object.assign(sample.style, {
-    fontFamily: `"${f}"`, fontSize: `${fs}px`, color: c,
-    fontWeight: base.bold ? '700' : '400',
-    textTransform: base.uppercase ? 'uppercase' : 'none',
+    fontFamily: `"${f}"`, fontSize: `${fs}px`, color: eff.color || '#FFFFFF',
+    fontWeight: eff.bold ? '700' : '400',
+    textTransform: eff.uppercase ? 'uppercase' : 'none',
     lineHeight: '1.25',
-    top: `${Math.round(posY * 100)}%`,
+    top: `${Math.round((eff.position_y ?? 0.7) * 100)}%`,
   });
-  if (base.box) {
-    sample.style.background = base.outline_color || '#000';
+  if (eff.box) {
+    sample.style.background = eff.outline_color || '#000';
     sample.style.padding = `${Math.max(1, Math.round(fs * 0.08))}px ${Math.max(3, Math.round(fs * 0.22))}px`;
     sample.style.borderRadius = '4px';
   } else {
-    const ow = Math.max(0.5, Math.round(((base.outline_px || 2) * fs / Math.max(1, s)) * 10) / 10);
-    sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
+    const ow = Math.max(0.5, Math.round(((eff.outline_px || 2) * fs / Math.max(1, s)) * 10) / 10);
+    sample.style.webkitTextStroke = `${ow}px ${eff.outline_color || '#000'}`;
     sample.style.paintOrder = 'stroke fill';
   }
   const lsIn = $('edt-sub-lspace');
@@ -2692,8 +2719,6 @@ function edtSubOptsSync(st) {
     if (em) { em.placeholder = st.emphasis_words || 'mis. keren, viral'; em.value = ''; }
     const ec = $('edt-sub-emphc');
     if (ec) ec.value = String(st.emphasis_color || '#FFD54F').toLowerCase();
-    const nm = $('edt-style-name');
-    if (nm) nm.textContent = st.name || 'Pilih Gaya';
   }
 }
 

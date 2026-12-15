@@ -3623,6 +3623,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-subprev-in {
   position: relative; flex: none; min-height: 0; width: auto; max-width: 100%;
   height: 280px; margin: auto; align-self: center; aspect-ratio: 9 / 16;
+  box-sizing: border-box;
   background: #3a3a3a; border-radius: 8px; overflow: hidden; display: block;
 }
 .edt-subprev-in.f-square { aspect-ratio: 1 / 1; }
