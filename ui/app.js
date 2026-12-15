@@ -2517,6 +2517,35 @@ function edtPresetsRender() {
   edtSubPreview();
 }
 
+// Tiru perhitungan build_ass backend: ukuran font efektif SETELAH auto-shrink
+// dan skala resolusi preview, supaya kotak preview = proporsi frame output.
+function edtSubVideoPx(s, fmt) {
+  const isLand = fmt === 'landscape' || fmt === 'original';
+  const pW = isLand ? 960 : 540;
+  const pH = isLand ? 540 : (fmt === 'square' ? 540 : 960);
+  const dH = fmt === 'square' ? 1080 : (isLand ? 1080 : 1920);
+  const scale = isLand ? (pH / 1080) * 0.75 : (pH / dH);
+  const size = Math.max(18, Math.round(s * scale));
+  const cpl = Math.min(32, Math.max(10, Math.floor(pW * 0.84 / Math.max(1, size * 0.55))));
+  const maxLines = cpl < 14 ? 4 : (cpl < 20 ? 3 : 2);
+  const words = 'Kata aktif selalu terlihat'.split(' ');
+  const breaks = new Set();
+  let lineLen = 0, lines = 1;
+  words.forEach((t, i) => {
+    const need = t.length + (lineLen ? 1 : 0);
+    if (lineLen && lineLen + need > cpl && lines < maxLines) { breaks.add(i); lines++; lineLen = t.length; }
+    else lineLen += need;
+  });
+  const lens = [];
+  let cur = 0;
+  words.forEach((t, i) => { if (breaks.has(i)) { lens.push(cur); cur = 0; } cur += t.length + (cur ? 1 : 0); });
+  lens.push(cur);
+  const maxlen = Math.max(...lens, 1);
+  const estW = maxlen * size * 0.55;
+  const shrink = estW <= pW * 0.84 ? 100 : Math.max(55, Math.floor(pW * 0.84 / estW * 100));
+  return { px: size * shrink / 100, pH };
+}
+
 function edtSubPreview() {
   const box = $('edt-sub-preview-in');
   if (!box) return;
@@ -2530,9 +2559,13 @@ function edtSubPreview() {
   // Aspect frame mengikuti format output; tinggi frame -> skala font sama
   // seperti render (font_size pada tinggi desain 1920).
   box.className = `edt-subprev-in ${(EDT_FMT_CLS[EDT.format] || 'f-face')}`;
-  const fh = box.clientHeight || 240;
-  const k = fh / 1920;
-  const fs = Math.max(6, Math.round(s * k));
+  // Samakan tinggi frame preview dengan tinggi frame video yang tampil,
+  // sehingga ukuran font di kotak = ukuran font di layar video (pixel-perfect).
+  const vf = $('edt-frame');
+  const vh = (vf && vf.clientHeight) || 300;
+  box.style.height = `${vh}px`;
+  const vp = edtSubVideoPx(s, EDT.format);
+  const fs = Math.max(4, Math.round(vp.px * vh / vp.pH));
   const line = el('span', {},
     'Kata ',
     el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
@@ -2550,7 +2583,7 @@ function edtSubPreview() {
     sample.style.padding = `${Math.max(1, Math.round(fs * 0.08))}px ${Math.max(3, Math.round(fs * 0.22))}px`;
     sample.style.borderRadius = '4px';
   } else {
-    const ow = Math.max(0.5, Math.round((base.outline_px || 2) * k * 10) / 10);
+    const ow = Math.max(0.5, Math.round(((base.outline_px || 2) * fs / Math.max(1, s)) * 10) / 10);
     sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
     sample.style.paintOrder = 'stroke fill';
   }
