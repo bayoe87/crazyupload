@@ -7299,6 +7299,11 @@ function thDraw916(ctx, W, H) {
 function thDraw() {
   const cv = $('th-canvas');
   if (!cv || !ED.clip) return;
+  // Selalu sinkronkan dimensi kanvas dengan rasio terpilih — tanpa ini
+  // kanvas bisa tertinggal 1280x720 (default HTML) sehingga gambar 9:16
+  // tergambar gepeng/lebar.
+  const _dim = TH_RATIOS[TH.ratio] || TH_RATIOS['916'];
+  if (cv.width !== _dim[0] || cv.height !== _dim[1]) { cv.width = _dim[0]; cv.height = _dim[1]; }
   const ctx = cv.getContext('2d');
   const W = cv.width, H = cv.height;
   ctx.clearRect(0, 0, W, H);
