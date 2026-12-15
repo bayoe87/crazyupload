@@ -1040,11 +1040,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         tsize = max(40, min(260, int(round((usz or 162) * fy))))
         # posisi & lebar judul per mode (koordinat desain)
         if land:
-            ty, bw_d = 0.16 * dh, 1500            # paling atas tengah
+            ty, bw_d = 0.10 * dh, 1500            # paling atas tengah
         elif mode == "blur":
             ty, bw_d = 405, 940                   # area blur atas 210-600
         elif mode == "gaming":
-            ty, bw_d = 0.15 * dh, 960             # paling atas tengah
+            ty, bw_d = 0.10 * dh, 960             # paling atas tengah
         else:
             ty, bw_d = 140, 960                   # tengah atas, posisi bekas kredit (face916)
         bw = bw_d * sx
