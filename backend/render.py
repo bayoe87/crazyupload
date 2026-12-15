@@ -47,21 +47,28 @@ def caption_style_for(fmt, style):
     Template Frame: angkat batas bawah subtitle ±4% agar tidak bersentuhan
     dengan UI akun/caption pada area aman bawah. Format layar penuh: subtitle
     putih solid, outline tipis, bold, posisi sepertiga bawah (zona aman,
-    tidak menutupi wajah). Style kustom (non-builtin) mengikuti nilainya.
+    tidak menutupi wajah) — hanya untuk preset bawaan. Style kustom dan gaya
+    Captions Gen (Impact/Pill) mengikuti nilai aslinya.
     Dipakai bersama oleh render_clip dan endpoint metrik caption."""
     cap_style = style
     if fmt == "template916" and isinstance(style, dict):
         cap_style = {**style,
                      "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
     elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
-        custom = not style.get("builtin", 1)
+        if (style.get("id") or "") in _VERBATIM_STYLE_IDS or not style.get("builtin", 1):
+            return cap_style  # gaya CG & style kustom: ikuti pilihan apa adanya
         cap_style = {**style,
                      "color": "#FFFFFF", "outline_color": "#000000",
                      "outline_px": min(3, int(style.get("outline_px") or 3)),
                      "bold": 1,
-                     "font_size": int(style.get("font_size") or 56) if custom else 56,
-                     "position_y": float(style.get("position_y") or 0.64) if custom else 0.64}
+                     "font_size": 56,
+                     "position_y": 0.64}
     return cap_style
+
+
+# Gaya bawaan hasil port Captions Gen — dirender verbatim di semua format
+# (warna, outline tebal, posisi & animasi khasnya dipertahankan).
+_VERBATIM_STYLE_IDS = {"builtin-impact", "builtin-pill"}
 
 
 def out_size(fmt, resolution):

@@ -600,7 +600,9 @@
               <div class="ez-sect-lbl">Subtitle</div>
               <label class="switch"><input type="checkbox" id="edt-subs" checked><span class="sw"></span>Tampilkan subtitle</label>
               <div class="edt-subrow">
-                <div class="presets compact edt-presets-col" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
+                <button type="button" class="tpl-add-btn edt-style-btn" id="edt-style-open" title="Pilih gaya subtitle">
+                  <span id="edt-style-name">Pilih Gaya</span>
+                </button>
                 <div class="edt-subprev">
                   <div class="edt-subprev-tag">Preview subtitle</div>
                   <div class="edt-subprev-in" id="edt-sub-preview-in"></div>
@@ -616,9 +618,22 @@
                 <label class="lbl" for="edt-sub-color">Warna
                   <input id="edt-sub-color" type="color" value="#FFFFFF">
                 </label>
+                <label class="lbl" for="edt-anim">Animasi
+                  <select id="edt-anim"></select>
+                </label>
                 <label class="lbl">Posisi subtitle
                   <input id="edt-sub-pos" type="range" min="30" max="90" step="1" value="64">
                 </label>
+                <label class="lbl" for="edt-sub-lspace">Spasi huruf
+                  <input id="edt-sub-lspace" type="number" min="0" max="60" step="1" placeholder="0">
+                </label>
+                <label class="lbl" for="edt-sub-emph">Kata khusus
+                  <input id="edt-sub-emph" type="text" maxlength="200" placeholder="mis. keren, viral" autocomplete="off">
+                </label>
+                <label class="lbl" for="edt-sub-emphc">Warna kata khusus
+                  <input id="edt-sub-emphc" type="color" value="#FFD54F">
+                </label>
+                <label class="lbl" style="justify-content:flex-start"><input type="checkbox" id="edt-sub-nopunct" style="width:auto"> Hapus tanda baca</label>
                 <label class="lbl">Default
                   <button type="button" class="tpl-add-btn" id="edt-sub-save" title="Simpan font, ukuran & warna sebagai default">Simpan</button>
                 </label>
@@ -1550,6 +1565,18 @@
     </div>
     <div class="wl-foot">
       <button type="button" class="primary wl-enter" id="wl-enter">Mulai</button>
+    </div>
+  </div>
+</div>
+
+<!-- Popup pilihan gaya subtitle -->
+<div id="edt-style-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="esm-title">
+  <div class="modal-card edt-style-modal-card">
+    <h2 id="esm-title">Gaya Subtitle</h2>
+    <p class="hint">Pilih preset — animasi &amp; warna ikut gaya yang dipilih, bisa diubah di panel.</p>
+    <div class="presets" id="edt-presets" role="radiogroup" aria-label="Gaya caption"></div>
+    <div class="row" style="justify-content:flex-end">
+      <button class="primary" id="edt-style-close" type="button">Tutup</button>
     </div>
   </div>
 </div>

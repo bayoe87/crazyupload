@@ -23,7 +23,11 @@ DEFAULT_STYLE = {
     "uppercase": 1,
     "words_per_line": 4,
     "position_y": 0.64,
-    "template": "",   # '' | 'bounce' | 'box' | 'karaoke' | 'berita' | 'comic' | 'thin'
+    "template": "",   # '' | 'bounce' | 'box' | 'karaoke' | 'berita' | 'comic' | 'thin' | 'hollow' | 'fade' | 'rise' | 'pop'
+    "letter_spacing": 0,      # px spasi huruf (diukur pada tinggi 1920)
+    "strip_punct": 0,         # 1 = buang tanda baca dari teks subtitle
+    "emphasis_words": "",     # kata yang selalu pakai emphasis_color (pisahkan koma)
+    "emphasis_color": "#FFD54F",
 }
 
 
@@ -244,6 +248,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 break
         return round(height * (yy if yy is not None else st["position_y"]))
     base, hi = ass_color(st["color"]), ass_color(st["highlight_color"])
+    emph_col = ass_color(st.get("emphasis_color") or "#FFD54F")
     tpl = st.get("template") or ""
     italic = -1 if tpl == "thin" else 0
     # Hollow Outline: fill transparan (alpha FF) → hanya garis tepi yang tampak
@@ -254,15 +259,18 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     segs = list(segments) if segments else [(clip_start, clip_end)]
     total_dur = sum(max(0.0, e - s) for s, e in segs)
 
+    # Spasi huruf (letter_spacing diukur pada tinggi desain 1920)
+    lsp = max(0, min(60, round((st.get("letter_spacing") or 0) * scale)))
+
     if st.get("box"):
         # BorderStyle 3 = kotak solid; libass memakai OutlineColour sebagai warna kotak.
         # Template 'berita': kotak hitam semi-transparan (alpha CC) khas dokumenter.
         box_col = "&HCC000000" if tpl == "berita" else ass_color(st["outline_color"])
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{box_col},"
-                     f"&H00000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,0,0,3,{outline},0,5,40,40,0,1\n")
+                     f"&H00000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,3,{outline},0,5,40,40,0,1\n")
     else:
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{ass_color(st['outline_color'])},"
-                     f"&H80000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,0,0,1,{outline},{max(1, outline // 2)},"
+                     f"&H80000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,1,{outline},{max(1, outline // 2)},"
                      "5,40,40,0,1\n")
     tsize = max(16, round((title_size or 76) * scale))
     tcol = ass_color(title_color) if title_color else "&H00FFFFFF"
@@ -356,19 +364,31 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
             if shrink < gmin[0]:
                 gmin[0] = shrink
 
-        def word_fx(active):
-            """Tag override untuk kata aktif sesuai template."""
+        emph_words = {w.strip().lower() for w in (st.get("emphasis_words") or "").split(",") if w.strip()}
+
+        def _is_emph(txt):
+            return bool(emph_words) and re.sub(r"^[^\w]+|[^\w]+$", "", txt.lower()) in emph_words
+
+        def word_fx(active, is_emph=False):
+            """Tag override untuk kata aktif sesuai template.
+            is_emph: kata ada di emphasis_words -> warna khas walau tidak aktif."""
+            rest = emph_col if is_emph else base
             if not active:
-                return "", ""
+                return (f"{{\\c{rest}}}", f"{{\\c{base}}}") if is_emph else ("", "")
             if tpl == "hollow":
                 # kata aktif: outline lebih tebal (fill tetap transparan)
                 return (f"{{\\bord{outline + max(2, outline // 2)}}}",
                         f"{{\\bord{outline}}}")
             if tpl == "bounce":
-                return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{base}\\fs{size}\\fscy100}}"
+                return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{rest}\\fs{size}\\fscy100}}"
             if tpl == "comic":
-                return f"{{\\c{hi}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{base}\\fscx100\\fscy100\\frz0}}"
-            return f"{{\\c{hi}}}", f"{{\\c{base}}}"
+                return f"{{\\c{hi}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{rest}\\fscx100\\fscy100\\frz0}}"
+            if tpl == "pop":
+                # Pop: kata aktif membesar 100 -> 115 -> 100 selama ~280 ms
+                return (f"{{\\c{hi}\\fscx100\\fscy100\\t(0,130,\\fscx115\\fscy115)"
+                        f"\\t(130,280,\\fscx100\\fscy100)}}",
+                        f"{{\\c{rest}\\fscx100\\fscy100}}")
+            return f"{{\\c{hi}}}", f"{{\\c{rest}}}"
 
         for seg_s, seg_e in segs:
             seg_dur = max(0.0, seg_e - seg_s)
@@ -390,7 +410,15 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 g_end = g[-1]["e"]
                 nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
                 hold = min(nxt_start, g_end + 0.4, seg_end_out)
-                texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
+                strip_p = bool(st.get("strip_punct"))
+
+                def _wtxt(x):
+                    t = x["t"]
+                    if strip_p:
+                        t = re.sub(r"[^\w\s']", "", t)
+                    return clean(t.upper() if st["uppercase"] else t)
+
+                texts = [_wtxt(x) for x in g]
                 breaks, max_px = _cap_breaks_px(texts, cw, size, limit, max_lines)
                 # Font menyusut otomatis bila baris terpanjang melebihi 84% lebar
                 shrink = 100 if max_px <= limit else max(55, int(limit / max_px * 100))
@@ -414,13 +442,23 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                         continue
                     parts = []
                     for k, x in enumerate(g):
-                        open_tag, close_tag = word_fx(k == wi)
+                        open_tag, close_tag = word_fx(k == wi, _is_emph(texts[k]))
                         parts.append(f"{open_tag}{texts[k]}{close_tag}" if open_tag else texts[k])
                     # sisipkan \N (baris baru) tepat sebelum kata yang memulai baris 2
                     text = parts[0]
                     for k in range(1, len(parts)):
                         text += ("\\N" if k in breaks else " ") + parts[k]
-                    emit_cap(s, e, f"\\pos({width // 2},{y_at(s)})", text, shrink)
+                    cx, yy = width // 2, y_at(s)
+                    if tpl == "rise":
+                        # Slide up: seluruh baris naik dari bawah saat kata aktif muncul
+                        dy = max(8, round(size * 0.35))
+                        dur = max(60, min(240, round((e - s) * 1000)))
+                        inner = f"\\move({cx},{yy + dy},{cx},{yy},0,{dur})\\fad(0,80)"
+                    elif tpl == "fade":
+                        inner = f"\\pos({cx},{yy})\\fad(60,110)"
+                    else:
+                        inner = f"\\pos({cx},{yy})"
+                    emit_cap(s, e, inner, text, shrink)
             offset = seg_end_out
         # Satu nilai shrink untuk seluruh klip: semua grup subtitle tampil dengan
         # ukuran yang sama (diukur dari grup terpanjang), tidak meloncat-loncat.
@@ -456,8 +494,12 @@ def caption_font_px(words, segments, width, height, style=None, overrides=None):
             if not t.strip():
                 continue
             sel.append({"t": t.strip(), "s": w["s"], "e": w["e"]})
+        strip_p = bool(st.get("strip_punct"))
         for g in group_words(sel, max_w, max_chars):
-            texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
+            texts = []
+            for x in g:
+                t = re.sub(r"[^\w\s']", "", x["t"]) if strip_p else x["t"]
+                texts.append(clean(t.upper() if st["uppercase"] else t))
             _breaks, max_px = _cap_breaks_px(texts, cw, size, limit, max_lines)
             shrink = 100 if max_px <= limit else max(55, int(limit / max_px * 100))
             if shrink < gmin:

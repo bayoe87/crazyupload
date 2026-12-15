@@ -2370,13 +2370,39 @@ $('edt-shoot-auto').addEventListener('click', async () => {
 edtFeatSync();
 $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
 $('edt-sub-lang').disabled = true;
-['edt-sub-font', 'edt-sub-size', 'edt-sub-color', 'edt-sub-pos'].forEach((id) => {
+['edt-sub-font', 'edt-sub-size', 'edt-sub-color', 'edt-sub-pos',
+ 'edt-sub-lspace', 'edt-sub-emph', 'edt-sub-emphc'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
+});
+['edt-anim', 'edt-sub-nopunct'].forEach((id) => {
+  const n = $(id);
+  if (n) n.addEventListener('change', () => { edtSubPreview(); edtPreviewSync(); });
 });
 {
   const sv = $('edt-sub-save');
   if (sv) sv.addEventListener('click', edtSubOptsSave);
+}
+// Popup gaya subtitle: daftar preset pindah ke modal agar panel tidak penuh.
+{
+  const open = $('edt-style-open'), close = $('edt-style-close'), modal = $('edt-style-modal');
+  if (open && modal) open.addEventListener('click', () => modal.classList.remove('hidden'));
+  if (close && modal) close.addEventListener('click', () => modal.classList.add('hidden'));
+  if (modal) modal.addEventListener('click', (ev) => {
+    if (ev.target === modal) modal.classList.add('hidden');
+  });
+}
+// Opsi animasi subtitle (nilai = caption_styles.template di backend).
+const SUB_ANIM_OPTS = [
+  ['', 'Biasa'], ['fade', 'Fade'], ['rise', 'Naik'], ['pop', 'Pop'],
+  ['bounce', 'Bounce'], ['karaoke', 'Karaoke'], ['comic', 'Comic'],
+  ['thin', 'Miring Tipis'], ['hollow', 'Hollow'], ['berita', 'Berita'], ['box', 'Kotak'],
+];
+{
+  const an = $('edt-anim');
+  if (an && !an.options.length) {
+    SUB_ANIM_OPTS.forEach(([v, l]) => an.append(el('option', { value: v }, l)));
+  }
 }
 
 const TPL_COLOR_HEX = {
@@ -2495,6 +2521,9 @@ function edtPresetsRender() {
   const box = $('edt-presets');
   if (!box) return;
   box.innerHTML = '';
+  const cur = STYLES.find((x) => x.id === EDT.styleId);
+  const nm = $('edt-style-name');
+  if (nm) nm.textContent = cur ? cur.name : 'Pilih Gaya';
   // Preset otomatis "Edit HH:MM" (hasil override font/ukuran/warna) tidak ditampilkan
   // sebagai kotak — perubahannya cukup terlihat di preview & video.
   for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
@@ -2572,6 +2601,7 @@ function edtSubMetricsFetch(sig) {
           font_size: Math.min(200, Math.max(20, sIn || base.font_size || 48)),
           words_per_line: base.words_per_line || 3,
           uppercase: base.uppercase ?? 1,
+          strip_punct: ($('edt-sub-nopunct') && $('edt-sub-nopunct').checked) ? 1 : 0,
         },
       };
       const r = await api(`/clips/${c.id}/caption-metrics`, { method: 'POST', body });
@@ -2631,6 +2661,10 @@ function edtSubPreview() {
     sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
     sample.style.paintOrder = 'stroke fill';
   }
+  const lsIn = $('edt-sub-lspace');
+  const lspEff = (lsIn && String(lsIn.value).trim() !== '')
+    ? (parseInt(lsIn.value, 10) || 0) : (base.letter_spacing || 0);
+  if (lspEff > 0) sample.style.letterSpacing = `${Math.max(0.5, lspEff * fs / Math.max(1, s))}px`;
   box.replaceChildren(sample);
 }
 
@@ -2647,6 +2681,18 @@ function edtSubOptsSync(st) {
     $('edt-sub-color').value = String(st.color || '#FFFFFF').toLowerCase();
     const ps = $('edt-sub-pos');
     if (ps) ps.value = String(Math.round((st.position_y ?? 0.7) * 100));
+    const an = $('edt-anim');
+    if (an) an.value = st.template || '';
+    const ls = $('edt-sub-lspace');
+    if (ls) { ls.placeholder = String(st.letter_spacing || 0); ls.value = ''; }
+    const np = $('edt-sub-nopunct');
+    if (np) np.checked = !!st.strip_punct;
+    const em = $('edt-sub-emph');
+    if (em) { em.placeholder = st.emphasis_words || 'mis. keren, viral'; em.value = ''; }
+    const ec = $('edt-sub-emphc');
+    if (ec) ec.value = String(st.emphasis_color || '#FFD54F').toLowerCase();
+    const nm = $('edt-style-name');
+    if (nm) nm.textContent = st.name || 'Pilih Gaya';
   }
 }
 
@@ -2688,6 +2734,11 @@ function edtSubOptsSave() {
     font: ($('edt-sub-font') && $('edt-sub-font').value) || '',
     size: ($('edt-sub-size') && $('edt-sub-size').value) || '',
     color: (($('edt-sub-color') && $('edt-sub-color').value) || '#FFFFFF').toLowerCase(),
+    anim: ($('edt-anim') && $('edt-anim').value) || '',
+    lspace: ($('edt-sub-lspace') && $('edt-sub-lspace').value) || '',
+    nopunct: !!($('edt-sub-nopunct') && $('edt-sub-nopunct').checked),
+    emph: ($('edt-sub-emph') && $('edt-sub-emph').value) || '',
+    emphc: (($('edt-sub-emphc') && $('edt-sub-emphc').value) || '#FFD54F').toLowerCase(),
   };
   const ps = $('edt-sub-pos-save');
   if (ps && ps.checked) {
@@ -2708,6 +2759,16 @@ function edtSubOptsRestore() {
   if (s && d.size) s.value = d.size;
   const c = $('edt-sub-color');
   if (c && d.color) c.value = d.color;
+  const an = $('edt-anim');
+  if (an && d.anim != null) an.value = d.anim;
+  const ls = $('edt-sub-lspace');
+  if (ls && d.lspace != null) ls.value = d.lspace;
+  const np = $('edt-sub-nopunct');
+  if (np && d.nopunct != null) np.checked = !!d.nopunct;
+  const em = $('edt-sub-emph');
+  if (em && d.emph != null) em.value = d.emph;
+  const ec = $('edt-sub-emphc');
+  if (ec && d.emphc) ec.value = d.emphc;
   if (d.pos != null) {
     const ps = $('edt-sub-pos');
     if (ps) ps.value = String(d.pos);
@@ -3555,9 +3616,26 @@ async function edtResolveStyleId() {
   const p = parseInt(($('edt-sub-pos') || {}).value, 10);
   const base = st || STYLES[0];
   const posY = Number.isFinite(p) ? p / 100 : (base.position_y ?? 0.7);
+  const animEl = $('edt-anim');
+  const anim = animEl ? animEl.value : null;
+  const lsEl = $('edt-sub-lspace');
+  const lsRaw = lsEl ? String(lsEl.value).trim() : '';
+  const lspEff = lsRaw === '' ? (base.letter_spacing || 0)
+    : Math.min(60, Math.max(0, parseInt(lsRaw, 10) || 0));
+  const npEl = $('edt-sub-nopunct');
+  const npEff = npEl ? (npEl.checked ? 1 : 0) : (base.strip_punct || 0);
+  const emEl = $('edt-sub-emph');
+  const emEff = (emEl && emEl.value.trim()) || (base.emphasis_words || '');
+  const ecEl = $('edt-sub-emphc');
+  const ecEff = ((ecEl && ecEl.value) || base.emphasis_color || '#FFD54F').toLowerCase();
   const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
     (c && c !== String(base.color).toLowerCase()) ||
-    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005;
+    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 ||
+    (anim != null && anim !== (base.template || '')) ||
+    lspEff !== (base.letter_spacing || 0) ||
+    npEff !== (base.strip_punct || 0) ||
+    String(emEff).toLowerCase() !== String(base.emphasis_words || '').toLowerCase() ||
+    ecEff !== String(base.emphasis_color || '').toLowerCase();
   if (!dirty) return base ? base.id : null;
   // Nama otomatis "Edit HH:MM:SS" — unik per detik agar POST tidak ditolak
   // karena nama duplikat (backend menolak nama yang sudah dipakai).
@@ -3574,7 +3652,9 @@ async function edtResolveStyleId() {
     outline_px: base.outline_px,
     bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
     words_per_line: base.words_per_line || 3, position_y: posY,
-    template: base.template || '',
+    template: anim != null ? anim : (base.template || ''),
+    letter_spacing: lspEff, strip_punct: npEff,
+    emphasis_words: emEff, emphasis_color: ecEff,
   };
   if (EDT.customStyleId) {
     const cur = STYLES.find((x) => x.id === EDT.customStyleId);

@@ -64,7 +64,11 @@ CREATE TABLE caption_styles (
   box             INTEGER NOT NULL DEFAULT 0 CHECK (box IN (0,1)),
   words_per_line  INTEGER NOT NULL DEFAULT 0, -- 0 = auto
   position_y      REAL NOT NULL DEFAULT 0.70 CHECK (position_y BETWEEN 0 AND 1),
-  template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow')),
+  template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow','fade','rise','pop')),
+  letter_spacing  INTEGER NOT NULL DEFAULT 0,
+  strip_punct     INTEGER NOT NULL DEFAULT 0 CHECK (strip_punct IN (0,1)),
+  emphasis_words  TEXT NOT NULL DEFAULT '',
+  emphasis_color  TEXT NOT NULL DEFAULT '#FFD54F',
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

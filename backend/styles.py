@@ -72,10 +72,22 @@ BUILTIN = [
     {"id": "builtin-kapsul", "name": "Kapsul Putih", "font_family": "Poppins ExtraBold", "font_size": 84,
      "color": "#000000", "highlight_color": "#E50914", "outline_color": "#FFFFFF", "outline_px": 14,
      "bold": 1, "uppercase": 1, "box": 1, "words_per_line": 3, "position_y": 0.70, "template": "box"},
+    # Gaya dari Captions Gen (styles/impact.json & styles/pill.json)
+    {"id": "builtin-impact", "name": "Impact", "font_family": "Archivo Black", "font_size": 100,
+     "color": "#FFFFFF", "highlight_color": "#00E676", "outline_color": "#000000", "outline_px": 8,
+     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 4, "position_y": 0.74, "template": "pop"},
+    {"id": "builtin-pill", "name": "Pill", "font_family": "Inter", "font_size": 88,
+     "color": "#FFFFFF", "highlight_color": "#FFD54F", "outline_color": "#7C4DFF", "outline_px": 12,
+     "bold": 1, "uppercase": 0, "box": 1, "words_per_line": 4, "position_y": 0.76, "template": ""},
 ]
 
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
-          "bold", "uppercase", "box", "words_per_line", "position_y", "template"]
+          "bold", "uppercase", "box", "words_per_line", "position_y", "template",
+          "letter_spacing", "strip_punct", "emphasis_words", "emphasis_color"]
+
+# Default untuk field baru — preset lama di BUILTIN tidak menuliskannya.
+_FIELD_DEFAULTS = {"letter_spacing": 0, "strip_punct": 0,
+                   "emphasis_words": "", "emphasis_color": "#FFD54F"}
 
 # 16 preset lama: tetap di database & kode (sesi lama tidak rusak),
 # disembunyikan dari daftar pilihan.
@@ -87,7 +99,7 @@ HIDDEN_BUILTIN_IDS = {
 }
 
 # Efek visual template subtitle (kolom caption_styles.template)
-TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow"}
+TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow", "fade", "rise", "pop"}
 
 FONT_FILES = {
     "Poppins ExtraBold": "Poppins-ExtraBold.ttf",
@@ -95,6 +107,7 @@ FONT_FILES = {
     "Anton": "Anton-Regular.ttf",
     "Bebas Neue": "BebasNeue-Regular.ttf",
     "Archivo Black": "ArchivoBlack-Regular.ttf",
+    "Inter": "Inter-ExtraBold.ttf",
 }
 
 
@@ -103,7 +116,7 @@ def seed():
     daftar dihapus; preset kustom user tetap dipertahankan."""
     for st in BUILTIN:
         cols = ["id", *FIELDS, "builtin", "created_at", "updated_at"]
-        vals = [st["id"], *[st[f] for f in FIELDS], 1, db.now(), db.now()]
+        vals = [st["id"], *[st.get(f, _FIELD_DEFAULTS.get(f)) for f in FIELDS], 1, db.now(), db.now()]
         db.exec_(
             f"INSERT INTO caption_styles({', '.join(cols)}) VALUES({', '.join('?' * len(cols))}) "
             "ON CONFLICT(id) DO UPDATE SET " + ", ".join(f"{f}=excluded.{f}" for f in FIELDS),

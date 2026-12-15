@@ -2409,6 +2409,10 @@ class StyleIn(BaseModel):
     words_per_line: int = 3
     position_y: float = 0.70
     template: str = ""
+    letter_spacing: int = 0
+    strip_punct: int = 0
+    emphasis_words: str = ""
+    emphasis_color: str = "#FFD54F"
 
 
 def _check_style(b: StyleIn):
@@ -2417,11 +2421,14 @@ def _check_style(b: StyleIn):
         raise HTTPException(400, "template tidak dikenal")
     if not styles.font_family_known(b.font_family):
         raise HTTPException(400, "font tidak tersedia")
-    for col in (b.color, b.highlight_color, b.outline_color):
+    for col in (b.color, b.highlight_color, b.outline_color, b.emphasis_color):
         if not re.fullmatch(r"#[0-9A-Fa-f]{6}", col):
             raise HTTPException(400, f"warna tidak valid: {col}")
     if not (20 <= b.font_size <= 200 and 0 <= b.outline_px <= 40 and 1 <= b.words_per_line <= 4
             and 0.05 <= b.position_y <= 0.95 and b.name.strip()):
+        raise HTTPException(400, "nilai gaya di luar batas")
+    if not (0 <= b.letter_spacing <= 60 and b.strip_punct in (0, 1)
+            and len(b.emphasis_words) <= 500):
         raise HTTPException(400, "nilai gaya di luar batas")
 
 
