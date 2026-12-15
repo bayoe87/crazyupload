@@ -2246,6 +2246,22 @@ function edtPreviewSync() {
   scheduleEditSave();
 }
 
+// Ambil frame video preview apa adanya ke kotak "Preview subtitle" —
+// proporsi & ukuran subtitle persis sama dengan frame output.
+function edtSubFrameShow() {
+  const cv = $('edt-sub-frame');
+  const v = $('edt-video');
+  const tx = $('edt-sub-preview-in');
+  if (!cv || !v || !v.videoWidth || !v.videoHeight) return;
+  if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
+  cv.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
+  try {
+    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
+  } catch { return; }
+  cv.classList.remove('hidden');
+  if (tx) tx.classList.add('hidden');
+}
+
 (function () {
   const v = $('edt-video');
   if (!v) return;
@@ -2255,6 +2271,12 @@ function edtPreviewSync() {
       edtFrameRatioApply();
     }
   });
+  v.addEventListener('loadeddata', () => {
+    edtSubFrameShow();
+    // majak ke awal klip agar frame contoh menampilkan subtitle
+    try { if (v.duration > 2) v.currentTime = Math.min(1.5, v.duration * 0.1); } catch { /* abaikan */ }
+  });
+  v.addEventListener('seeked', () => edtSubFrameShow());
   v.addEventListener('emptied', () => { EDT.frameWH = null; edtFrameRatioApply(); });
 })();
 
