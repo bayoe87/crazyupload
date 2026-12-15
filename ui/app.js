@@ -3482,7 +3482,7 @@ async function edtResolveStyleId() {
   const body = {
     name: genName,
     font_family: f || base.font_family,
-    font_size: s || base.font_size,
+    font_size: Math.min(200, Math.max(20, s || base.font_size)),
     color: c || base.color,
     highlight_color: base.highlight_color,
     outline_color: base.outline_color,
