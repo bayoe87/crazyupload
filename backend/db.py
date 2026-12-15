@@ -283,10 +283,10 @@ def _migrate_sessions_duration_check(c):
 
 
 def _migrate_cstyle_template_check(c):
-    """Bangun ulang caption_styles bila CHECK template belum memuat 'pop'
+    """Bangun ulang caption_styles bila CHECK template belum memuat 'expand'
     (juga menambah kolom letter_spacing/strip_punct/emphasis_*)."""
     row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='caption_styles'").fetchone()
-    if not row_ or not row_[0] or "'pop'" in row_[0]:
+    if not row_ or not row_[0] or "'expand'" in row_[0]:
         return
     c.commit()
     c.execute("PRAGMA foreign_keys = OFF")
@@ -308,7 +308,7 @@ def _migrate_cstyle_template_check(c):
               box             INTEGER NOT NULL DEFAULT 0 CHECK (box IN (0,1)),
               words_per_line  INTEGER NOT NULL DEFAULT 0,
               position_y      REAL NOT NULL DEFAULT 0.70 CHECK (position_y BETWEEN 0 AND 1),
-              template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow','fade','rise','pop')),
+              template        TEXT NOT NULL DEFAULT '' CHECK (template IN ('','bounce','box','karaoke','berita','comic','thin','hollow','fade','rise','pop','slide','expand')),
               letter_spacing  INTEGER NOT NULL DEFAULT 0,
               strip_punct     INTEGER NOT NULL DEFAULT 0 CHECK (strip_punct IN (0,1)),
               emphasis_words  TEXT NOT NULL DEFAULT '',

@@ -99,7 +99,8 @@ HIDDEN_BUILTIN_IDS = {
 }
 
 # Efek visual template subtitle (kolom caption_styles.template)
-TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow", "fade", "rise", "pop"}
+TEMPLATES = {"", "bounce", "box", "karaoke", "berita", "comic", "thin", "hollow",
+             "fade", "rise", "pop", "slide", "expand"}
 
 FONT_FILES = {
     "Poppins ExtraBold": "Poppins-ExtraBold.ttf",

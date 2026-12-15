@@ -454,6 +454,15 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                         dy = max(8, round(size * 0.35))
                         dur = max(60, min(240, round((e - s) * 1000)))
                         inner = f"\\move({cx},{yy + dy},{cx},{yy},0,{dur})\\fad(0,80)"
+                    elif tpl == "slide":
+                        # Slide: baris masuk dari kiri
+                        dx = max(10, round(size * 0.6))
+                        dur = max(60, min(240, round((e - s) * 1000)))
+                        inner = f"\\move({cx - dx},{yy},{cx},{yy},0,{dur})\\fad(0,80)"
+                    elif tpl == "expand":
+                        # Expand: seluruh baris mengembang 94% -> 100%
+                        inner = (f"\\pos({cx},{yy})\\fscx94\\fscy94"
+                                 f"\\t(0,240,\\fscx100\\fscy100)\\fad(0,80)")
                     elif tpl == "fade":
                         inner = f"\\pos({cx},{yy})\\fad(60,110)"
                     else:

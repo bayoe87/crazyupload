@@ -2394,9 +2394,10 @@ $('edt-sub-lang').disabled = true;
 }
 // Opsi animasi subtitle (nilai = caption_styles.template di backend).
 const SUB_ANIM_OPTS = [
-  ['', 'Biasa'], ['fade', 'Fade'], ['rise', 'Naik'], ['pop', 'Pop'],
-  ['bounce', 'Bounce'], ['karaoke', 'Karaoke'], ['comic', 'Comic'],
-  ['thin', 'Miring Tipis'], ['hollow', 'Hollow'], ['berita', 'Berita'], ['box', 'Kotak'],
+  ['', 'Biasa'], ['fade', 'Fade'], ['rise', 'Naik'], ['slide', 'Geser'],
+  ['pop', 'Pop'], ['expand', 'Mengembang'], ['bounce', 'Bounce'],
+  ['karaoke', 'Karaoke'], ['comic', 'Comic'], ['thin', 'Miring Tipis'],
+  ['hollow', 'Hollow'], ['berita', 'Berita'], ['box', 'Kotak'],
 ];
 {
   const an = $('edt-anim');
