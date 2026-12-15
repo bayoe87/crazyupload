@@ -2377,7 +2377,7 @@ $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !
 $('edt-sub-lang').disabled = true;
 ['edt-sub-font', 'edt-sub-size', 'edt-sub-color'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('input', edtPreviewSync);
+  if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
 });
 
 const TPL_COLOR_HEX = {
@@ -2502,9 +2502,43 @@ function edtPresetsRender() {
       EDT.customStyleId = null;
       edtSubOptsSync(st);
       edtPresetsRender();
+      edtSubPreview();
       edtPreviewSync();
     }));
   }
+  edtSubPreview();
+}
+
+function edtSubPreview() {
+  const box = $('edt-sub-preview-in');
+  if (!box) return;
+  const st = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0];
+  const base = st || {};
+  const f = ($('edt-sub-font') && $('edt-sub-font').value) || base.font_family || 'Poppins';
+  const s = parseInt($('edt-sub-size') && $('edt-sub-size').value, 10) || base.font_size || 48;
+  const c = (($('edt-sub-color') && $('edt-sub-color').value) || base.color || '#FFFFFF').toLowerCase();
+  const fs = Math.round(Math.min(46, Math.max(15, s * 0.38)));
+  const line = el('span', {},
+    'Kata ',
+    el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
+    ' selalu terlihat');
+  const sample = el('span', { class: 'spv' }, line);
+  Object.assign(sample.style, {
+    fontFamily: `"${f}"`, fontSize: `${fs}px`, color: c,
+    fontWeight: base.bold ? '700' : '400',
+    textTransform: base.uppercase ? 'uppercase' : 'none',
+    lineHeight: '1.25',
+  });
+  if (base.box) {
+    sample.style.background = base.outline_color || '#000';
+    sample.style.padding = '3px 10px';
+    sample.style.borderRadius = '8px';
+  } else {
+    const ow = Math.max(1, Math.round((base.outline_px || 2) * 0.38));
+    sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
+    sample.style.paintOrder = 'stroke fill';
+  }
+  box.replaceChildren(sample);
 }
 
 function edtSubOptsSync(st) {
