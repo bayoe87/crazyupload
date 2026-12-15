@@ -1887,9 +1887,11 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             if _tp:
                 tpl_m = _tp.stat().st_mtime
             _rm = Path(__file__).with_name("render.py").stat().st_mtime
+            _cm = Path(__file__).with_name("captions.py").stat().st_mtime
         except (OSError, ValueError, TypeError):
             tpl_m = 0.0
             _rm = 0.0
+            _cm = 0.0
         style_row = styles.get(draft.get("caption_style_id"))
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
@@ -1900,9 +1902,10 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             "st": {k: (style_row or {}).get(k) for k in
                    ("font_family", "font_size", "color", "highlight_color", "outline_color",
                     "outline_px", "bold", "uppercase", "box", "words_per_line",
-                    "position_y", "template")},
+                    "position_y", "template", "letter_spacing", "strip_punct",
+                    "emphasis_words", "emphasis_color")},
             "at": round(at, 1), "sec": round(secs, 1), "win": win, "tpl_m": tpl_m,
-            "rm": _rm,
+            "rm": _rm, "cm": _cm,
         }, sort_keys=True, default=str)
         out_dir = config.DATA / "preview_cache"
         out_dir.mkdir(parents=True, exist_ok=True)
