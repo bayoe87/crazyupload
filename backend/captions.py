@@ -2,7 +2,15 @@
 
 Kata dikelompokkan per 1-3 kata. Kata yang sedang diucapkan diberi warna highlight.
 """
+import json
 import re
+import string
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from config import CUSTOM_FONTS, DATA, FFMPEG, FONTS, NO_WINDOW
 
 DEFAULT_STYLE = {
     "font_family": "Arial",
@@ -59,22 +67,153 @@ def group_words(words, max_words, max_chars=64):
     return groups
 
 
-def _caption_breaks(texts, cpl=32, max_lines=2):
-    """Indeks kata yang memulai baris baru — maks max_lines baris, ±cpl huruf/baris.
-    cpl adaptif mengikuti ukuran font (font besar -> baris lebih pendek) agar
-    ukuran font benar-benar terlihat tanpa shrink proporsional."""
+
+# ---------- Pengukuran lebar glyph asli (untuk pemecahan baris & shrink) ----------
+# Lebar font diskalakan linear terhadap fontsize, jadi tiap font cukup diukur
+# sekali pada fontsize referensi (100) lalu diskalakan — tidak perlu render ulang.
+
+_REF_SIZE = 100
+_CHARSET = string.ascii_letters + string.digits + " .,!?;:'\"-()…°@#$%&*+=/\\|<>[]{}~`^"
+_FONT_FILE_CACHE = {}
+_FONT_W_CACHE = {}
+
+
+def _resolve_font_file(family):
+    """family -> path file .ttf/.otf (font bawaan atau custom_fonts)."""
+    if family in _FONT_FILE_CACHE:
+        return _FONT_FILE_CACHE[family]
+    want = {family.strip().lower(), family.strip().lower().replace(" ", "-"),
+            family.strip().lower().replace("-", " ")}
+    found = None
+    for d in (FONTS, CUSTOM_FONTS):
+        if not d.is_dir():
+            continue
+        for p in d.rglob("*"):
+            if p.suffix.lower() not in (".ttf", ".otf"):
+                continue
+            stem = p.stem.strip().lower()
+            if stem in want or stem.replace("-", " ") in want or stem.replace(" ", "-") in want:
+                found = p
+                break
+        if found:
+            break
+    _FONT_FILE_CACHE[family] = found
+    return found
+
+
+def _measure_char_widths(font_path):
+    """Ukur advance lebar tiap karakter via ffmpeg drawtext -> frame mentah.
+
+    Hasil: dict char -> lebar px pada fontsize _REF_SIZE. Di-cache ke disk
+    (font jarang berubah; mtime file jadi cache-key)."""
+    try:
+        mtime = font_path.stat().st_mtime
+    except OSError:
+        return None
+    cache_dir = DATA / "font_metrics"
+    cache_file = cache_dir / f"{font_path.stem}_{int(mtime)}.json"
+    if font_path.stem in _FONT_W_CACHE:
+        return _FONT_W_CACHE[font_path.stem]
+    if cache_file.is_file():
+        try:
+            data = json.loads(cache_file.read_text(encoding="utf-8"))
+            _FONT_W_CACHE[font_path.stem] = data
+            return data
+        except (OSError, ValueError):
+            pass
+    chars = [c for c in dict.fromkeys(_CHARSET) if c != " "]
+    texts = [c * 5 for c in chars] + ["A A", "AA"]
+    W, H, N = 1600, 220, len(texts)
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        txt_dir = cache_dir / "txt"
+        txt_dir.mkdir(exist_ok=True)
+        # Tulis tiap varian teks ke file — drawtext textfile= menghindari semua
+        # masalah escaping karakter khusus di filtergraph.
+        paths = []
+        for i, t in enumerate(texts):
+            p = txt_dir / f"{font_path.stem}_{i}.txt"
+            p.write_text(t, encoding="utf-8")
+            paths.append(str(p).replace("\\", "/").replace(":", "\\:"))
+        ff = str(font_path).replace("\\", "/").replace(":", "\\:")
+        vf = ",".join(
+            f"drawtext=fontfile='{ff}':textfile='{paths[i]}':fontsize={_REF_SIZE}:"
+            f"fontcolor=white:x=60:y=30:enable='eq(n,{i})'"
+            for i in range(N))
+        r = subprocess.run(
+            [str(FFMPEG), "-hide_banner", "-loglevel", "error", "-y",
+             "-f", "lavfi", "-i", f"color=black:s={W}x{H}:d={N}",
+             "-vf", vf, "-vsync", "0", "-f", "rawvideo", "-pix_fmt", "gray", "-"],
+            capture_output=True, timeout=120,
+            creationflags=NO_WINDOW, stdin=subprocess.DEVNULL)
+        buf = r.stdout
+        if len(buf) < W * H * N * 0.5:
+            return None
+        arr = np.frombuffer(buf[: W * H * N], dtype=np.uint8).reshape(N, H, W)
+        widths = {}
+        for i, c in enumerate(chars):
+            m = arr[i] > 100
+            cols = np.where(m.any(axis=0))[0]
+            if cols.size:
+                widths[c] = float(cols[-1] - cols[0] + 1) / 5.0 * 1.06  # koreksi side-bearing
+        # spasi: selisih span "A A" vs "AA" ≈ advance spasi
+        def _span(idx):
+            m = arr[idx] > 100
+            cols = np.where(m.any(axis=0))[0]
+            return float(cols[-1] - cols[0] + 1) if cols.size else 0.0
+        sp = max(1.0, (_span(len(chars)) - _span(len(chars) + 1)) or 0.0)
+        widths[" "] = sp if sp > 1 else widths.get("A", _REF_SIZE * 0.3) * 0.33
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(widths), encoding="utf-8")
+        except OSError:
+            pass
+        _FONT_W_CACHE[font_path.stem] = widths
+        return widths
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+
+
+def _char_widths(family):
+    """Lebar karakter font_family (px @ _REF_SIZE) atau None bila tak terukur."""
+    p = _resolve_font_file(family or "")
+    if not p:
+        return None
+    return _measure_char_widths(p)
+
+
+def _text_px(text, cw, size):
+    """Estimasi lebar teks px pada fontsize `size` memakai lebar glyph asli."""
+    if cw is None:
+        return len(text) * size * 0.55
+    scale = size / _REF_SIZE
+    total = 0.0
+    for ch in text:
+        total += cw.get(ch, cw.get(ch.upper(), cw.get("A", _REF_SIZE * 0.55)))
+    return total * scale
+
+
+def _cap_breaks_px(texts, cw, size, limit, max_lines):
+    """Pecah kata menjadi baris berdasarkan LEBAR PIXEL asli (bukan tebakan
+    jumlah karakter). Baris terakhir boleh meluap — ditangani auto-shrink.
+    Return (breaks:set, lebar_maks_px)."""
+    space_px = _text_px(" ", cw, size)
     breaks = set()
-    line_len = 0
+    widths = []
+    cur = 0.0
     lines = 1
     for i, t in enumerate(texts):
-        need = len(t) + (1 if line_len else 0)
-        if line_len and line_len + need > cpl and lines < max_lines:
+        w = _text_px(t, cw, size)
+        need = w + (space_px if cur > 0 else 0.0)
+        if cur > 0 and cur + need > limit and lines < max_lines:
             breaks.add(i)
+            widths.append(cur)
             lines += 1
-            line_len = len(t)
+            cur = w
         else:
-            line_len += need
-    return breaks
+            cur += need
+    widths.append(cur)
+    return breaks, (max(widths) if widths else 0.0)
 
 
 def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=None, positions=None,
@@ -192,11 +331,13 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         offset = 0.0
         # pemecahan layar: 3-6 kata per grup, maks ~64 karakter (2 baris)
         max_w = max(3, min(6, int(st["words_per_line"] or 4)))
-        # Karakter per baris adaptif mengikuti ukuran font: font besar -> baris
-        # lebih pendek. Tanpa ini, auto-shrink di bawah menetralkan selisih ukuran
-        # (font 100 vs 200 menghasilkan tinggi yang sama karena shrink ∝ 1/size).
-        cpl = min(32, max(10, int(width * 0.84 / max(1.0, size * 0.55))))
-        max_lines = 4 if cpl < 14 else (3 if cpl < 20 else 2)
+        # Pemecahan baris & shrink diukur dari lebar glyph font ASLI (px), bukan
+        # tebakan jumlah karakter — baris terisi maksimal sesuai lebar layar dan
+        # shrink hanya bekerja bila suatu baris benar-benar meluap.
+        cw = _char_widths(st["font_family"])
+        limit = width * 0.84
+        max_lines = 3 if size >= 45 else 2
+        cpl = min(32, max(10, int(limit / max(1.0, size * 0.55))))
         max_chars = max(16, min(64, cpl * max_lines))
         big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
         prev_cap_end = 0.0  # jaga: tidak ada 2 subtitle tampil bersamaan
@@ -250,18 +391,9 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
                 hold = min(nxt_start, g_end + 0.4, seg_end_out)
                 texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
-                breaks = _caption_breaks(texts, cpl, max_lines)
+                breaks, max_px = _cap_breaks_px(texts, cw, size, limit, max_lines)
                 # Font menyusut otomatis bila baris terpanjang melebihi 84% lebar
-                lens, cur_len = [], 0
-                for i, t in enumerate(texts):
-                    if i in breaks:
-                        lens.append(cur_len)
-                        cur_len = 0
-                    cur_len += len(t) + (1 if cur_len else 0)
-                lens.append(cur_len)
-                maxlen = max(lens) if lens else 1
-                est_w = maxlen * size * 0.55
-                shrink = 100 if est_w <= width * 0.84 else max(55, int(width * 0.84 / est_w * 100))
+                shrink = 100 if max_px <= limit else max(55, int(limit / max_px * 100))
                 pos = f"\\pos({width // 2},{y_at(g[0]['s'])})"
                 if tpl == "karaoke":
                     # Satu event per grup dengan tag \k per kata: warna sorotan
@@ -308,8 +440,10 @@ def caption_font_px(words, segments, width, height, style=None, overrides=None):
     if width > height:  # landscape: caption relatif ke tinggi lebih kecil
         scale = height / 1080 * 0.75
     size = max(18, round(st["font_size"] * scale))
-    cpl = min(32, max(10, int(width * 0.84 / max(1.0, size * 0.55))))
-    max_lines = 4 if cpl < 14 else (3 if cpl < 20 else 2)
+    cw = _char_widths(st["font_family"])
+    limit = width * 0.84
+    max_lines = 3 if size >= 45 else 2
+    cpl = min(32, max(10, int(limit / max(1.0, size * 0.55))))
     max_chars = max(16, min(64, cpl * max_lines))
     max_w = max(3, min(6, int(st["words_per_line"] or 4)))
     gmin = 100
@@ -324,17 +458,8 @@ def caption_font_px(words, segments, width, height, style=None, overrides=None):
             sel.append({"t": t.strip(), "s": w["s"], "e": w["e"]})
         for g in group_words(sel, max_w, max_chars):
             texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
-            breaks = _caption_breaks(texts, cpl, max_lines)
-            lens, cur_len = [], 0
-            for i, t in enumerate(texts):
-                if i in breaks:
-                    lens.append(cur_len)
-                    cur_len = 0
-                cur_len += len(t) + (1 if cur_len else 0)
-            lens.append(cur_len)
-            maxlen = max(lens) if lens else 1
-            est_w = maxlen * size * 0.55
-            shrink = 100 if est_w <= width * 0.84 else max(55, int(width * 0.84 / est_w * 100))
+            _breaks, max_px = _cap_breaks_px(texts, cw, size, limit, max_lines)
+            shrink = 100 if max_px <= limit else max(55, int(limit / max_px * 100))
             if shrink < gmin:
                 gmin = shrink
     return size * gmin / 100
