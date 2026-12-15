@@ -2380,6 +2380,10 @@ $('edt-sub-lang').disabled = true;
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
 });
+{
+  const sv = $('edt-sub-save');
+  if (sv) sv.addEventListener('click', edtSubOptsSave);
+}
 
 const TPL_COLOR_HEX = {
   'abu abu': '#9aa0a6', biru: '#3b82f6', 'biru tua': '#1d4ed8',
@@ -2582,9 +2586,36 @@ function edtControlsSync() {
   edtArtistRender();
   edtPresetsRender();
   edtSubOptsSync(STYLES.find((x) => x.id === EDT.styleId) || STYLES[0]);
+  edtSubOptsRestore();
   $('edt-sub-lang').value = '';
   edtTplRender();
   edtPreviewSync();
+}
+
+// ---------- Subtitle: simpan default font/ukuran/warna (bertahan saat restart) ----------
+const SUB_OPTS_KEY = 'edt.subopts.v1';
+
+function edtSubOptsSave() {
+  const data = {
+    font: ($('edt-sub-font') && $('edt-sub-font').value) || '',
+    size: ($('edt-sub-size') && $('edt-sub-size').value) || '',
+    color: (($('edt-sub-color') && $('edt-sub-color').value) || '#FFFFFF').toLowerCase(),
+  };
+  try { localStorage.setItem(SUB_OPTS_KEY, JSON.stringify(data)); } catch { /* abaikan */ }
+  toast('Font, ukuran & warna subtitle disimpan sebagai default.');
+}
+
+function edtSubOptsRestore() {
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(SUB_OPTS_KEY) || 'null'); } catch { d = null; }
+  if (!d) return;
+  const f = $('edt-sub-font');
+  if (f && d.font) f.value = d.font;
+  const s = $('edt-sub-size');
+  if (s && d.size) s.value = d.size;
+  const c = $('edt-sub-color');
+  if (c && d.color) c.value = d.color;
+  edtSubPreview();
 }
 
 async function edtPutThumb(blob) {
