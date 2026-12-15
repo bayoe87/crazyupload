@@ -1008,8 +1008,10 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             ccx, ccy = 80, 76
         ty1, ty2 = (52, 98) if land else ((62, 104) if mode == "blur"
                                         else ((1430, 1490) if mode == "std" else (56, 100)))
-        tx = W // 2  # blok kredit channel sumber di-center horizontal
-        an_c = 8
+        # Landscape & Gaming: blok kredit di kiri atas (sesuai mockup); lainnya center
+        left_credit = mode in ("land", "gaming")
+        tx = int(48 * sx) if left_credit else W // 2
+        an_c = 7 if left_credit else 8
         # sampling kecerahan area di belakang teks kredit (desain dw x dh)
         luma_c = (_region_luma(grid, dw, dh, tx / sx + 4, ty1 - 16, 620, 34) if grid else None)
         luma_n = (_region_luma(grid, dw, dh, tx / sx + 4, ty2 - 22, 700, 48) if grid else None)
@@ -1036,7 +1038,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         tsize = max(40, min(260, int(round((usz or 162) * fy))))
         # posisi & lebar judul per mode (koordinat desain)
         if land:
-            ty, bw_d = 0.57 * dh, 1500            # area 42%-72% -> pusat 57%
+            ty, bw_d = 0.42 * dh, 1500            # di atas tengah (pusat ~42%)
         elif mode == "blur":
             ty, bw_d = 405, 940                   # area blur atas 210-600
         elif mode == "gaming":
@@ -1045,7 +1047,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
             except (TypeError, ValueError):
                 gsplit = 0.50
             gsplit = max(0.25, min(0.60, gsplit))
-            ty, bw_d = gsplit * dh, 960           # judul tepat di garis tengah facecam/gameplay
+            ty, bw_d = (gsplit - 0.10) * dh, 960  # di atas tengah, tepat di atas garis facecam/gameplay
         else:
             ty, bw_d = 140, 960                   # tengah atas, posisi bekas kredit (face916)
         bw = bw_d * sx

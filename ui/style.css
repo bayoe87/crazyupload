@@ -2606,7 +2606,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .vf-gaming .vf-sep { display: block; top: var(--fc, 50%); }
 .vf-gaming .vf-fc-tag { display: block; top: calc(var(--fc, 50%) - 42px); }
 .vf-gaming .vf-title {
-  left: 50%; top: 50%; transform: translate(-50%, -50%);
+  left: 50%; top: 40%; transform: translate(-50%, -50%);
   width: 960px; height: 34%;
 }
 
@@ -2614,7 +2614,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .vf-land #vf-img { width: 1920px; height: 1080px; }
 .vf-land .vf-credit { left: 48px; top: 36px; }
 .vf-land #vf-logo { right: 48px; top: 36px; }
-.vf-land .vf-title { left: 210px; top: 42%; width: 1500px; height: 30%; }
+.vf-land .vf-title { left: 210px; top: 27%; width: 1500px; height: 30%; }
 .vf-land .vf-soc {
   display: flex; align-items: center; gap: 28px;
   left: 48px; top: auto; bottom: 40px; width: auto; height: auto;
