@@ -296,3 +296,45 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         for s, e, inner, text in cap_events:
             lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{{inner}{gscale}}}{text}")
     return head + "\n".join(lines) + "\n"
+
+
+def caption_font_px(words, segments, width, height, style=None, overrides=None):
+    """Ukuran font subtitle efektif (px dalam ruang PlayRes width×height) setelah
+    skala resolusi + auto-shrink — dipakai endpoint metrik agar kotak contoh
+    subtitle di UI proporsional persis dengan frame output."""
+    st = {**DEFAULT_STYLE, **(style or {})}
+    overrides = overrides or {}
+    scale = height / 1920
+    if width > height:  # landscape: caption relatif ke tinggi lebih kecil
+        scale = height / 1080 * 0.75
+    size = max(18, round(st["font_size"] * scale))
+    cpl = min(32, max(10, int(width * 0.84 / max(1.0, size * 0.55))))
+    max_lines = 4 if cpl < 14 else (3 if cpl < 20 else 2)
+    max_chars = max(16, min(64, cpl * max_lines))
+    max_w = max(3, min(6, int(st["words_per_line"] or 4)))
+    gmin = 100
+    for seg_s, seg_e in segments or []:
+        sel = []
+        for idx, w in enumerate(words):
+            if w["e"] <= seg_s or w["s"] >= seg_e:
+                continue
+            t = overrides.get(str(idx), w["t"])
+            if not t.strip():
+                continue
+            sel.append({"t": t.strip(), "s": w["s"], "e": w["e"]})
+        for g in group_words(sel, max_w, max_chars):
+            texts = [clean(x["t"].upper() if st["uppercase"] else x["t"]) for x in g]
+            breaks = _caption_breaks(texts, cpl, max_lines)
+            lens, cur_len = [], 0
+            for i, t in enumerate(texts):
+                if i in breaks:
+                    lens.append(cur_len)
+                    cur_len = 0
+                cur_len += len(t) + (1 if cur_len else 0)
+            lens.append(cur_len)
+            maxlen = max(lens) if lens else 1
+            est_w = maxlen * size * 0.55
+            shrink = 100 if est_w <= width * 0.84 else max(55, int(width * 0.84 / est_w * 100))
+            if shrink < gmin:
+                gmin = shrink
+    return size * gmin / 100

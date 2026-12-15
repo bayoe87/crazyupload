@@ -2152,14 +2152,7 @@ async function edtLoadPreviewVideo() {
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!off.length) delete fo[fmt].channels_off;
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
-    let cdur = Math.max(0, (c.end_s || 0) - (c.start_s || 0));
-    try {
-      const segs = JSON.parse(c.segments || '[]');
-      if (Array.isArray(segs) && segs.length) {
-        cdur = segs.reduce((a, x) => a + Math.max(0, (x.e || 0) - (x.s || 0)), 0);
-      }
-    } catch { /* abaikan */ }
-    cdur = Math.min(Math.max(4, cdur), 30);
+    const cdur = edtClipDurS(c);
     const pvStyleId = await edtResolveStyleId().catch(() => null);
     const body = {
       format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face,
@@ -2521,9 +2514,10 @@ function edtPresetsRender() {
 // dan skala resolusi preview, supaya kotak preview = proporsi frame output.
 function edtSubVideoPx(s, fmt) {
   const isLand = fmt === 'landscape' || fmt === 'original';
+  // square memakai kanvas 9:16 (540x960) sama seperti format 916 lainnya.
   const pW = isLand ? 960 : 540;
-  const pH = isLand ? 540 : (fmt === 'square' ? 540 : 960);
-  const dH = fmt === 'square' ? 1080 : (isLand ? 1080 : 1920);
+  const pH = isLand ? 540 : 960;
+  const dH = isLand ? 1080 : 1920;
   const scale = isLand ? (pH / 1080) * 0.75 : (pH / dH);
   const size = Math.max(18, Math.round(s * scale));
   const cpl = Math.min(32, Math.max(10, Math.floor(pW * 0.84 / Math.max(1, size * 0.55))));
@@ -2546,6 +2540,48 @@ function edtSubVideoPx(s, fmt) {
   return { px: size * shrink / 100, pH };
 }
 
+// Metrik font efektif dari backend (persis sama dengan build_ass) — kotak
+// preview subtitle proporsional pixel-perfect dengan frame output.
+let _edtCapTimer = null, _edtCapSeq = 0, _edtCapMetric = null;
+
+function edtClipDurS(c) {
+  let cdur = Math.max(0, (c.end_s || 0) - (c.start_s || 0));
+  try {
+    const segs = JSON.parse(c.segments || '[]');
+    if (Array.isArray(segs) && segs.length) {
+      cdur = segs.reduce((a, x) => a + Math.max(0, (x.e || 0) - (x.s || 0)), 0);
+    }
+  } catch { /* abaikan */ }
+  return Math.min(Math.max(4, cdur), 30);
+}
+
+function edtSubMetricsFetch(sig) {
+  const c = edtActive();
+  if (!c || !c.id || !EDT.sid) return;
+  clearTimeout(_edtCapTimer);
+  _edtCapTimer = setTimeout(async () => {
+    const seq = ++_edtCapSeq;
+    try {
+      const base = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0] || {};
+      const sIn = parseInt(($('edt-sub-size') || {}).value, 10);
+      const body = {
+        format: EDT.format,
+        caption_style_id: EDT.customStyleId || EDT.styleId,
+        timestamp: 0, seconds: edtClipDurS(c),
+        style_patch: {
+          font_size: Math.min(200, Math.max(20, sIn || base.font_size || 48)),
+          words_per_line: base.words_per_line || 3,
+          uppercase: base.uppercase ?? 1,
+        },
+      };
+      const r = await api(`/clips/${c.id}/caption-metrics`, { method: 'POST', body });
+      if (seq !== _edtCapSeq) return;
+      _edtCapMetric = { sig, px: r.px, h: r.h };
+      edtSubPreview();
+    } catch { /* estimasi lokal tetap dipakai */ }
+  }, 250);
+}
+
 function edtSubPreview() {
   const box = $('edt-sub-preview-in');
   if (!box) return;
@@ -2564,7 +2600,15 @@ function edtSubPreview() {
   const vf = $('edt-frame');
   const vh = (vf && vf.clientHeight) || 300;
   box.style.height = `${vh}px`;
-  const vp = edtSubVideoPx(s, EDT.format);
+  const c2 = edtActive();
+  const sig = [c2 && c2.id, EDT.format, s, EDT.styleId, EDT.customStyleId].join('|');
+  let vp;
+  if (_edtCapMetric && _edtCapMetric.sig === sig) {
+    vp = { px: _edtCapMetric.px, pH: _edtCapMetric.h };
+  } else {
+    vp = edtSubVideoPx(s, EDT.format);  // estimasi lokal sampai metrik tiba
+    edtSubMetricsFetch(sig);
+  }
   const fs = Math.max(4, Math.round(vp.px * vh / vp.pH));
   const line = el('span', {},
     'Kata ',

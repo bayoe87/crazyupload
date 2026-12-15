@@ -1796,23 +1796,10 @@ class PreviewVideoIn(ClipPatch):
     seconds: Annotated[float, Field(ge=2, le=120, allow_inf_nan=False)] = 4
 
 
-@app.post("/clips/{cid}/preview-video")
-def clip_preview_video(cid: str, body: PreviewVideoIn):
-    """Render pratinjau video pendek (default 4 dtk) dengan draft format/opsi
-    — untuk review cepat tiap format output tanpa merender klip penuh."""
-    import hashlib
-    from proc import Job, probe
-    from render import clip_segments, render_clip
-
-    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, t.path AS analysis, tr.words "
-                 "FROM clips c JOIN sessions s ON s.id=c.session_id "
-                 "LEFT JOIN crop_tracks t ON t.clip_id=c.id "
-                 "LEFT JOIN transcripts tr ON tr.session_id=c.session_id WHERE c.id=?", (cid,))
-    if not row:
-        raise HTTPException(404, "klip tidak ada")
-    src = Path(row["source_path"] or "")
-    if not src.is_file():
-        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+def _preview_draft(row, body):
+    """Siapkan draft klip + jendela waktu preview — dipakai bersama oleh
+    preview-video (render) dan caption-metrics (ukuran font efektif)."""
+    from render import clip_segments
     duration = row["duration_s"]
     dump = body.model_dump(exclude_none=True, exclude={"timestamp", "seconds"})
     draft = {**row, **dump}
@@ -1850,6 +1837,28 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
     if not win:
         raise HTTPException(400, "Tidak ada segmen untuk preview")
     draft["segments"] = json.dumps(win)
+    return draft, at, secs, duration
+
+
+@app.post("/clips/{cid}/preview-video")
+def clip_preview_video(cid: str, body: PreviewVideoIn):
+    """Render pratinjau video pendek (default 4 dtk) dengan draft format/opsi
+    — untuk review cepat tiap format output tanpa merender klip penuh."""
+    import hashlib
+    from proc import Job, probe
+    from render import clip_segments, render_clip
+
+    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, t.path AS analysis, tr.words "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id "
+                 "LEFT JOIN crop_tracks t ON t.clip_id=c.id "
+                 "LEFT JOIN transcripts tr ON tr.session_id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    draft, at, secs, duration = _preview_draft(row, body)
+    win = json.loads(draft["segments"])
 
     if not _preview_slot.acquire(blocking=False):
         raise HTTPException(409, "Preview lain sedang diproses")
@@ -1882,17 +1891,6 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             tpl_m = 0.0
             _rm = 0.0
         style_row = styles.get(draft.get("caption_style_id"))
-        # TODO(debug): hapus setelah diagnosis preview subtitle
-        try:
-            with open(config.DATA / "preview_debug.log", "a", encoding="utf-8") as _f:
-                _f.write(json.dumps({
-                    "t": db.now(), "cid": cid[:8],
-                    "cs": draft.get("caption_style_id"),
-                    "fs": (style_row or {}).get("font_size"),
-                    "sub": draft.get("subtitle_on"),
-                }) + "\n")
-        except OSError:
-            pass
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
@@ -1927,6 +1925,48 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
     finally:
         _preview_slot.release()
     return {"url": f"/preview-media/{out.name}"}
+
+
+class CaptionMetricsIn(PreviewVideoIn):
+    # Patch field style yang sedang diedit user (font_size dll) — metrik dihitung
+    # dari nilai ini tanpa menunggu style sempat disimpan ke database.
+    style_patch: dict | None = None
+
+
+@app.post("/clips/{cid}/caption-metrics")
+def clip_caption_metrics(cid: str, body: CaptionMetricsIn):
+    """Ukuran font subtitle efektif (px pada resolusi preview 540p) setelah
+    skala + auto-shrink — untuk kotak contoh subtitle di UI agar proporsional
+    persis dengan frame output, tanpa menunggu render preview selesai."""
+    from captions import caption_font_px
+    from proc import probe
+    from render import caption_style_for, clip_segments, out_size, even
+
+    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, tr.words "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id "
+                 "LEFT JOIN transcripts tr ON tr.session_id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    draft, _at, _secs, duration = _preview_draft(row, body)
+    fmt = draft.get("format")
+    if fmt == "original":
+        info = probe(src)
+        W, H = even(info["width"]), even(info["height"])
+    else:
+        W, H = out_size(fmt, "540p")
+    style_row = styles.get(draft.get("caption_style_id")) or {}
+    if body.style_patch:
+        style_row = {**style_row,
+                     **{k: v for k, v in body.style_patch.items() if v is not None}}
+    cap_style = caption_style_for(fmt, style_row)
+    words = json.loads(row["words"] or "[]")
+    segs = clip_segments(draft, duration)
+    overrides = json.loads(draft.get("caption_overrides") or "{}")
+    px = caption_font_px(words, segs, W, H, cap_style, overrides)
+    return {"px": px, "w": W, "h": H}
 
 
 @app.get("/preview-media/{name}")

@@ -41,6 +41,29 @@ def even(x):
     return int(round(x / 2)) * 2
 
 
+def caption_style_for(fmt, style):
+    """Sesuaikan style caption per format sebelum masuk build_ass.
+
+    Template Frame: angkat batas bawah subtitle ±4% agar tidak bersentuhan
+    dengan UI akun/caption pada area aman bawah. Format layar penuh: subtitle
+    putih solid, outline tipis, bold, posisi sepertiga bawah (zona aman,
+    tidak menutupi wajah). Style kustom (non-builtin) mengikuti nilainya.
+    Dipakai bersama oleh render_clip dan endpoint metrik caption."""
+    cap_style = style
+    if fmt == "template916" and isinstance(style, dict):
+        cap_style = {**style,
+                     "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
+    elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
+        custom = not style.get("builtin", 1)
+        cap_style = {**style,
+                     "color": "#FFFFFF", "outline_color": "#000000",
+                     "outline_px": min(3, int(style.get("outline_px") or 3)),
+                     "bold": 1,
+                     "font_size": int(style.get("font_size") or 56) if custom else 56,
+                     "position_y": float(style.get("position_y") or 0.64) if custom else 0.64}
+    return cap_style
+
+
 def out_size(fmt, resolution):
     # square = kanvas 9:16 sama seperti template; hanya video di tengah yang kotak
     key = "landscape" if fmt == "landscape" else "916"
@@ -1711,21 +1734,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         title_y = 0.06 if fmt == "gaming916" else 0.10
         # Template Frame: angkat batas bawah subtitle ±4% agar tidak
         # bersentuhan dengan UI akun/caption pada area aman bawah.
-        cap_style = style
-        if fmt == "template916" and isinstance(style, dict):
-            cap_style = {**style,
-                         "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
-        elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
-            # Format layar penuh: subtitle putih solid, outline tipis, bold,
-            # posisi sepertiga bawah (zona aman, tidak menutupi wajah).
-            # Style kustom (hasil override font/ukuran/posisi) mengikuti nilainya.
-            custom = not style.get("builtin", 1)
-            cap_style = {**style,
-                         "color": "#FFFFFF", "outline_color": "#000000",
-                         "outline_px": min(3, int(style.get("outline_px") or 3)),
-                         "bold": 1,
-                         "font_size": int(style.get("font_size") or 56) if custom else 56,
-                         "position_y": float(style.get("position_y") or 0.64) if custom else 0.64}
+        cap_style = caption_style_for(fmt, style)
         ass = work / ("captions.ass" if preview else f"clip_{clip['id']}.ass")
         ass.write_text(
             build_ass(words, start, end, W, H, style=cap_style,
