@@ -197,14 +197,19 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
         prev_cap_end = 0.0  # jaga: tidak ada 2 subtitle tampil bersamaan
 
-        def emit_cap(s, e, inner, text):
+        cap_events = []  # (s, e, inner, text) — dikumpulkan dulu agar shrink seragam per klip
+        gmin = [100]
+
+        def emit_cap(s, e, inner, text, shrink):
             nonlocal prev_cap_end
             if s < prev_cap_end:
                 s = prev_cap_end
             if e <= s:
                 return
             prev_cap_end = e
-            lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{{inner}}}{text}")
+            cap_events.append((s, e, inner, text))
+            if shrink < gmin[0]:
+                gmin[0] = shrink
 
         def word_fx(active):
             """Tag override untuk kata aktif sesuai template."""
@@ -253,7 +258,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 maxlen = max(lens) if lens else 1
                 est_w = maxlen * size * 0.55
                 shrink = 100 if est_w <= width * 0.84 else max(55, int(width * 0.84 / est_w * 100))
-                scale_tag = f"\\fscx{shrink}\\fscy{shrink}" if shrink < 100 else ""
+                pos = f"\\pos({width // 2},{y_at(g[0]['s'])})"
                 if tpl == "karaoke":
                     # Satu event per grup dengan tag \k per kata: warna sorotan
                     # menyapu dari kiri ke kanan mengikuti ucapan (Primary=aktif).
@@ -264,8 +269,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                         sep = "\\N" if wi in breaks else " "
                         parts.append(f"{{\\k{dur_cs}}}{texts[wi]}" + (sep if wi < len(g) - 1 else ""))
                     text = "".join(parts)
-                    emit_cap(g[0]["s"], hold,
-                             f"\\pos({width // 2},{y_at(g[0]['s'])}){scale_tag}\\1c{hi}\\2c{base}", text)
+                    emit_cap(g[0]["s"], hold, pos + f"\\1c{hi}\\2c{base}", text, shrink)
                     continue
                 for wi, w in enumerate(g):
                     s = w["s"]
@@ -280,6 +284,11 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                     text = parts[0]
                     for k in range(1, len(parts)):
                         text += ("\\N" if k in breaks else " ") + parts[k]
-                    emit_cap(s, e, f"\\pos({width // 2},{y_at(s)}){scale_tag}", text)
+                    emit_cap(s, e, f"\\pos({width // 2},{y_at(s)})", text, shrink)
             offset = seg_end_out
+        # Satu nilai shrink untuk seluruh klip: semua grup subtitle tampil dengan
+        # ukuran yang sama (diukur dari grup terpanjang), tidak meloncat-loncat.
+        gscale = f"\\fscx{gmin[0]}\\fscy{gmin[0]}" if gmin[0] < 100 else ""
+        for s, e, inner, text in cap_events:
+            lines.append(f"Dialogue: 0,{ass_time(s)},{ass_time(e)},Cap,,0,0,0,,{{{inner}{gscale}}}{text}")
     return head + "\n".join(lines) + "\n"
