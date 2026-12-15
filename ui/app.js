@@ -2524,7 +2524,9 @@ function edtSubPreview() {
   const f = ($('edt-sub-font') && $('edt-sub-font').value) || base.font_family || 'Poppins';
   const s = parseInt($('edt-sub-size') && $('edt-sub-size').value, 10) || base.font_size || 48;
   const c = (($('edt-sub-color') && $('edt-sub-color').value) || base.color || '#FFFFFF').toLowerCase();
-  const fs = Math.round(Math.min(72, Math.max(14, s * 0.5)));
+  // Rasio sama dengan render video 540p (font_size * 0.5), lalu seluruh contoh
+  // di-scale agar muat — kotak preview = miniatur proporsional video.
+  const fs = Math.round(Math.min(120, Math.max(12, s * 0.5)));
   const line = el('span', {},
     'Kata ',
     el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
@@ -2547,6 +2549,14 @@ function edtSubPreview() {
     sample.style.paintOrder = 'stroke fill';
   }
   box.replaceChildren(sample);
+  // Auto-fit: perkecil seluruh contoh bila melebihi kotak (proporsi tetap sama).
+  requestAnimationFrame(() => {
+    const bw = box.clientWidth - 24, bh = box.clientHeight - 24;
+    const w = sample.scrollWidth, h = sample.scrollHeight;
+    const sc = Math.min(1, bw / Math.max(1, w), bh / Math.max(1, h));
+    sample.style.transformOrigin = 'center center';
+    sample.style.transform = sc < 0.999 ? `scale(${sc.toFixed(3)})` : '';
+  });
 }
 
 function edtSubOptsSync(st) {
