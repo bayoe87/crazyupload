@@ -2621,7 +2621,7 @@ function edtCapEff(st, fmt) {
     const verbatim = ['builtin-impact', 'builtin-pill',
       'builtin-neonpop', 'builtin-api', 'builtin-slidemasuk', 'builtin-naikhalus',
       'builtin-ungupop', 'builtin-karaokelive', 'builtin-hollowglow',
-      'builtin-comicstrip', 'builtin-fadehalus'].includes(st.id) || !st.builtin;
+      'builtin-comicstrip', 'builtin-miringklasik'].includes(st.id) || !st.builtin;
     if (!verbatim) {
       s.color = '#FFFFFF'; s.outline_color = '#000000';
       s.outline_px = Math.min(3, st.outline_px || 3);

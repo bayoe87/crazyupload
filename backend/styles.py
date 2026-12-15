@@ -104,9 +104,9 @@ BUILTIN = [
     {"id": "builtin-comicstrip", "name": "Comic Strip", "font_family": "Poppins ExtraBold", "font_size": 90,
      "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 7,
      "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "comic"},
-    {"id": "builtin-fadehalus", "name": "Fade Halus", "font_family": "Poppins SemiBold", "font_size": 78,
-     "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 2,
-     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.72, "template": "fade"},
+    {"id": "builtin-miringklasik", "name": "Miring Klasik", "font_family": "Poppins SemiBold", "font_size": 84,
+     "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 3,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": "thin"},
 ]
 
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
