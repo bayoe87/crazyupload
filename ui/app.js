@@ -6389,7 +6389,7 @@ function renderCreatePresets() {
 function renderPresets() {
   const box = $('ed-presets');
   box.innerHTML = '';
-  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
+  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
     const b = presetButton(st, st.id === ED.styleId, () => { ED.styleId = st.id; renderPresets(); fillCustomForm(st); drawOverlay(); });
     if (!st.builtin) {
       b.append(el('span', {
