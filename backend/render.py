@@ -333,6 +333,17 @@ def _ext_facecam(path, need_s, job):
             meta = json.loads(cfile.read_text(encoding="utf-8"))
         except Exception:  # noqa: BLE001
             meta = None
+    if meta is not None and "has_audio" not in meta:
+        # cache lama (sebelum ada pelacakan audio): probe ulang info audio saja
+        try:
+            meta["has_audio"] = bool(_ext_probe(p).get("has_audio"))
+            meta.setdefault("kind", "video")
+            try:
+                cfile.write_text(json.dumps(meta), encoding="utf-8")
+            except OSError:
+                pass
+        except Exception:  # noqa: BLE001
+            meta["has_audio"] = False
     if meta is None:
         is_img = p.suffix.lower() in _IMG_EXT
         pr = _ext_probe(p)
