@@ -3428,11 +3428,12 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 }
 .ez-mid-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; }
 .edt-faces {
-  display: flex; flex-direction: row; gap: 12px; overflow-x: auto; overflow-y: visible;
-  padding-bottom: 10px; min-height: 0; align-items: stretch; width: 100%;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px; flex: none; overflow: visible;
+  padding-bottom: 4px; width: 100%;
 }
 .edt-face-card {
-  flex: 0 0 auto; flex-shrink: 0; width: 92px; display: flex; flex-direction: column;
+  flex: none; width: 100%; display: flex; flex-direction: column;
   align-items: center; gap: 4px;
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px; padding: 6px 4px;
   background: rgba(255,255,255,0.03); cursor: pointer;
@@ -3541,7 +3542,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   .ez-resultcol { min-height: 90px; }
   .ez-result-box { min-height: 220px; }
   .ez-mid { max-height: none; }
-  .edt-faces { flex-wrap: wrap; overflow-y: auto; }
+  .edt-faces { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .ez-bottom { height: auto; grid-template-columns: 1fr; }
   .ez-bottom .panel { min-height: 220px; height: auto; }
   .ez-thumb-box canvas, .edt-frame, .ez-result-box video { width: 160px; height: 284px; }
