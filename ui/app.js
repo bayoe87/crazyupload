@@ -2503,7 +2503,7 @@ function edtPresetsRender() {
   box.innerHTML = '';
   // Preset otomatis "Edit HH:MM" (hasil override font/ukuran/warna) tidak ditampilkan
   // sebagai kotak — perubahannya cukup terlihat di preview & video.
-  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}:\d{2}/.test(x.name || ''))) {
+  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
     box.append(presetButton(st, st.id === EDT.styleId, () => {
       EDT.styleId = st.id;
       EDT.customStyleId = null;
@@ -3474,8 +3474,13 @@ async function edtResolveStyleId() {
     (c && c !== String(base.color).toLowerCase()) ||
     Math.abs(posY - (base.position_y ?? 0.7)) > 0.005;
   if (!dirty) return base ? base.id : null;
+  // Nama otomatis "Edit HH:MM:SS" — unik per detik agar POST tidak ditolak
+  // karena nama duplikat (backend menolak nama yang sudah dipakai).
+  const _n = new Date();
+  const _p2 = (x) => String(x).padStart(2, '0');
+  const genName = `Edit ${_p2(_n.getHours())}:${_p2(_n.getMinutes())}:${_p2(_n.getSeconds())}`;
   const body = {
-    name: `Edit ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`,
+    name: genName,
     font_family: f || base.font_family,
     font_size: s || base.font_size,
     color: c || base.color,
@@ -3487,16 +3492,18 @@ async function edtResolveStyleId() {
     template: base.template || '',
   };
   if (EDT.customStyleId) {
+    const cur = STYLES.find((x) => x.id === EDT.customStyleId);
     try {
-      await api(`/caption-styles/${EDT.customStyleId}`, { method: 'PUT', body });
+      // Pertahankan nama lama — nama baru bisa bertabrakan dengan preset lain.
+      await api(`/caption-styles/${EDT.customStyleId}`, { method: 'PUT', body: { ...body, name: cur ? cur.name : body.name } });
       return EDT.customStyleId;
     } catch { EDT.customStyleId = null; }
   }
-  // Pakai ulang preset otomatis "Edit HH:MM" yang sudah ada — jangan menumpuk kotak baru.
-  const auto = [...STYLES].reverse().find((x) => /^Edit \d{1,2}:\d{2}/.test(x.name || ''));
+  // Pakai ulang preset otomatis "Edit ..." yang sudah ada — jangan menumpuk kotak baru.
+  const auto = [...STYLES].reverse().find((x) => /^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''));
   if (auto) {
     try {
-      await api(`/caption-styles/${auto.id}`, { method: 'PUT', body });
+      await api(`/caption-styles/${auto.id}`, { method: 'PUT', body: { ...body, name: auto.name } });
       EDT.customStyleId = auto.id;
       return auto.id;
     } catch { /* lanjut buat baru */ }
@@ -6289,7 +6296,7 @@ function presetButton(st, on, onPick) {
 function renderCreatePresets() {
   const box = $('create-presets');
   box.innerHTML = '';
-  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
+  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
     box.append(presetButton(st, st.id === createStyleId, () => { createStyleId = st.id; renderCreatePresets(); }));
   }
 }
