@@ -1881,10 +1881,17 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
         except (OSError, ValueError, TypeError):
             tpl_m = 0.0
             _rm = 0.0
+        style_row = styles.get(draft.get("caption_style_id"))
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
             "sub": draft.get("subtitle_on"), "cs": draft.get("caption_style_id"),
+            # Isi style masuk hash: preset kustom di-update di tempat (id sama),
+            # jadi tanpa ini preview video menampilkan hasil cache yang basi.
+            "st": {k: (style_row or {}).get(k) for k in
+                   ("font_family", "font_size", "color", "highlight_color", "outline_color",
+                    "outline_px", "bold", "uppercase", "box", "words_per_line",
+                    "position_y", "template")},
             "at": round(at, 1), "sec": round(secs, 1), "win": win, "tpl_m": tpl_m,
             "rm": _rm,
         }, sort_keys=True, default=str)
@@ -1894,7 +1901,7 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
         if not out.exists():
             with TemporaryDirectory(prefix="klipku-pvvid-") as tmp:
                 render_clip(src, info["width"], info["height"], draft, words, out,
-                            Path(tmp), Job(), style=styles.get(draft.get("caption_style_id")),
+                            Path(tmp), Job(), style=style_row,
                             analysis=analysis, watermark=pipeline.watermark_settings(),
                             source_dur=duration)
         # batasi jumlah file cache (hapus yang terlama bila > 60)
