@@ -2524,7 +2524,7 @@ function edtSubPreview() {
   const f = ($('edt-sub-font') && $('edt-sub-font').value) || base.font_family || 'Poppins';
   const s = parseInt($('edt-sub-size') && $('edt-sub-size').value, 10) || base.font_size || 48;
   const c = (($('edt-sub-color') && $('edt-sub-color').value) || base.color || '#FFFFFF').toLowerCase();
-  const fs = Math.round(Math.min(46, Math.max(15, s * 0.38)));
+  const fs = Math.round(Math.min(72, Math.max(14, s * 0.5)));
   const line = el('span', {},
     'Kata ',
     el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
@@ -2538,10 +2538,11 @@ function edtSubPreview() {
   });
   if (base.box) {
     sample.style.background = base.outline_color || '#000';
-    sample.style.padding = '3px 10px';
+    sample.style.padding = `${Math.max(2, Math.round(fs * 0.08))}px ${Math.max(6, Math.round(fs * 0.25))}px`;
     sample.style.borderRadius = '8px';
   } else {
-    const ow = Math.max(1, Math.round((base.outline_px || 2) * 0.38));
+    // outline distroke mengikuti skala font (proporsional), bukan px tetap
+    const ow = Math.max(1, Math.min(5, Math.round(fs * (base.outline_px || 2) / 55)));
     sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
     sample.style.paintOrder = 'stroke fill';
   }
