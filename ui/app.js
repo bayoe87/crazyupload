@@ -2373,11 +2373,11 @@ $('edt-sub-lang').disabled = true;
 ['edt-sub-font', 'edt-sub-size', 'edt-sub-color', 'edt-sub-pos',
  'edt-sub-lspace', 'edt-sub-emph', 'edt-sub-emphc'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
+  if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); edtSubOptsPersist(); });
 });
 ['edt-anim', 'edt-sub-nopunct', 'edt-sub-hl'].forEach((id) => {
   const n = $(id);
-  if (n) n.addEventListener('change', () => { edtSubPreview(); edtPreviewSync(); });
+  if (n) n.addEventListener('change', () => { edtSubPreview(); edtPreviewSync(); edtSubOptsPersist(); });
 });
 {
   const sv = $('edt-sub-save');
@@ -2758,7 +2758,7 @@ function edtControlsSync() {
 // ---------- Subtitle: simpan default font/ukuran/warna (bertahan saat restart) ----------
 const SUB_OPTS_KEY = 'edt.subopts.v1';
 
-function edtSubOptsSave() {
+function edtSubOptsCollect() {
   const data = {
     font: ($('edt-sub-font') && $('edt-sub-font').value) || '',
     size: ($('edt-sub-size') && $('edt-sub-size').value) || '',
@@ -2775,7 +2775,15 @@ function edtSubOptsSave() {
     data.pos = parseInt($('edt-sub-pos').value, 10) || 64;
     data.posOn = true;
   }
-  try { localStorage.setItem(SUB_OPTS_KEY, JSON.stringify(data)); } catch { /* abaikan */ }
+  return data;
+}
+
+function edtSubOptsPersist() {
+  try { localStorage.setItem(SUB_OPTS_KEY, JSON.stringify(edtSubOptsCollect())); } catch { /* abaikan */ }
+}
+
+function edtSubOptsSave() {
+  edtSubOptsPersist();
   toast('Font, ukuran & warna subtitle disimpan sebagai default.');
 }
 
