@@ -371,24 +371,25 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
 
         def word_fx(active, is_emph=False):
             """Tag override untuk kata aktif sesuai template.
-            is_emph: kata ada di emphasis_words -> warna khas walau tidak aktif."""
-            rest = emph_col if is_emph else base
+            is_emph: kata ada di emphasis_words -> warna khas walau tidak aktif.
+            Tag penutup selalu kembali ke warna dasar — kata berikutnya yang
+            emphasis mewarnai dirinya sendiri lewat tag bukaannya."""
             if not active:
-                return (f"{{\\c{rest}}}", f"{{\\c{base}}}") if is_emph else ("", "")
+                return (f"{{\\c{emph_col}}}", f"{{\\c{base}}}") if is_emph else ("", "")
             if tpl == "hollow":
                 # kata aktif: outline lebih tebal (fill tetap transparan)
                 return (f"{{\\bord{outline + max(2, outline // 2)}}}",
                         f"{{\\bord{outline}}}")
             if tpl == "bounce":
-                return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{rest}\\fs{size}\\fscy100}}"
+                return f"{{\\c{hi}\\fs{big}\\fscy115}}", f"{{\\c{base}\\fs{size}\\fscy100}}"
             if tpl == "comic":
-                return f"{{\\c{hi}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{rest}\\fscx100\\fscy100\\frz0}}"
+                return f"{{\\c{hi}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{base}\\fscx100\\fscy100\\frz0}}"
             if tpl == "pop":
                 # Pop: kata aktif membesar 100 -> 115 -> 100 selama ~280 ms
                 return (f"{{\\c{hi}\\fscx100\\fscy100\\t(0,130,\\fscx115\\fscy115)"
                         f"\\t(130,280,\\fscx100\\fscy100)}}",
-                        f"{{\\c{rest}\\fscx100\\fscy100}}")
-            return f"{{\\c{hi}}}", f"{{\\c{rest}}}"
+                        f"{{\\c{base}\\fscx100\\fscy100}}")
+            return f"{{\\c{hi}}}", f"{{\\c{base}}}"
 
         for seg_s, seg_e in segs:
             seg_dur = max(0.0, seg_e - seg_s)
