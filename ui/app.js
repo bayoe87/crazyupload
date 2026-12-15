@@ -2380,14 +2380,6 @@ $('edt-sub-lang').disabled = true;
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
 });
-{
-  const all = $('edt-sub-all');
-  if (all) all.addEventListener('click', () => edtSubStyleModal(true));
-  const cls = $('sub-style-close');
-  if (cls) cls.addEventListener('click', () => edtSubStyleModal(false));
-  const m = $('sub-style-modal');
-  if (m) m.addEventListener('click', (e) => { if (e.target === m) edtSubStyleModal(false); });
-}
 
 const TPL_COLOR_HEX = {
   'abu abu': '#9aa0a6', biru: '#3b82f6', 'biru tua': '#1d4ed8',
@@ -2505,8 +2497,7 @@ function edtPresetsRender() {
   const box = $('edt-presets');
   if (!box) return;
   box.innerHTML = '';
-  // Hanya 4 gaya pertama yang permanen; sisanya lewat popup "Semua gaya".
-  for (const st of STYLES.filter((x) => x.id !== '__draft').slice(0, 4)) {
+  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
     box.append(presetButton(st, st.id === EDT.styleId, () => {
       EDT.styleId = st.id;
       EDT.customStyleId = null;
@@ -2517,28 +2508,6 @@ function edtPresetsRender() {
     }));
   }
   edtSubPreview();
-}
-
-function edtSubStylePick(st) {
-  EDT.styleId = st.id;
-  EDT.customStyleId = null;
-  edtSubOptsSync(st);
-  edtPresetsRender();
-  edtSubPreview();
-  edtPreviewSync();
-  $('sub-style-modal').classList.add('hidden');
-}
-
-function edtSubStyleModal(open) {
-  const m = $('sub-style-modal');
-  if (!m) return;
-  m.classList.toggle('hidden', !open);
-  if (!open) return;
-  const grid = $('sub-style-grid');
-  grid.innerHTML = '';
-  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
-    grid.append(presetButton(st, st.id === EDT.styleId, () => edtSubStylePick(st)));
-  }
 }
 
 function edtSubPreview() {
