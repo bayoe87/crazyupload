@@ -4399,7 +4399,7 @@ if ($('uni-logo-pick')) {
 // ---------- Caption Editor ----------
 
 const ED = {
-  clip: null, words: [], overrides: {}, styleId: null, session: null, raf: 0,
+  clip: null, words: [], overrides: {}, styleId: null, session: null, raf: 0, trLang: null,
   source: { width: 1920, height: 1080, duration_s: 0 }, facecam: null, heatmap: [],
   gamingCrop: { mode: 'auto', facecam: null, gameplay: null },
   start_s: 0, end_s: 30, segments: [], curSeg: 0, timeline: [], peak: null, wordsVersion: 0, wordsTimer: null,
@@ -5672,6 +5672,7 @@ async function openEditor(cid) {
   ED.formatOptions = JSON.parse(r.clip.format_options || '{}');
   ED.words = r.words;
   ED.overrides = JSON.parse(r.clip.caption_overrides || '{}');
+  ED.trLang = r.clip.sub_lang || null;
   ED.styleId = r.clip.caption_style_id || (r.style && r.style.id);
   ED.source = r.source || { width: 1920, height: 1080, duration_s: r.clip.end_s };
   ED.facecam = r.facecam || null;
@@ -6184,6 +6185,7 @@ $('ed-tr-btn').onclick = async () => {
     if (edIsCompiled()) body.segments = ED.segments;
     else { body.start_s = ED.start_s; body.end_s = ED.end_s; }
     const r = await api(`/clips/${ED.clip.id}/translate`, { method: 'POST', body });
+    ED.trLang = lang;
     const ov = r.overrides || {};
     for (const [k, v] of Object.entries(ov)) ED.overrides[k] = v;
     if (r.hook_title) $('ed-title').value = r.hook_title;
@@ -6403,7 +6405,7 @@ function edPayload() {
   if (gcIsManual()) gcEnsureBoxes();
   return {
     hook_title: $('ed-title').value, title_overlay: $('ed-title-ov').checked, subtitle_on: $('ed-subs').checked,
-    caption_style_id: ED.styleId, caption_overrides: ED.overrides,
+    caption_style_id: ED.styleId, caption_overrides: ED.overrides, sub_lang: ED.trLang || null,
     format: ED.format, face_tracking: $('ed-face').checked, gaming_split: gcSplit(), gaming_crop: ED.gamingCrop,
     hook_clip_on: $('ed-hook-clip').checked, peak_s: ED.peak, format_options: ED.formatOptions,
     start_s: ED.start_s, end_s: ED.end_s,

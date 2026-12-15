@@ -1556,6 +1556,7 @@ class ClipPatch(BaseModel):
     hook_transition: str | None = None
     hook_sound: str | None = None
     source_channel: str | None = None
+    sub_lang: str | None = None
 
 
 @app.patch("/clips/{cid}")
@@ -1577,6 +1578,11 @@ def patch_clip(cid: str, body: ClipPatch):
         raise HTTPException(400, "format tidak dikenal")
     if "subtitle_on" in data:
         data["subtitle_on"] = 1 if data["subtitle_on"] else 0
+    if "sub_lang" in data:
+        sl = (data["sub_lang"] or "").strip().lower()
+        if sl and sl not in ("id", "en", "ms", "ja", "ko"):
+            raise HTTPException(400, "Kode bahasa subtitle tidak dikenal")
+        data["sub_lang"] = sl or None
     if "face_tracking" in data:
         data["face_tracking"] = 1 if data["face_tracking"] else 0
     if "title_overlay" in data:
@@ -2105,6 +2111,8 @@ def translate_clip(cid: str, body: TranslateIn):
         )
     except RuntimeError as e:
         raise HTTPException(400, str(e)) from None
+    if res.get("overrides"):
+        db.update("clips", cid, {"sub_lang": lang})
     return res
 
 

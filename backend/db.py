@@ -113,6 +113,8 @@ def _migrate(c):
         c.execute("ALTER TABLE clips ADD COLUMN src_dur REAL")
     if "local_words" not in cols:
         c.execute("ALTER TABLE clips ADD COLUMN local_words TEXT NOT NULL DEFAULT ''")
+    if "sub_lang" not in cols:
+        c.execute("ALTER TABLE clips ADD COLUMN sub_lang TEXT")
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")

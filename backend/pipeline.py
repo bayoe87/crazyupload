@@ -118,6 +118,23 @@ def result_dir(session) -> Path:
     return Path(session["output_dir"]) / f"{created} {safe_name(session['title'] or 'video', 50)} ({session['id'][:4]})"
 
 
+def clip_out_dir(res_dir, clip) -> Path:
+    """Folder output per bahasa subtitle: klip yang diterjemahkan masuk
+    subfolder bernama bahasa (mis. 'English') di dalam folder hasil."""
+    lang = str((clip or {}).get("sub_lang") or "").strip().lower()
+    if lang:
+        try:
+            from translate import TARGET_LANGUAGES
+            name = TARGET_LANGUAGES.get(lang)
+        except Exception:  # noqa: BLE001
+            name = None
+        if name:
+            d = Path(res_dir) / safe_name(name, 40)
+            d.mkdir(parents=True, exist_ok=True)
+            return d
+    return Path(res_dir)
+
+
 # ---------- Smart Video Cache (anti download ulang) ----------
 
 CACHE_MIN_BYTES = 1_000_000  # > 1 MB dianggap unduhan valid
@@ -721,6 +738,7 @@ def _maybe_translate_clips(sid, s, opts, words, total_dur, job: Job):
             upd = {}
             if res_tr["overrides"]:
                 upd["caption_overrides"] = json.dumps(res_tr["overrides"], ensure_ascii=False)
+                upd["sub_lang"] = sub_lang
             if res_tr.get("hook_title"):
                 upd["hook_title"] = res_tr["hook_title"]
             if upd:
@@ -1556,7 +1574,8 @@ def _run_render(sid, clip_ids, job: Job, info=None):
             progress(sid, "render", (i + split + frac * (1 - split)) * 100 / n, f"{label} · render")
 
         progress(sid, "render", i * 100 / n, f"{label} · {'mencari wajah' if needs_track else 'render'}", force=True)
-        out = res / f"{c['rank']:02d} - {safe_name(c['hook_title'], 60)}.mp4"
+        out_dir = clip_out_dir(res, c)
+        out = out_dir / f"{c['rank']:02d} - {safe_name(c['hook_title'], 60)}.mp4"
         old = c.get("output_path")
         try:
             t0 = time.time()
@@ -1572,7 +1591,7 @@ def _run_render(sid, clip_ids, job: Job, info=None):
             cover_thumb = thumb
             try:
                 import thumbgen
-                at = thumbgen.auto_thumbnail(c, src, res, s.get("duration_s"), job)
+                at = thumbgen.auto_thumbnail(c, src, out_dir, s.get("duration_s"), job)
                 if at:
                     cover_thumb = at["best"]
                     db.update("clips", c["id"], {"thumb_path": str(at["best"])})

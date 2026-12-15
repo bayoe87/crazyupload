@@ -154,8 +154,7 @@ def run(vid, attempt):
         same_geometry = (session["width"], session["height"]) == (info["width"], info["height"])
         session.update(width=info["width"], height=info["height"])
         clip = dict(snap["clip"], format=row["format"], resolution=row["resolution"])
-        results = pipeline.result_dir(session).absolute()
-        results.mkdir(parents=True, exist_ok=True)
+        results = pipeline.clip_out_dir(pipeline.result_dir(session).absolute(), clip)
         name = f"{clip['rank']:02d}-{clip['format']}-{clip['resolution']}-{vid}.mp4"
         with TemporaryDirectory(dir=results) as tmp:
             work = Path(tmp)
