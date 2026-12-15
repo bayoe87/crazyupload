@@ -2160,9 +2160,10 @@ async function edtLoadPreviewVideo() {
       }
     } catch { /* abaikan */ }
     cdur = Math.min(Math.max(4, cdur), 30);
+    const pvStyleId = await edtResolveStyleId().catch(() => null);
     const body = {
       format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face,
-      subtitle_on: EDT.subs, caption_style_id: EDT.customStyleId || EDT.styleId,
+      subtitle_on: EDT.subs, caption_style_id: pvStyleId || EDT.customStyleId || EDT.styleId,
       format_options: fo, timestamp: 0, seconds: cdur,
       source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
     };
@@ -3423,22 +3424,25 @@ async function edtResolveStyleId() {
   const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
     (c && c !== String(base.color).toLowerCase());
   if (!dirty) return base ? base.id : null;
-  if (EDT.customStyleId) return EDT.customStyleId;
-  const r = await api('/caption-styles', {
-    method: 'POST',
-    body: {
-      name: `Edit ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`,
-      font_family: f || base.font_family,
-      font_size: s || base.font_size,
-      color: c || base.color,
-      highlight_color: base.highlight_color,
-      outline_color: base.outline_color,
-      outline_px: base.outline_px,
-      bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
-      words_per_line: base.words_per_line || 3, position_y: base.position_y ?? 0.7,
-      template: base.template || '',
-    },
-  });
+  const body = {
+    name: `Edit ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`,
+    font_family: f || base.font_family,
+    font_size: s || base.font_size,
+    color: c || base.color,
+    highlight_color: base.highlight_color,
+    outline_color: base.outline_color,
+    outline_px: base.outline_px,
+    bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
+    words_per_line: base.words_per_line || 3, position_y: base.position_y ?? 0.7,
+    template: base.template || '',
+  };
+  if (EDT.customStyleId) {
+    try {
+      await api(`/caption-styles/${EDT.customStyleId}`, { method: 'PUT', body });
+      return EDT.customStyleId;
+    } catch { EDT.customStyleId = null; }
+  }
+  const r = await api('/caption-styles', { method: 'POST', body });
   EDT.customStyleId = r.id;
   await loadStyles();
   return r.id;

@@ -2379,6 +2379,20 @@ def create_style(b: StyleIn):
     return styles.get(sid)
 
 
+@app.put("/caption-styles/{sid}")
+def update_style(sid: str, b: StyleIn):
+    s = db.one("SELECT builtin FROM caption_styles WHERE id=?", (sid,))
+    if not s:
+        raise HTTPException(404, "preset tidak ada")
+    _check_style(b)
+    d = b.model_dump()
+    d["name"] = d["name"].strip()
+    sets = ", ".join(f"{k}=?" for k in d)
+    db.exec_(f"UPDATE caption_styles SET {sets}, updated_at=? WHERE id=?",
+             (*d.values(), db.now(), sid))
+    return styles.get(sid)
+
+
 @app.delete("/caption-styles/{sid}")
 def delete_style(sid: str):
     s = db.one("SELECT builtin FROM caption_styles WHERE id=?", (sid,))
