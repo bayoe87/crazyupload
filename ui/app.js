@@ -2618,7 +2618,10 @@ function edtCapEff(st, fmt) {
   if (fmt === 'template916') {
     s.position_y = Math.max(0.45, (st.position_y ?? 0.70) - 0.04);
   } else if (['face916', 'blurbg916', 'gaming916', 'landscape'].includes(fmt)) {
-    const verbatim = ['builtin-impact', 'builtin-pill'].includes(st.id) || !st.builtin;
+    const verbatim = ['builtin-impact', 'builtin-pill',
+      'builtin-neonpop', 'builtin-api', 'builtin-slidemasuk', 'builtin-naikhalus',
+      'builtin-ungupop', 'builtin-karaokelive', 'builtin-hollowglow',
+      'builtin-comicstrip', 'builtin-fadehalus'].includes(st.id) || !st.builtin;
     if (!verbatim) {
       s.color = '#FFFFFF'; s.outline_color = '#000000';
       s.outline_px = Math.min(3, st.outline_px || 3);

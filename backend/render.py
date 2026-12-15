@@ -66,9 +66,14 @@ def caption_style_for(fmt, style):
     return cap_style
 
 
-# Gaya bawaan hasil port Captions Gen — dirender verbatim di semua format
+# Gaya bawaan bergaya CG & preset aksen — dirender verbatim di semua format
 # (warna, outline tebal, posisi & animasi khasnya dipertahankan).
-_VERBATIM_STYLE_IDS = {"builtin-impact", "builtin-pill"}
+_VERBATIM_STYLE_IDS = {
+    "builtin-impact", "builtin-pill",
+    "builtin-neonpop", "builtin-api", "builtin-slidemasuk", "builtin-naikhalus",
+    "builtin-ungupop", "builtin-karaokelive", "builtin-hollowglow",
+    "builtin-comicstrip", "builtin-fadehalus",
+}
 
 
 def out_size(fmt, resolution):
