@@ -2376,7 +2376,7 @@ $('edt-shoot-auto').addEventListener('click', async () => {
 edtFeatSync();
 $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
 $('edt-sub-lang').disabled = true;
-['edt-sub-font', 'edt-sub-size', 'edt-sub-color'].forEach((id) => {
+['edt-sub-font', 'edt-sub-size', 'edt-sub-color', 'edt-sub-pos'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
 });
@@ -2559,6 +2559,8 @@ function edtSubOptsSync(st) {
   if (st) {
     $('edt-sub-size').placeholder = `Preset: ${st.font_size}`;
     $('edt-sub-color').value = String(st.color || '#FFFFFF').toLowerCase();
+    const ps = $('edt-sub-pos');
+    if (ps) ps.value = String(Math.round((st.position_y ?? 0.7) * 100));
   }
 }
 
@@ -2601,6 +2603,11 @@ function edtSubOptsSave() {
     size: ($('edt-sub-size') && $('edt-sub-size').value) || '',
     color: (($('edt-sub-color') && $('edt-sub-color').value) || '#FFFFFF').toLowerCase(),
   };
+  const ps = $('edt-sub-pos-save');
+  if (ps && ps.checked) {
+    data.pos = parseInt($('edt-sub-pos').value, 10) || 64;
+    data.posOn = true;
+  }
   try { localStorage.setItem(SUB_OPTS_KEY, JSON.stringify(data)); } catch { /* abaikan */ }
   toast('Font, ukuran & warna subtitle disimpan sebagai default.');
 }
@@ -2615,6 +2622,12 @@ function edtSubOptsRestore() {
   if (s && d.size) s.value = d.size;
   const c = $('edt-sub-color');
   if (c && d.color) c.value = d.color;
+  if (d.pos != null) {
+    const ps = $('edt-sub-pos');
+    if (ps) ps.value = String(d.pos);
+    const po = $('edt-sub-pos-save');
+    if (po) po.checked = !!d.posOn;
+  }
   edtSubPreview();
 }
 
@@ -3453,9 +3466,12 @@ async function edtResolveStyleId() {
   const f = $('edt-sub-font').value;
   const s = parseInt($('edt-sub-size').value, 10);
   const c = ($('edt-sub-color').value || '').toLowerCase();
+  const p = parseInt(($('edt-sub-pos') || {}).value, 10);
   const base = st || STYLES[0];
+  const posY = Number.isFinite(p) ? p / 100 : (base.position_y ?? 0.7);
   const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
-    (c && c !== String(base.color).toLowerCase());
+    (c && c !== String(base.color).toLowerCase()) ||
+    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005;
   if (!dirty) return base ? base.id : null;
   const body = {
     name: `Edit ${new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}`,
@@ -3466,7 +3482,7 @@ async function edtResolveStyleId() {
     outline_color: base.outline_color,
     outline_px: base.outline_px,
     bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
-    words_per_line: base.words_per_line || 3, position_y: base.position_y ?? 0.7,
+    words_per_line: base.words_per_line || 3, position_y: posY,
     template: base.template || '',
   };
   if (EDT.customStyleId) {

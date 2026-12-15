@@ -1718,10 +1718,14 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
             # Format layar penuh: subtitle putih solid, outline tipis, bold,
             # posisi sepertiga bawah (zona aman, tidak menutupi wajah).
+            # Style kustom (hasil override font/ukuran/posisi) mengikuti nilainya.
+            custom = not style.get("builtin", 1)
             cap_style = {**style,
                          "color": "#FFFFFF", "outline_color": "#000000",
                          "outline_px": min(3, int(style.get("outline_px") or 3)),
-                         "bold": 1, "font_size": 56, "position_y": 0.64}
+                         "bold": 1,
+                         "font_size": int(style.get("font_size") or 56) if custom else 56,
+                         "position_y": float(style.get("position_y") or 0.64) if custom else 0.64}
         ass = work / ("captions.ass" if preview else f"clip_{clip['id']}.ass")
         ass.write_text(
             build_ass(words, start, end, W, H, style=cap_style,
