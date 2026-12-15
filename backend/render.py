@@ -12,7 +12,7 @@ import brand
 import pngbox
 import tracking
 from captions import ass_color, build_ass
-from config import CUSTOM_FONTS, FFMPEG, FONTS
+from config import CUSTOM_FONTS, DATA, FFPROBE, FFMPEG, FONTS, NO_WINDOW
 from proc import replace_file
 
 SIZES = {
@@ -114,6 +114,21 @@ def _layout_filter(seg, W, H, tag):
         return ";".join(parts)
     if seg["kind"] in ("dual", "gaming"):
         top = seg.get("top", H // 2 // 2 * 2)
+        if seg.get("ext_box") is not None:
+            # panel facecam dari video eksternal (pad [N:v]); panel lain dari stream utama
+            pad = seg.get("ext_pad") or "[1:v]"
+            src_box = seg["boxes"][0]
+            def _panel(box, ph):
+                return _crop(box, W, ph) if box else _fit_filter(W, ph)
+            if seg.get("ext_pos") == "bottom":
+                ct = _panel(src_box, top)               # gameplay di atas
+                cb = _crop(seg["ext_box"], W, H - top)  # video ext di bawah
+                return (f"{ct}[{tag}ta];{pad}setpts=PTS-STARTPTS,{cb}[{tag}tb];"
+                        f"[{tag}ta][{tag}tb]vstack=inputs=2")
+            cb = _panel(src_box, H - top)               # gameplay di bawah
+            ct = _crop(seg["ext_box"], W, top)         # video ext di atas
+            return (f"{cb}[{tag}tb];{pad}setpts=PTS-STARTPTS,{ct}[{tag}ta];"
+                    f"[{tag}ta][{tag}tb]vstack=inputs=2")
         filters = [
             _crop(box, W, height) if box else _fit_filter(W, height)
             for box, height in zip(seg["boxes"], (top, H - top))
@@ -131,8 +146,13 @@ def _fit_filter(w, h, y=0.5, color="#000000"):
 def segments_graph(segs, W, H):
     """Gabungkan segmen berlayout beda dalam satu filter_complex -> [base]."""
     if len(segs) == 1:
+        if segs[0].get("ext_box") is not None:
+            segs[0]["ext_pad"] = "[1:v]"
         return f"[0:v]{_layout_filter(segs[0], W, H, 'q0')}[base]"
     n = len(segs)
+    for k, sg in enumerate(segs):
+        if sg.get("ext_box") is not None:
+            sg["ext_pad"] = f"[{n + k}:v]"   # input video eksternal ke-k (setelah n input sumber)
     parts = [f"[0:v]split={n}" + "".join(f"[i{k}]" for k in range(n))]
     for k, sg in enumerate(segs):
         end = "" if k == n - 1 else f":end={sg['e']:.4f}"
@@ -192,7 +212,7 @@ def manual_fill(sw, sh, ratio, opts):
     return tracking._fit(w, h, (sw - w) * opts.get("x", 0.5), (sh - h) * opts.get("y", 0.5), sw, sh)
 
 
-def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None):
+def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None, ext=None):
     """Koordinat crop (w,h,x,y) dan tinggi panel dalam piksel output untuk editor dan FFmpeg."""
     opts = framing or {}
     mode = opts.get("mode", "auto")
@@ -245,15 +265,101 @@ def format_layout(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gam
         ranges = (analysis or {}).get("facecams") if not manual else None
         if not ranges:
             ranges = [{"s": 0.0, "e": 0.0, "facecam": (analysis or {}).get("facecam")}]
-        return [_gaming_layout(seg, src_w, src_h, W, H, gaming_split, gc) for seg in ranges]
+        return [_gaming_layout(seg, src_w, src_h, W, H, gaming_split, gc, ext) for seg in ranges]
     raise ValueError(f"format tidak dikenal: {fmt}")
 
 
-def _gaming_layout(seg, sw, sh, W, H, split, gc):
+def _ext_probe(path):
+    """Probe ringan video eksternal (tanpa syarat audio) -> dict w/h/fps/dur."""
+    import subprocess
+    p = subprocess.run(
+        [str(FFPROBE), "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "stream=width,height,r_frame_rate:format=duration",
+         "-of", "json", str(path)],
+        capture_output=True, creationflags=NO_WINDOW)
+    if p.returncode != 0:
+        raise RuntimeError("Video facecam tidak bisa dibaca")
+    info = json.loads(p.stdout or "{}")
+    v = next((s for s in info.get("streams", []) if s.get("width")), None)
+    if not v:
+        raise RuntimeError("Video facecam tidak punya stream video")
+    num, den = (v.get("r_frame_rate") or "30/1").split("/")
+    try:
+        dur = float((info.get("format") or {}).get("duration") or 0)
+    except (TypeError, ValueError):
+        dur = 0.0
+    return {"w": int(v["width"]), "h": int(v["height"]),
+            "fps": float(num) / float(den or 1), "dur": dur}
+
+
+def _ext_facecam(path, need_s, job):
+    """Video facecam gaming eksternal: probe + analisis wajah (di-cache per file).
+    Return {"path","w","h","fc"} — fc=None -> crop tengah."""
+    import hashlib
+    import subprocess  # noqa: F401  (dipakai _ext_probe)
+    p = Path(path)
+    st = p.stat()
+    key = hashlib.md5(f"{p}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:16]
+    cdir = DATA / "fc_ext"
+    cfile = cdir / f"{key}.json"
+    meta = None
+    if cfile.is_file():
+        try:
+            meta = json.loads(cfile.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            meta = None
+    if meta is None:
+        pr = _ext_probe(p)
+        # analisis wajah: agregat track wajah dominan di seluruh video terpakai
+        res = tracking.analyze(str(p), 0.0, min(max(1.0, pr["dur"] or need_s), need_s, 90.0),
+                               pr["w"], pr["h"], job, pr["fps"] or 30.0)
+        best = None
+        for sh in (res.get("shots") or []):
+            for tr in (sh.get("tracks") or []):
+                score = float(tr.get("presence") or 0) * float(tr.get("w") or 0)
+                if best is None or score > best[0]:
+                    best = (score, tr)
+        fc = None
+        if best:
+            tr = best[1]
+            fc = {"cx": tr["cx"], "cy": tr["cy"], "w": tr["w"], "h": tr["h"]}
+        meta = {**pr, "fc": fc}
+        try:
+            cdir.mkdir(parents=True, exist_ok=True)
+            cfile.write_text(json.dumps(meta), encoding="utf-8")
+        except OSError:
+            pass
+    return {"path": str(p), "w": meta["w"], "h": meta["h"], "dur": meta.get("dur") or 0.0,
+            "fc": meta.get("fc")}
+
+
+def _gaming_layout(seg, sw, sh, W, H, split, gc, ext=None):
     top_h = even(H * split)
     bot_h = H - top_h
     manual = gc.get("mode") == "manual"
     fc = seg["facecam"]
+    if ext is not None:
+        # Panel facecam diganti video eksternal: crop di ruang piksel video tsb,
+        # mengikuti wajah (facecam_box) atau tengah bila tak ada wajah.
+        # Panel gameplay tetap dari video sumber.
+        if gc.get("gameplay_fit"):
+            bottom = None
+        elif manual and gc.get("gameplay"):
+            bottom = _manual_crop_box(gc["gameplay"], W / bot_h, sw, sh)
+        else:
+            w, h, x, y = center_crop(sw, sh, W / bot_h)
+            bottom = (w, h, gameplay_avoid_facecam(x, w, None, sw), y)
+        fc_e = ext.get("fc")
+        if fc_e:
+            ebox = tracking.facecam_box(fc_e, W / top_h, ext["w"], ext["h"])
+        else:
+            w0, h0, x0, y0 = center_crop(ext["w"], ext["h"], W / top_h)
+            ebox = tracking._fit(w0, h0, x0, y0, ext["w"], ext["h"])
+        if gc.get("swap"):
+            return {**seg, "kind": "gaming", "top": bot_h, "boxes": [bottom],
+                    "ext_box": ebox, "ext_pos": "bottom"}
+        return {**seg, "kind": "gaming", "top": top_h, "boxes": [bottom],
+                "ext_box": ebox, "ext_pos": "top"}
     if not manual and not fc and gc.get("no_facecam") == "fit":
         return {**seg, "kind": "fit-gameplay"}
     if manual and gc.get("facecam"):
@@ -277,12 +383,12 @@ def _gaming_layout(seg, sw, sh, W, H, split, gc):
     return {**seg, "kind": "gaming", "top": top_h, "boxes": [top, bottom]}
 
 
-def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None):
+def video_graph(fmt, src_w, src_h, W, H, gaming_split=0.50, analysis=None, gaming_crop=None, framing=None, ext=None):
     # square + template universal: base = video persegi (LW=LH) di-center wajah;
     # jendela overlay menampilkan seluruh base, kanvas output tetap 9:16.
     _sq_base = fmt == "square" and bool((framing or {}).get("uni_template"))
     LW, LH = (min(W, H), min(W, H)) if _sq_base else (W, H)
-    segs = format_layout(fmt, src_w, src_h, LW, LH, gaming_split, analysis, gaming_crop, framing)
+    segs = format_layout(fmt, src_w, src_h, LW, LH, gaming_split, analysis, gaming_crop, framing, ext)
     if segs[0]["kind"] == "template":
         # video 16:9 utuh, lebarnya = lebar output; latar & branding ditambah di overlay_graph
         return f"[0:v]scale={W}:-2:flags=lanczos,setsar=1[base]", None
@@ -1665,20 +1771,37 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
     segs = clip_segments(clip, source_dur)
     multi = len(segs) >= 2
     framing = json.loads(clip.get("format_options") or "{}").get(fmt)
-    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.50), analysis, gc, framing)
+    dur = sum(max(0.0, e - s) for s, e in segs)
+    # Gaming + video facecam eksternal: probe & analisis wajah (cached)
+    ext = None
+    if fmt == "gaming916" and framing:
+        _ev = str(framing.get("facecam_video") or "").strip()
+        if _ev and Path(_ev).is_file():
+            ext = _ext_facecam(_ev, dur, job)
+    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.50), analysis, gc, framing, ext)
     # FFmpeg autorotates each input. Materialize square pixels before any pixel-based crop.
     graph = graph.replace("[0:v]", f"[0:v]scale={src_w}:{src_h},setsar=1,", 1)
-    dur = sum(max(0.0, e - s) for s, e in segs)
 
     if multi:
         input_args = []
         pre = []
         n = len(segs)
         durs = []
+        acc = 0.0
         for k, (ss, se) in enumerate(segs):
             d = max(0.2, se - ss)
             durs.append(d)
             input_args.extend(["-ss", f"{ss:.3f}", "-t", f"{d:.3f}", "-i", src])
+            acc += d
+        if ext is not None:
+            # input video ext SETELAH semua input sumber: index n+k untuk segmen k
+            acc = 0.0
+            _ed = max(0.1, ext.get("dur") or dur)
+            for k, (ss, se) in enumerate(segs):
+                d = max(0.2, se - ss)
+                es = (acc / max(dur, 0.1) * _ed) % _ed
+                input_args.extend(["-stream_loop", "-1", "-ss", f"{es:.3f}", "-t", f"{d:.3f}", "-i", ext["path"]])
+                acc += d
             pre.append(f"[{k}:v]setpts=PTS-STARTPTS[sv{k}]")
             af = ["asetpts=PTS-STARTPTS"]
             if d > 0.08:
@@ -1709,12 +1832,15 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         prefix = ";".join(pre) + ";" + tail
         graph = prefix + graph.replace("[0:v]", "[rawv]", 1)
         audio_map = "[aout]"
-        wm_idx = n
+        wm_idx = n + (n if ext is not None else 0)
     else:
         ss, se = segs[0]
         input_args = ["-ss", f"{ss:.3f}", "-t", f"{max(0.2, se - ss):.3f}", "-i", src]
+        if ext is not None:
+            _ed = max(0.1, ext.get("dur") or dur)
+            input_args += ["-stream_loop", "-1", "-t", f"{max(0.2, se - ss):.3f}", "-i", ext["path"]]
         audio_map = "0:a:0"
-        wm_idx = 1
+        wm_idx = 2 if ext is not None else 1
 
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
                                         src_w=src_w, src_h=src_h, src_path=src)
@@ -1752,17 +1878,29 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
         remaining -= se - ss
 
     framing = json.loads(clip.get("format_options") or "{}").get(fmt)
-    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, split, analysis, gc, framing)
-    shots = format_layout(fmt, src_w, src_h, W, H, split, analysis, gc, framing)
+    _tot = sum(max(0.0, e - s) for s, e in segs)
+    ext = None
+    if fmt == "gaming916" and framing:
+        _ev = str(framing.get("facecam_video") or "").strip()
+        if _ev and Path(_ev).is_file():
+            ext = _ext_facecam(_ev, _tot, job)
+    graph, cap_pos = video_graph(fmt, src_w, src_h, W, H, split, analysis, gc, framing, ext)
+    shots = format_layout(fmt, src_w, src_h, W, H, split, analysis, gc, framing, ext)
     if len(shots) > 1:
         shot = next((s for s in shots if timestamp < s["e"]), shots[-1])
         graph = segments_graph([shot], W, H)
     source = f"scale={src_w}:{src_h},setsar=1,setpts=PTS-STARTPTS+{timestamp:.6f}/TB"
     graph = graph.replace("[0:v]", f"[0:v]{source},", 1)
-    graph, extra = overlay_graph(graph, 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
+    ext_args = []
+    if ext is not None:
+        _ed = max(0.1, ext.get("dur") or _tot)
+        _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
+        ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
+    graph, extra = overlay_graph(graph, 2 if ext is not None else 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
                                  preview=True, src_w=src_w, src_h=src_h, src_path=src)
     out = work / "preview.jpg"
-    job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src, *extra,
+    job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src,
+             *ext_args, *extra,
              "-filter_complex", graph, "-map", "[v]", "-frames:v", "1", "-q:v", "2", out],
             cwd=work, timeout=25)
     return out.read_bytes()
