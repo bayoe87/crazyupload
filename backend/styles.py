@@ -99,8 +99,8 @@ FONT_FILES = {
 
 
 def seed():
-    """Pasang/perbarui preset bawaan. Semua preset lama (bawaan lama & kustom user)
-    dihapus — hanya 16 preset CapCut-style yang tersisa."""
+    """Pasang/perbarui preset bawaan. Preset bawaan lama yang tidak ada di
+    daftar dihapus; preset kustom user tetap dipertahankan."""
     for st in BUILTIN:
         cols = ["id", *FIELDS, "builtin", "created_at", "updated_at"]
         vals = [st["id"], *[st[f] for f in FIELDS], 1, db.now(), db.now()]
@@ -110,7 +110,10 @@ def seed():
             vals,
         )
     keep = ", ".join("?" * len(BUILTIN))
-    db.exec_(f"DELETE FROM caption_styles WHERE id NOT IN ({keep})",
+    # Hanya preset bawaan yang tidak lagi ada di daftar yang dihapus.
+    # Style kustom user (builtin=0) WAJIB dipertahankan — dipakai override
+    # font/ukuran/warna/posisi subtitle dan preset buatan user.
+    db.exec_(f"DELETE FROM caption_styles WHERE builtin=1 AND id NOT IN ({keep})",
              [st["id"] for st in BUILTIN])
     # Migrasi: gaya default yang menunjuk preset lama yang disembunyikan -> Sinema
     hidden = ", ".join("?" * len(HIDDEN_BUILTIN_IDS))
