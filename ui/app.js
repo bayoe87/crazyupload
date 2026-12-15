@@ -2375,7 +2375,7 @@ $('edt-sub-lang').disabled = true;
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); });
 });
-['edt-anim', 'edt-sub-nopunct'].forEach((id) => {
+['edt-anim', 'edt-sub-nopunct', 'edt-sub-hl'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('change', () => { edtSubPreview(); edtPreviewSync(); });
 });
@@ -2668,9 +2668,11 @@ function edtSubPreview() {
     edtSubMetricsFetch(sig);
   }
   const fs = Math.max(4, Math.round(vp.px * fh / vp.pH));
+  const hlOn = !$('edt-sub-hl') || $('edt-sub-hl').checked;
+  const hiC = hlOn ? (eff.highlight_color || '#FFD34D') : (eff.color || '#FFFFFF');
   const line = el('span', {},
     'Kata ',
-    el('span', { style: `color:${eff.highlight_color || '#FFD34D'}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
+    el('span', { style: `color:${hiC}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
     ' selalu terlihat');
   const sample = el('span', { class: 'spv-pos' }, line);
   Object.assign(sample.style, {
@@ -2765,6 +2767,7 @@ function edtSubOptsSave() {
     nopunct: !!($('edt-sub-nopunct') && $('edt-sub-nopunct').checked),
     emph: ($('edt-sub-emph') && $('edt-sub-emph').value) || '',
     emphc: (($('edt-sub-emphc') && $('edt-sub-emphc').value) || '#FFD54F').toLowerCase(),
+    hl: !$('edt-sub-hl') || $('edt-sub-hl').checked,
   };
   const ps = $('edt-sub-pos-save');
   if (ps && ps.checked) {
@@ -2795,6 +2798,8 @@ function edtSubOptsRestore() {
   if (em && d.emph != null) em.value = d.emph;
   const ec = $('edt-sub-emphc');
   if (ec && d.emphc) ec.value = d.emphc;
+  const hl = $('edt-sub-hl');
+  if (hl && d.hl != null) hl.checked = !!d.hl;
   if (d.pos != null) {
     const ps = $('edt-sub-pos');
     if (ps) ps.value = String(d.pos);
@@ -3654,6 +3659,9 @@ async function edtResolveStyleId() {
   const emEff = (emEl && emEl.value.trim()) || (base.emphasis_words || '');
   const ecEl = $('edt-sub-emphc');
   const ecEff = ((ecEl && ecEl.value) || base.emphasis_color || '#FFD54F').toLowerCase();
+  const hlEl = $('edt-sub-hl');
+  const hlOn = !hlEl || hlEl.checked;
+  const hiEff = hlOn ? (base.highlight_color || '#FFD34D') : (c || base.color || '#FFFFFF');
   const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
     (c && c !== String(base.color).toLowerCase()) ||
     Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 ||
@@ -3661,7 +3669,8 @@ async function edtResolveStyleId() {
     lspEff !== (base.letter_spacing || 0) ||
     npEff !== (base.strip_punct || 0) ||
     String(emEff).toLowerCase() !== String(base.emphasis_words || '').toLowerCase() ||
-    ecEff !== String(base.emphasis_color || '').toLowerCase();
+    ecEff !== String(base.emphasis_color || '').toLowerCase() ||
+    hiEff.toLowerCase() !== String(base.highlight_color || '').toLowerCase();
   if (!dirty) return base ? base.id : null;
   // Nama otomatis "Edit HH:MM:SS" — unik per detik agar POST tidak ditolak
   // karena nama duplikat (backend menolak nama yang sudah dipakai).
@@ -3673,7 +3682,7 @@ async function edtResolveStyleId() {
     font_family: f || base.font_family,
     font_size: Math.min(200, Math.max(20, s || base.font_size)),
     color: c || base.color,
-    highlight_color: base.highlight_color,
+    highlight_color: hiEff,
     outline_color: base.outline_color,
     outline_px: base.outline_px,
     bold: base.bold || 0, uppercase: base.uppercase ?? 1, box: base.box || 0,
