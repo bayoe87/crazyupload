@@ -2242,24 +2242,9 @@ function edtPreviewSync() {
   if (!frame || !EDT.sid) return;
   frame.className = `edt-frame ${EDT_FMT_CLS[EDT.format] || 'f-face'}`;
   edtFrameRatioApply();
+  edtSubPreview();
   edtSchedulePreviewVideo();
   scheduleEditSave();
-}
-
-// Ambil frame video preview apa adanya ke kotak "Preview subtitle" —
-// proporsi & ukuran subtitle persis sama dengan frame output.
-function edtSubFrameShow() {
-  const cv = $('edt-sub-frame');
-  const v = $('edt-video');
-  const tx = $('edt-sub-preview-in');
-  if (!cv || !v || !v.videoWidth || !v.videoHeight) return;
-  if (cv.width !== v.videoWidth) { cv.width = v.videoWidth; cv.height = v.videoHeight; }
-  cv.style.aspectRatio = `${v.videoWidth} / ${v.videoHeight}`;
-  try {
-    cv.getContext('2d').drawImage(v, 0, 0, cv.width, cv.height);
-  } catch { return; }
-  cv.classList.remove('hidden');
-  if (tx) tx.classList.add('hidden');
 }
 
 (function () {
@@ -2271,12 +2256,6 @@ function edtSubFrameShow() {
       edtFrameRatioApply();
     }
   });
-  v.addEventListener('loadeddata', () => {
-    edtSubFrameShow();
-    // majak ke awal klip agar frame contoh menampilkan subtitle
-    try { if (v.duration > 2) v.currentTime = Math.min(1.5, v.duration * 0.1); } catch { /* abaikan */ }
-  });
-  v.addEventListener('seeked', () => edtSubFrameShow());
   v.addEventListener('emptied', () => { EDT.frameWH = null; edtFrameRatioApply(); });
 })();
 
@@ -2546,39 +2525,36 @@ function edtSubPreview() {
   const f = ($('edt-sub-font') && $('edt-sub-font').value) || base.font_family || 'Poppins';
   const s = parseInt($('edt-sub-size') && $('edt-sub-size').value, 10) || base.font_size || 48;
   const c = (($('edt-sub-color') && $('edt-sub-color').value) || base.color || '#FFFFFF').toLowerCase();
-  // Rasio sama dengan render video 540p (font_size * 0.5), lalu seluruh contoh
-  // di-scale agar muat — kotak preview = miniatur proporsional video.
-  const fs = Math.round(Math.min(120, Math.max(12, s * 0.5)));
+  const pv = parseInt(($('edt-sub-pos') || {}).value, 10);
+  const posY = Number.isFinite(pv) ? pv / 100 : (base.position_y ?? 0.7);
+  // Aspect frame mengikuti format output; tinggi frame -> skala font sama
+  // seperti render (font_size pada tinggi desain 1920).
+  box.className = `edt-subprev-in ${(EDT_FMT_CLS[EDT.format] || 'f-face')}`;
+  const fh = box.clientHeight || 240;
+  const k = fh / 1920;
+  const fs = Math.max(6, Math.round(s * k));
   const line = el('span', {},
     'Kata ',
     el('span', { style: `color:${base.highlight_color || '#FFD34D'}` }, base.uppercase ? 'AKTIF' : 'aktif'),
     ' selalu terlihat');
-  const sample = el('span', { class: 'spv' }, line);
+  const sample = el('span', { class: 'spv-pos' }, line);
   Object.assign(sample.style, {
     fontFamily: `"${f}"`, fontSize: `${fs}px`, color: c,
     fontWeight: base.bold ? '700' : '400',
     textTransform: base.uppercase ? 'uppercase' : 'none',
     lineHeight: '1.25',
+    top: `${Math.round(posY * 100)}%`,
   });
   if (base.box) {
     sample.style.background = base.outline_color || '#000';
-    sample.style.padding = `${Math.max(2, Math.round(fs * 0.08))}px ${Math.max(6, Math.round(fs * 0.25))}px`;
-    sample.style.borderRadius = '8px';
+    sample.style.padding = `${Math.max(1, Math.round(fs * 0.08))}px ${Math.max(3, Math.round(fs * 0.22))}px`;
+    sample.style.borderRadius = '4px';
   } else {
-    // outline distroke mengikuti skala font (proporsional), bukan px tetap
-    const ow = Math.max(1, Math.min(5, Math.round(fs * (base.outline_px || 2) / 55)));
+    const ow = Math.max(0.5, Math.round((base.outline_px || 2) * k * 10) / 10);
     sample.style.webkitTextStroke = `${ow}px ${base.outline_color || '#000'}`;
     sample.style.paintOrder = 'stroke fill';
   }
   box.replaceChildren(sample);
-  // Auto-fit: perkecil seluruh contoh bila melebihi kotak (proporsi tetap sama).
-  requestAnimationFrame(() => {
-    const bw = box.clientWidth - 24, bh = box.clientHeight - 24;
-    const w = sample.scrollWidth, h = sample.scrollHeight;
-    const sc = Math.min(1, bw / Math.max(1, w), bh / Math.max(1, h));
-    sample.style.transformOrigin = 'center center';
-    sample.style.transform = sc < 0.999 ? `scale(${sc.toFixed(3)})` : '';
-  });
 }
 
 function edtSubOptsSync(st) {

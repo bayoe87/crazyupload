@@ -3618,6 +3618,15 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-subrow .edt-presets-col { flex: 0 0 150px; grid-template-columns: 1fr; margin-bottom: 0; align-content: start; }
 .edt-subprev { flex: 1; min-height: 160px; border: 1px solid var(--line); border-radius: 10px; background: rgba(0, 0, 0, 0.5); display: flex; flex-direction: column; overflow: hidden; }
 .edt-subprev-tag { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); padding: 6px 10px; border-bottom: 1px solid var(--line); }
-.edt-subprev-in { flex: 1; display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; gap: 6px; flex-wrap: wrap; }
-.edt-subprev-in .spv { display: inline-flex; flex-direction: column; gap: 4px; align-items: center; }
-.edt-subframe { display: block; flex: 1; min-height: 0; width: auto; max-width: 100%; margin: auto; border-radius: 8px; background: #000; }
+.edt-subprev-in {
+  position: relative; flex: 1; min-height: 0; width: auto; max-width: 100%;
+  margin: auto; align-self: center; aspect-ratio: 9 / 16; background: #3a3a3a;
+  border-radius: 8px; overflow: hidden; display: block;
+}
+.edt-subprev-in.f-square { aspect-ratio: 1 / 1; }
+.edt-subprev-in.f-land { aspect-ratio: 16 / 9; }
+.edt-subprev-in.f-tpl, .edt-subprev-in.f-face, .edt-subprev-in.f-gaming, .edt-subprev-in.f-blur { aspect-ratio: 9 / 16; }
+.edt-subprev-in .spv-pos {
+  position: absolute; left: 50%; top: 64%; transform: translate(-50%, -50%);
+  max-width: 84%; text-align: center; line-height: 1.25;
+}
