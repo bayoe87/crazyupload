@@ -2497,7 +2497,9 @@ function edtPresetsRender() {
   const box = $('edt-presets');
   if (!box) return;
   box.innerHTML = '';
-  for (const st of STYLES.filter((x) => x.id !== '__draft')) {
+  // Preset otomatis "Edit HH:MM" (hasil override font/ukuran/warna) tidak ditampilkan
+  // sebagai kotak — perubahannya cukup terlihat di preview & video.
+  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}:\d{2}/.test(x.name || ''))) {
     box.append(presetButton(st, st.id === EDT.styleId, () => {
       EDT.styleId = st.id;
       EDT.customStyleId = null;
@@ -3441,6 +3443,15 @@ async function edtResolveStyleId() {
       await api(`/caption-styles/${EDT.customStyleId}`, { method: 'PUT', body });
       return EDT.customStyleId;
     } catch { EDT.customStyleId = null; }
+  }
+  // Pakai ulang preset otomatis "Edit HH:MM" yang sudah ada — jangan menumpuk kotak baru.
+  const auto = [...STYLES].reverse().find((x) => /^Edit \d{1,2}:\d{2}/.test(x.name || ''));
+  if (auto) {
+    try {
+      await api(`/caption-styles/${auto.id}`, { method: 'PUT', body });
+      EDT.customStyleId = auto.id;
+      return auto.id;
+    } catch { /* lanjut buat baru */ }
   }
   const r = await api('/caption-styles', { method: 'POST', body });
   EDT.customStyleId = r.id;
