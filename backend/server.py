@@ -1882,6 +1882,17 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
             tpl_m = 0.0
             _rm = 0.0
         style_row = styles.get(draft.get("caption_style_id"))
+        # TODO(debug): hapus setelah diagnosis preview subtitle
+        try:
+            with open(config.DATA / "preview_debug.log", "a", encoding="utf-8") as _f:
+                _f.write(json.dumps({
+                    "t": db.now(), "cid": cid[:8],
+                    "cs": draft.get("caption_style_id"),
+                    "fs": (style_row or {}).get("font_size"),
+                    "sub": draft.get("subtitle_on"),
+                }) + "\n")
+        except OSError:
+            pass
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
