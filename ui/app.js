@@ -2721,7 +2721,7 @@ function edtSubOptsSync(st) {
     const em = $('edt-sub-emph');
     if (em) { em.placeholder = st.emphasis_words || 'mis. keren, viral'; em.value = ''; }
     const ec = $('edt-sub-emphc');
-    if (ec) ec.value = String(st.emphasis_color || '#FFD54F').toLowerCase();
+    if (ec) ec.value = String(st.emphasis_color || '#FFD500').toLowerCase();
   }
 }
 
@@ -2767,7 +2767,7 @@ function edtSubOptsCollect() {
     lspace: ($('edt-sub-lspace') && $('edt-sub-lspace').value) || '',
     nopunct: !!($('edt-sub-nopunct') && $('edt-sub-nopunct').checked),
     emph: ($('edt-sub-emph') && $('edt-sub-emph').value) || '',
-    emphc: (($('edt-sub-emphc') && $('edt-sub-emphc').value) || '#FFD54F').toLowerCase(),
+    emphc: (($('edt-sub-emphc') && $('edt-sub-emphc').value) || '#FFD500').toLowerCase(),
     hl: !$('edt-sub-hl') || $('edt-sub-hl').checked,
   };
   const ps = $('edt-sub-pos-save');
@@ -3667,7 +3667,7 @@ async function edtResolveStyleId() {
   const emEl = $('edt-sub-emph');
   const emEff = (emEl && emEl.value.trim()) || (base.emphasis_words || '');
   const ecEl = $('edt-sub-emphc');
-  const ecEff = ((ecEl && ecEl.value) || base.emphasis_color || '#FFD54F').toLowerCase();
+  const ecEff = ((ecEl && ecEl.value) || base.emphasis_color || '#FFD500').toLowerCase();
   const hlEl = $('edt-sub-hl');
   const hlOn = !hlEl || hlEl.checked;
   const hiEff = hlOn ? (base.highlight_color || '#FFD34D') : (c || base.color || '#FFFFFF');

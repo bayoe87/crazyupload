@@ -16,7 +16,7 @@ DEFAULT_STYLE = {
     "font_family": "Arial",
     "font_size": 82,           # pada tinggi 1920; diskalakan ke resolusi output
     "color": "#FFFFFF",
-    "highlight_color": "#FFD400",
+    "highlight_color": "#FFD500",
     "outline_color": "#000000",
     "outline_px": 6,
     "bold": 1,
@@ -27,7 +27,7 @@ DEFAULT_STYLE = {
     "letter_spacing": 0,      # px spasi huruf (diukur pada tinggi 1920)
     "strip_punct": 0,         # 1 = buang tanda baca dari teks subtitle
     "emphasis_words": "",     # kata yang selalu pakai emphasis_color (pisahkan koma)
-    "emphasis_color": "#FFD54F",
+    "emphasis_color": "#FFD500",
 }
 
 
@@ -249,7 +249,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                 break
         return round(height * (yy if yy is not None else st["position_y"]))
     base, hi = ass_color(st["color"]), ass_color(st["highlight_color"])
-    emph_col = ass_color(st.get("emphasis_color") or "#FFD54F")
+    emph_col = ass_color(st.get("emphasis_color") or "#FFD500")
     tpl = st.get("template") or ""
     italic = -1 if tpl == "thin" else 0
     # Hollow Outline: fill transparan (alpha FF) → hanya garis tepi yang tampak
@@ -370,30 +370,49 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         def _is_emph(txt):
             return bool(emph_words) and re.sub(r"^[^\w]+|[^\w]+$", "", txt.lower()) in emph_words
 
+        # Glow kata khusus meniru nama channel sumber: bold + outline sewarna
+        # teks (lebih tebal) + shadow — kesan "menyala".
+        _ob = ass_color(st["outline_color"])
+        _bld = "-1" if st["bold"] else "0"
+        _sh = max(1, outline // 2)
+        _gbord = outline + max(2, round(size * 0.05))
+        _gpre = f"\\bord{_gbord}\\3c{emph_col}\\shad{_sh * 2}\\b1"
+        _gpost = f"\\bord{outline}\\3c{_ob}\\shad{_sh}\\b{_bld}"
+
+        def _glow(op, cl):
+            if not op:
+                return op, cl
+            return (op[:-1] + _gpre + "}",
+                    cl[:-1] + _gpost + "}" if cl else cl)
+
         def word_fx(active, is_emph=False):
             """Tag override untuk kata aktif sesuai template.
             is_emph: kata ada di emphasis_words -> warna khas walau tidak aktif.
             Tag penutup selalu kembali ke warna dasar — kata berikutnya yang
             emphasis mewarnai dirinya sendiri lewat tag bukaannya."""
             if not active:
-                return (f"{{\\c{emph_col}}}", f"{{\\c{base}}}") if is_emph else ("", "")
+                return _glow(f"{{\\c{emph_col}}}", f"{{\\c{base}}}") if is_emph else ("", "")
             # Kata emphasis: warna khusus selalu menang — termasuk saat aktif
             # (tidak tertutup warna highlight/overlay).
             col = emph_col if is_emph else hi
             if tpl == "hollow":
                 # kata aktif: outline lebih tebal (fill tetap transparan)
-                return (f"{{\\bord{outline + max(2, outline // 2)}}}",
-                        f"{{\\bord{outline}}}")
-            if tpl == "bounce":
-                return f"{{\\c{col}\\fs{big}\\fscy115}}", f"{{\\c{base}\\fs{size}\\fscy100}}"
-            if tpl == "comic":
-                return f"{{\\c{col}\\fscx112\\fscy112\\frz-3}}", f"{{\\c{base}\\fscx100\\fscy100\\frz0}}"
-            if tpl == "pop":
+                op, cl = (f"{{\\bord{outline + max(2, outline // 2)}}}",
+                          f"{{\\bord{outline}}}")
+            elif tpl == "bounce":
+                op, cl = (f"{{\\c{col}\\fs{big}\\fscy115}}",
+                          f"{{\\c{base}\\fs{size}\\fscy100}}")
+            elif tpl == "comic":
+                op, cl = (f"{{\\c{col}\\fscx112\\fscy112\\frz-3}}",
+                          f"{{\\c{base}\\fscx100\\fscy100\\frz0}}")
+            elif tpl == "pop":
                 # Pop: kata aktif membesar 100 -> 115 -> 100 selama ~280 ms
-                return (f"{{\\c{col}\\fscx100\\fscy100\\t(0,130,\\fscx115\\fscy115)"
-                        f"\\t(130,280,\\fscx100\\fscy100)}}",
-                        f"{{\\c{base}\\fscx100\\fscy100}}")
-            return f"{{\\c{col}}}", f"{{\\c{base}}}"
+                op, cl = (f"{{\\c{col}\\fscx100\\fscy100\\t(0,130,\\fscx115\\fscy115)"
+                          f"\\t(130,280,\\fscx100\\fscy100)}}",
+                          f"{{\\c{base}\\fscx100\\fscy100}}")
+            else:
+                op, cl = f"{{\\c{col}}}", f"{{\\c{base}}}"
+            return _glow(op, cl) if is_emph else (op, cl)
 
         for seg_s, seg_e in segs:
             seg_dur = max(0.0, seg_e - seg_s)
