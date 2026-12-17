@@ -1386,10 +1386,22 @@ function cutInfoText() {
     box.append(row);
   }
   box.addEventListener('input', (ev) => {
-    // format live: ketik angka -> titik dua otomatis (0041 -> 00:41)
+    // format live: ketik angka -> titik dua otomatis (0041 -> 00:41).
+    // dataset.digits = digit mentah yang diketik — bukan dibaca ulang dari
+    // teks terformat ("01:01" -> "0101" akan salah baca).
     const inp = ev.target;
     if (inp.classList && (inp.classList.contains('cut-s') || inp.classList.contains('cut-e'))) {
-      const d = inp.value.replace(/\D/g, '');
+      let d;
+      if (inp.dataset.digits == null) {
+        d = inp.value.replace(/\D/g, ''); // nilai awal (prefill/paste)
+      } else if (ev.inputType === 'insertText' || ev.inputType === 'insertCompositionText') {
+        d = inp.dataset.digits + (ev.data || '').replace(/\D/g, '');
+      } else if (ev.inputType && ev.inputType.startsWith('delete')) {
+        d = inp.dataset.digits.slice(0, -1);
+      } else {
+        d = inp.value.replace(/\D/g, '');
+      }
+      inp.dataset.digits = d;
       if (d) {
         inp.value = fmtTc(tcDigitsToSec(d));
         inp.setSelectionRange(inp.value.length, inp.value.length);
@@ -1403,8 +1415,11 @@ function cutInfoText() {
 $('cut-open') && ($('cut-open').onclick = () => {
   cutRows().forEach((row, i) => {
     const c = MANUAL_CUT[i];
-    row.querySelector('.cut-s').value = c ? fmtTc(c.s) : '';
-    row.querySelector('.cut-e').value = c ? fmtTc(c.e) : '';
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = c ? fmtTc(c.s) : '';
+    ei.value = c ? fmtTc(c.e) : '';
+    delete si.dataset.digits;
+    delete ei.dataset.digits;
   });
   cutInfoText();
   $('cut-modal').classList.remove('hidden');
@@ -1426,8 +1441,11 @@ $('cut-clear') && ($('cut-clear').onclick = () => {
   MANUAL_CUT = [];
   cutSyncChip();
   cutRows().forEach((row) => {
-    row.querySelector('.cut-s').value = '';
-    row.querySelector('.cut-e').value = '';
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = '';
+    ei.value = '';
+    delete si.dataset.digits;
+    delete ei.dataset.digits;
   });
   cutInfoText();
 });
