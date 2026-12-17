@@ -1187,36 +1187,45 @@ def _save_clips(sid, s, opts, found, src_channel, words, total_dur, job):
 
 
 def _insert_manual_clip(sid, s, opts, tr, total_dur, job, ev):
-    """Mode potong manual: lewati AI detect — 1 klip dengan start/end pilihan user."""
+    """Mode potong manual: lewati AI detect — klip-klip dengan start/end pilihan user."""
     mc = opts.get("manual_cut") or []
-    if len(mc) != 2:
+    if not isinstance(mc, list) or not mc:
         raise RuntimeError("Data potong manual tidak valid — buat sesi baru.")
-    s0, e0 = float(mc[0]), float(mc[1])
-    if total_dur:
-        e0 = min(e0, float(total_dur))
+    pairs = [p for p in mc if isinstance(p, (list, tuple)) and len(p) == 2]
+    if not pairs:
+        raise RuntimeError("Data potong manual tidak valid — buat sesi baru.")
+    clips = []
+    for p in pairs[:10]:
+        s0, e0 = float(p[0]), float(p[1])
+        if total_dur:
+            e0 = min(e0, float(total_dur))
         if e0 - s0 < 5:
-            raise RuntimeError(
-                f"Potongan manual {s0:.0f}–{float(mc[1]):.0f} dtk melebihi durasi video "
-                f"({float(total_dur):.0f} dtk).")
-    log_line(sid, f"Mode potong manual: {s0:.1f}–{e0:.1f} dtk ({e0 - s0:.0f} dtk) — AI detect dilewati.")
-    progress(sid, "detect", 100, "Potongan manual diterapkan", force=True)
-    c = {
-        "start_s": round(s0, 3), "end_s": round(e0, 3),
-        "score_total": 80, "score_hook": 80, "score_flow": 80, "score_value": 80,
-        "heat_score": 0, "reason": "Potongan manual sesuai input",
-        "hook_title": s.get("title") or "Potongan manual",
-        "title_options": [], "peak_s": round(min(s0 + 1.0, max(s0, e0 - 1.0)), 3),
-        "segments": [], "title_pending": 0,
-    }
+            log_line(sid, f"Potongan manual {s0:.0f}–{float(p[1]):.0f} dtk terlewati "
+                          f"(di luar durasi video {float(total_dur or 0):.0f} dtk).")
+            continue
+        clips.append({
+            "start_s": round(s0, 3), "end_s": round(e0, 3),
+            "score_total": 80, "score_hook": 80, "score_flow": 80, "score_value": 80,
+            "heat_score": 0, "reason": "Potongan manual sesuai input",
+            "hook_title": s.get("title") or "Potongan manual",
+            "title_options": [],
+            "peak_s": round(min(s0 + 1.0, max(s0, e0 - 1.0)), 3),
+            "segments": [], "title_pending": 0,
+        })
+    if not clips:
+        raise RuntimeError("Semua potongan manual di luar durasi video — periksa input.")
+    rentang = ", ".join("{}–{}".format(int(c["start_s"]), int(c["end_s"])) for c in clips)
+    log_line(sid, f"Mode potong manual: {len(clips)} potongan ({rentang} dtk) — AI detect dilewati.")
+    progress(sid, "detect", 100, f"{len(clips)} potongan manual diterapkan", force=True)
     # judul AI opsional untuk klip manual — best effort, tidak boleh menggagalkan alur
     try:
         from detect import title_pass_for_clips
         title_pass_for_clips(
-            [c], tr["words"], s["provider"], s["model"], keys.get(s["provider"]), job,
+            clips, tr["words"], s["provider"], s["model"], keys.get(s["provider"]), job,
             emit=ev, examples=(db.get_settings().get("title_examples") or ""))
     except Exception as _te:  # noqa: BLE001
         log_line(sid, f"Judul AI untuk potongan manual dilewati: {_te}")
-    _save_clips(sid, s, opts, [c], None, tr["words"], total_dur, job)
+    _save_clips(sid, s, opts, clips, None, tr["words"], total_dur, job)
 
 
 class _FallbackFull(RuntimeError):

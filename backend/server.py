@@ -592,6 +592,7 @@ class SessionIn(BaseModel):
     auto_full: bool = False
     manual_start_s: float | None = None
     manual_end_s: float | None = None
+    manual_cuts: list[list[float]] | None = None
 
 
 FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916", "original"}
@@ -653,15 +654,23 @@ def create_session(body: SessionIn):
         if body.transcribe_mode not in ("offline", "groq"):
             raise HTTPException(400, "mode transkrip tidak dikenal")
     manual_cut = None
+    raw_cuts = body.manual_cuts or []
     if body.manual_start_s is not None or body.manual_end_s is not None:
-        if body.manual_start_s is None or body.manual_end_s is None:
-            raise HTTPException(400, "Isi detik awal DAN akhir untuk potong manual")
-        s0, e0 = float(body.manual_start_s), float(body.manual_end_s)
-        if not (0 <= s0 < e0) or e0 - s0 < 5:
-            raise HTTPException(400, "Rentang potong manual tidak valid (min 5 detik)")
+        raw_cuts = [[body.manual_start_s, body.manual_end_s]]
+    if raw_cuts:
+        if len(raw_cuts) > 10:
+            raise HTTPException(400, "Maksimal 10 potongan manual")
         if len(clean_urls) > 1:
             raise HTTPException(400, "Potong manual hanya untuk 1 video — bukan multi-link")
-        manual_cut = [round(s0, 3), round(e0, 3)]
+        manual_cut = []
+        for pair in raw_cuts:
+            if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                raise HTTPException(400, "Format potongan manual tidak valid")
+            s0, e0 = float(pair[0]), float(pair[1])
+            if not (0 <= s0 < e0) or e0 - s0 < 5:
+                raise HTTPException(400, "Rentang potong manual tidak valid (min 5 detik)")
+            manual_cut.append([round(s0, 3), round(e0, 3)])
+        manual_cut.sort(key=lambda p: p[0])
     payload = body.model_dump()
     if manual_cut:
         payload["manual_cut"] = manual_cut

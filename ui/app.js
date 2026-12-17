@@ -1111,7 +1111,7 @@ $('run').onclick = async () => {
   if (dupInfo && dupInfo.url === url) { openDupModal(); return; }
   if (!links.length && !filePath) return toast('Tempel link video atau pilih file dulu.', true);
   if (links.length > 10) return toast('Maksimal 10 link video dalam satu sesi multi-link.', true);
-  if (MANUAL_CUT && links.length > 1) return toast('Potong manual hanya untuk 1 video — hapus potongan atau pakai 1 link.', true);
+  if (MANUAL_CUT.length && links.length > 1) return toast('Potong manual hanya untuk 1 video — hapus potongan atau pakai 1 link.', true);
   submitting = true;
   $('run').disabled = true;
   try {
@@ -1121,7 +1121,7 @@ $('run').onclick = async () => {
       url: url || null,
       urls: multi ? links : null,
       file_path: url || isWeb ? null : filePath,
-      clip_count: compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5)),
+      clip_count: MANUAL_CUT.length || (compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5))),
 
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
@@ -1142,8 +1142,7 @@ $('run').onclick = async () => {
       hook_clip_on: $('hook-clip').checked,
       prompt: focusPrompt(),
       compile_mode: compile,
-      manual_start_s: MANUAL_CUT ? MANUAL_CUT.s : null,
-      manual_end_s: MANUAL_CUT ? MANUAL_CUT.e : null,
+      manual_cuts: MANUAL_CUT.length ? MANUAL_CUT.map((c) => [c.s, c.e]) : null,
       auto_full: $('auto-full') ? $('auto-full').checked : false,
       transcribe_mode: trChoice.get() || 'groq',
       ...titleStyleOpts(),
@@ -1287,8 +1286,9 @@ $('dup-modal') && $('dup-modal').addEventListener('click', (ev) => {
   if (ev.target === $('dup-modal')) $('dup-modal').classList.add('hidden');
 });
 
-// ---------- potong manual: user menentukan start/end sendiri ----------
-let MANUAL_CUT = null; // {s, e} dalam detik
+// ---------- potong manual: user menentukan start/end sendiri (maks 10) ----------
+let MANUAL_CUT = []; // [{s, e}] dalam detik, terurut
+const CUT_ROWS = 10;
 
 function parseTimecode(v) {
   v = (v || '').trim();
@@ -1306,12 +1306,29 @@ function fmtTc(s) {
   const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
   return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
 }
+function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-row')]; }
+function cutCollect() {
+  // {cuts:[{s,e}], error:'...'} — baris kosong diabaikan, terisi sebagian = error
+  const cuts = [];
+  for (const row of cutRows()) {
+    const sv = row.querySelector('.cut-s').value.trim();
+    const ev = row.querySelector('.cut-e').value.trim();
+    if (!sv && !ev) continue;
+    const s = parseTimecode(sv), e = parseTimecode(ev);
+    if (s == null || e == null) return { cuts: [], error: `Baris ${row.dataset.i}: format salah (pakai menit:detik).` };
+    if (!(s < e) || e - s < 5) return { cuts: [], error: `Baris ${row.dataset.i}: akhir harus > awal (min 5 detik).` };
+    cuts.push({ s, e });
+  }
+  cuts.sort((a, b) => a.s - b.s);
+  return { cuts, error: '' };
+}
 function cutSyncChip() {
   const chip = $('cut-chip');
   if (!chip) return;
-  if (MANUAL_CUT) {
+  if (MANUAL_CUT.length) {
+    const total = MANUAL_CUT.reduce((a, c) => a + (c.e - c.s), 0);
     chip.classList.remove('hidden');
-    chip.textContent = `Potongan manual: ${fmtTc(MANUAL_CUT.s)} – ${fmtTc(MANUAL_CUT.e)} (${fmtDur(MANUAL_CUT.e - MANUAL_CUT.s)})`;
+    chip.textContent = `Potongan manual: ${MANUAL_CUT.length} rentang · total ${fmtDur(total)}`;
   } else {
     chip.classList.add('hidden');
     chip.textContent = '';
@@ -1320,17 +1337,34 @@ function cutSyncChip() {
 function cutInfoText() {
   const info = $('cut-info');
   if (!info) return;
-  const s = parseTimecode($('cut-start')?.value);
-  const e = parseTimecode($('cut-end')?.value);
-  if (s == null || e == null) { info.textContent = ''; return; }
-  if (!(s < e) || e - s < 5) { info.textContent = 'Rentang tidak valid — akhir harus > awal (min 5 detik).'; return; }
-  info.textContent = `Potongan: ${fmtTc(s)} – ${fmtTc(e)} · durasi ${fmtDur(e - s)}`;
+  const { cuts, error } = cutCollect();
+  if (error) { info.textContent = error; return; }
+  if (!cuts.length) { info.textContent = ''; return; }
+  const total = cuts.reduce((a, c) => a + (c.e - c.s), 0);
+  info.textContent = `${cuts.length} potongan valid · total durasi ${fmtDur(total)}` +
+    (cuts.length > 1 ? ` · ${cuts.map((c) => `${fmtTc(c.s)}–${fmtTc(c.e)}`).join(', ')}` : '');
 }
-$('cut-open') && ($('cut-open').onclick = () => {
-  if (MANUAL_CUT) {
-    $('cut-start').value = fmtTc(MANUAL_CUT.s);
-    $('cut-end').value = fmtTc(MANUAL_CUT.e);
+(function initCutRows() {
+  const box = $('cut-rows');
+  if (!box) return;
+  for (let i = 0; i < CUT_ROWS; i++) {
+    const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
+    row.append(
+      el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
+      el('input', { class: 'cut-s', inputmode: 'numeric', placeholder: 'Mulai 0:00', autocomplete: 'off', style: 'width:120px' }),
+      el('span', { class: 'hint' }, '→'),
+      el('input', { class: 'cut-e', inputmode: 'numeric', placeholder: 'Selesai 1:30', autocomplete: 'off', style: 'width:120px' }),
+    );
+    box.append(row);
   }
+  box.addEventListener('input', cutInfoText);
+})();
+$('cut-open') && ($('cut-open').onclick = () => {
+  cutRows().forEach((row, i) => {
+    const c = MANUAL_CUT[i];
+    row.querySelector('.cut-s').value = c ? fmtTc(c.s) : '';
+    row.querySelector('.cut-e').value = c ? fmtTc(c.e) : '';
+  });
   cutInfoText();
   $('cut-modal').classList.remove('hidden');
 });
@@ -1338,23 +1372,22 @@ $('cut-cancel') && ($('cut-cancel').onclick = () => $('cut-modal').classList.add
 $('cut-modal') && $('cut-modal').addEventListener('click', (ev) => {
   if (ev.target === $('cut-modal')) $('cut-modal').classList.add('hidden');
 });
-$('cut-start') && $('cut-start').addEventListener('input', cutInfoText);
-$('cut-end') && $('cut-end').addEventListener('input', cutInfoText);
 $('cut-apply') && ($('cut-apply').onclick = () => {
-  const s = parseTimecode($('cut-start').value);
-  const e = parseTimecode($('cut-end').value);
-  if (s == null || e == null) return toast('Isi mulai & selesai dengan benar (mis. 12:30).', true);
-  if (!(s < e) || e - s < 5) return toast('Akhir harus lebih besar dari awal (min 5 detik).', true);
-  MANUAL_CUT = { s: Math.round(s * 1000) / 1000, e: Math.round(e * 1000) / 1000 };
+  const { cuts, error } = cutCollect();
+  if (error) return toast(error, true);
+  if (!cuts.length) return toast('Isi minimal satu potongan (mulai & selesai).', true);
+  MANUAL_CUT = cuts.map((c) => ({ s: Math.round(c.s * 1000) / 1000, e: Math.round(c.e * 1000) / 1000 }));
   cutSyncChip();
   $('cut-modal').classList.add('hidden');
-  toast(`Potongan manual aktif: ${fmtTc(s)} – ${fmtTc(e)}`);
+  toast(`Potongan manual aktif: ${MANUAL_CUT.length} rentang`);
 });
 $('cut-clear') && ($('cut-clear').onclick = () => {
-  MANUAL_CUT = null;
+  MANUAL_CUT = [];
   cutSyncChip();
-  $('cut-start').value = '';
-  $('cut-end').value = '';
+  cutRows().forEach((row) => {
+    row.querySelector('.cut-s').value = '';
+    row.querySelector('.cut-e').value = '';
+  });
   cutInfoText();
 });
 cutSyncChip();

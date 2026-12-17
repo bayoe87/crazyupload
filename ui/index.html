@@ -1609,13 +1609,8 @@
 <div id="cut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cut-title">
   <div class="modal-card">
     <h2 id="cut-title">Potong manual</h2>
-    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Format: <code>menit:detik</code> (mis. <code>12:30</code>) atau <code>jam:menit:detik</code>, atau detik saja.</p>
-    <div class="row gap-s wrap" style="margin-top:12px">
-      <label class="lbl" for="cut-start">Mulai</label>
-      <input id="cut-start" inputmode="numeric" placeholder="0:00" autocomplete="off" style="width:110px">
-      <label class="lbl" for="cut-end">Selesai</label>
-      <input id="cut-end" inputmode="numeric" placeholder="1:30" autocomplete="off" style="width:110px">
-    </div>
+    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maks 10 potongan. Format: <code>menit:detik</code> (mis. <code>12:30</code>) atau <code>jam:menit:detik</code>, atau detik saja. Baris kosong diabaikan.</p>
+    <div id="cut-rows" style="margin-top:10px"></div>
     <p class="hint" id="cut-info" style="margin-top:8px"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
       <button class="ghost" id="cut-clear" type="button">Hapus potongan</button>
