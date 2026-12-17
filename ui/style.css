@@ -3355,6 +3355,22 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .edt-frame.f-square {
   width: min(100%, 34vh); aspect-ratio: 1 / 1;
 }
+/* Preview efek transisi hook (mirror xfade ffmpeg, ~0.4s) */
+.edt-frame video.edt-tr-fade,
+.edt-frame video.edt-tr-wipeleft,
+.edt-frame video.edt-tr-slideup,
+.edt-frame video.edt-tr-zoomin {
+  animation-duration: .45s; animation-timing-function: ease-in-out;
+  animation-fill-mode: both;
+}
+@keyframes edtTrFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes edtTrWipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes edtTrSlide { from { transform: translateY(24%); opacity: .35; } to { transform: none; opacity: 1; } }
+@keyframes edtTrZoom { from { transform: scale(1.22); } to { transform: scale(1); } }
+.edt-tr-fade { animation-name: edtTrFade; }
+.edt-tr-wipeleft { animation-name: edtTrWipe; }
+.edt-tr-slideup { animation-name: edtTrSlide; }
+.edt-tr-zoomin { animation-name: edtTrZoom; }
 .ez-face-slots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .ez-face-slot {
   border: 1px solid rgba(255,255,255,0.09); border-radius: 10px;

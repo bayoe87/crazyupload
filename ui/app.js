@@ -3322,7 +3322,7 @@ async function edtGenerateTitle() {
 }
 $('btn-generate-title').onclick = edtGenerateTitle;
 $('edt-hook-sec').addEventListener('change', (ev) => { EDT.hookSec = parseFloat(ev.target.value) || 0; });
-$('edt-trans').addEventListener('change', (ev) => { EDT.trans = ev.target.value; });
+$('edt-trans').addEventListener('change', (ev) => { EDT.trans = ev.target.value; edtPreviewTrans(); });
 $('edt-sound').addEventListener('change', (ev) => {
   EDT.sound = ev.target.value;
   if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
@@ -8298,6 +8298,19 @@ function cpFaceUrl(c, f) {
   return media(u);
 }
 
+function edtPreviewTrans() {
+  const v = $('edt-video');
+  if (!v) return;
+  const t = EDT.trans || 'fade';
+  if (t === 'none') return;
+  const cls = `edt-tr-${t}`;
+  v.classList.remove('edt-tr-fade', 'edt-tr-wipeleft', 'edt-tr-slideup', 'edt-tr-zoomin');
+  void v.offsetWidth;
+  v.classList.add(cls);
+  clearTimeout(v._trT);
+  v._trT = setTimeout(() => v.classList.remove(cls), 600);
+}
+
 function cpPickClip(c) {
   const v = $('edt-video'); if (v) v.pause();
   const rv = $('edt-result'); if (rv) rv.pause();
@@ -8309,6 +8322,7 @@ function cpPickClip(c) {
   edtPreviewSync();
   edtThOnClip();
   edtFacesLoad();
+  edtPreviewTrans();
 }
 
 async function cpGenerate(c, btn, aiEl) {
