@@ -1606,8 +1606,16 @@
 <!-- Popup potong manual: tentukan detik awal & akhir sendiri -->
 <div id="cut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cut-title">
   <div class="modal-card">
-    <h2 id="cut-title">Potong manual</h2>
-    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maks 10 potongan. Format: <code>menit:detik</code> (mis. <code>12:30</code>) atau <code>jam:menit:detik</code>, atau detik saja. Baris kosong diabaikan.</p>
+    <h2 id="cut-title">Potong Manual</h2>
+    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maksimal <b>10 potongan</b> per video.</p>
+    <p class="hint" style="margin-top:6px">Isi <b>angka saja</b>, tanpa titik dua — <b>2 digit terakhir = detik, sisanya = menit</b>:</p>
+    <ul class="hint" style="margin:4px 0 8px 18px;line-height:1.7">
+      <li><code>45</code> → 0:45 (45 detik)</li>
+      <li><code>530</code> → 5:30</li>
+      <li><code>1230</code> → 12:30</li>
+      <li><code>7545</code> → 1:15:45 (75 menit 45 detik)</li>
+    </ul>
+    <p class="hint">Titik dua tetap boleh diketik manual (mis. <code>12:30</code>). Baris yang kosong diabaikan.</p>
     <div id="cut-rows" style="margin-top:10px"></div>
     <p class="hint" id="cut-info" style="margin-top:8px"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">

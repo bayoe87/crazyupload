@@ -1293,14 +1293,24 @@ let MANUAL_CUT = []; // [{s, e}] dalam detik, terurut
 const CUT_ROWS = 10;
 
 function parseTimecode(v) {
+  // "12:30" / "1:02:30" seperti biasa, atau CUKUP ANGKA:
+  // 2 digit terakhir = detik, sisanya = menit → "530"=5:30, "1230"=12:30,
+  // "7545"=75:45 (=1:15:45). 1-2 digit = detik biasa ("45"=0:45).
   v = (v || '').trim();
   if (!v) return null;
-  if (/^\d+(\.\d+)?$/.test(v)) return parseFloat(v);
-  const parts = v.split(':').map((p) => parseFloat(p));
-  if (parts.some((p) => Number.isNaN(p)) || parts.length < 2 || parts.length > 3) return null;
-  let sec = 0;
-  for (const p of parts) sec = sec * 60 + p;
-  return sec >= 0 ? sec : null;
+  if (v.includes(':')) {
+    const parts = v.split(':').map((p) => parseFloat(p));
+    if (parts.some((p) => Number.isNaN(p)) || parts.length < 2 || parts.length > 3) return null;
+    let sec = 0;
+    for (const p of parts) sec = sec * 60 + p;
+    return sec >= 0 ? sec : null;
+  }
+  if (!/^\d+$/.test(v)) return null;
+  if (v.length <= 2) return parseInt(v, 10);
+  const ss = parseInt(v.slice(-2), 10);
+  const mm = parseInt(v.slice(0, -2), 10);
+  if (ss > 59) return null;
+  return mm * 60 + ss;
 }
 function fmtTc(s) {
   s = Math.max(0, Math.round(s));
@@ -1349,13 +1359,21 @@ function cutInfoText() {
 (function initCutRows() {
   const box = $('cut-rows');
   if (!box) return;
+  const head = el('div', { class: 'row gap-s', style: 'margin:2px 0 6px;align-items:center' });
+  head.append(
+    el('span', { class: 'hint', style: 'width:20px;flex:none' }, ''),
+    el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Mulai'),
+    el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
+    el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Selesai'),
+  );
+  box.append(head);
   for (let i = 0; i < CUT_ROWS; i++) {
     const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
     row.append(
       el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
-      el('input', { class: 'cut-s', inputmode: 'numeric', placeholder: 'Mulai 0:00', autocomplete: 'off', style: 'width:120px' }),
-      el('span', { class: 'hint' }, '→'),
-      el('input', { class: 'cut-e', inputmode: 'numeric', placeholder: 'Selesai 1:30', autocomplete: 'off', style: 'width:120px' }),
+      el('input', { class: 'cut-s', inputmode: 'numeric', placeholder: '1230', autocomplete: 'off', style: 'width:120px' }),
+      el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
+      el('input', { class: 'cut-e', inputmode: 'numeric', placeholder: '1545', autocomplete: 'off', style: 'width:120px' }),
     );
     box.append(row);
   }
