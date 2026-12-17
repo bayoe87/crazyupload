@@ -1111,6 +1111,7 @@ $('run').onclick = async () => {
   if (dupInfo && dupInfo.url === url) { openDupModal(); return; }
   if (!links.length && !filePath) return toast('Tempel link video atau pilih file dulu.', true);
   if (links.length > 10) return toast('Maksimal 10 link video dalam satu sesi multi-link.', true);
+  if (MANUAL_CUT && links.length > 1) return toast('Potong manual hanya untuk 1 video — hapus potongan atau pakai 1 link.', true);
   submitting = true;
   $('run').disabled = true;
   try {
@@ -1141,6 +1142,8 @@ $('run').onclick = async () => {
       hook_clip_on: $('hook-clip').checked,
       prompt: focusPrompt(),
       compile_mode: compile,
+      manual_start_s: MANUAL_CUT ? MANUAL_CUT.s : null,
+      manual_end_s: MANUAL_CUT ? MANUAL_CUT.e : null,
       auto_full: $('auto-full') ? $('auto-full').checked : false,
       transcribe_mode: trChoice.get() || 'groq',
       ...titleStyleOpts(),
@@ -1283,6 +1286,78 @@ $('dup-again') && ($('dup-again').onclick = () => {
 $('dup-modal') && $('dup-modal').addEventListener('click', (ev) => {
   if (ev.target === $('dup-modal')) $('dup-modal').classList.add('hidden');
 });
+
+// ---------- potong manual: user menentukan start/end sendiri ----------
+let MANUAL_CUT = null; // {s, e} dalam detik
+
+function parseTimecode(v) {
+  v = (v || '').trim();
+  if (!v) return null;
+  if (/^\d+(\.\d+)?$/.test(v)) return parseFloat(v);
+  const parts = v.split(':').map((p) => parseFloat(p));
+  if (parts.some((p) => Number.isNaN(p)) || parts.length < 2 || parts.length > 3) return null;
+  let sec = 0;
+  for (const p of parts) sec = sec * 60 + p;
+  return sec >= 0 ? sec : null;
+}
+function fmtTc(s) {
+  s = Math.max(0, Math.round(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
+  return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+}
+function cutSyncChip() {
+  const chip = $('cut-chip');
+  if (!chip) return;
+  if (MANUAL_CUT) {
+    chip.classList.remove('hidden');
+    chip.textContent = `Potongan manual: ${fmtTc(MANUAL_CUT.s)} – ${fmtTc(MANUAL_CUT.e)} (${fmtDur(MANUAL_CUT.e - MANUAL_CUT.s)})`;
+  } else {
+    chip.classList.add('hidden');
+    chip.textContent = '';
+  }
+}
+function cutInfoText() {
+  const info = $('cut-info');
+  if (!info) return;
+  const s = parseTimecode($('cut-start')?.value);
+  const e = parseTimecode($('cut-end')?.value);
+  if (s == null || e == null) { info.textContent = ''; return; }
+  if (!(s < e) || e - s < 5) { info.textContent = 'Rentang tidak valid — akhir harus > awal (min 5 detik).'; return; }
+  info.textContent = `Potongan: ${fmtTc(s)} – ${fmtTc(e)} · durasi ${fmtDur(e - s)}`;
+}
+$('cut-open') && ($('cut-open').onclick = () => {
+  if (MANUAL_CUT) {
+    $('cut-start').value = fmtTc(MANUAL_CUT.s);
+    $('cut-end').value = fmtTc(MANUAL_CUT.e);
+  }
+  cutInfoText();
+  $('cut-modal').classList.remove('hidden');
+});
+$('cut-cancel') && ($('cut-cancel').onclick = () => $('cut-modal').classList.add('hidden'));
+$('cut-modal') && $('cut-modal').addEventListener('click', (ev) => {
+  if (ev.target === $('cut-modal')) $('cut-modal').classList.add('hidden');
+});
+$('cut-start') && $('cut-start').addEventListener('input', cutInfoText);
+$('cut-end') && $('cut-end').addEventListener('input', cutInfoText);
+$('cut-apply') && ($('cut-apply').onclick = () => {
+  const s = parseTimecode($('cut-start').value);
+  const e = parseTimecode($('cut-end').value);
+  if (s == null || e == null) return toast('Isi mulai & selesai dengan benar (mis. 12:30).', true);
+  if (!(s < e) || e - s < 5) return toast('Akhir harus lebih besar dari awal (min 5 detik).', true);
+  MANUAL_CUT = { s: Math.round(s * 1000) / 1000, e: Math.round(e * 1000) / 1000 };
+  cutSyncChip();
+  $('cut-modal').classList.add('hidden');
+  toast(`Potongan manual aktif: ${fmtTc(s)} – ${fmtTc(e)}`);
+});
+$('cut-clear') && ($('cut-clear').onclick = () => {
+  MANUAL_CUT = null;
+  cutSyncChip();
+  $('cut-start').value = '';
+  $('cut-end').value = '';
+  cutInfoText();
+});
+cutSyncChip();
 
 // ---------- sesi: progres + galeri ----------
 

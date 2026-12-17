@@ -439,6 +439,7 @@ def create_session(params: dict) -> dict:
         "urls": raw_urls if len(raw_urls) > 1 else [],
         "title_style": title_style,
         "auto_full": 1 if params.get("auto_full") else 0,
+        "manual_cut": params.get("manual_cut") or None,
     }
     db.update("sessions", sid, {"opts": json.dumps(opts)})
     _jobs[sid] = Job()
@@ -1044,9 +1045,12 @@ def _run_pipeline(sid, opts, job: Job):
     tr = _transcribe_block(sid, s, src, info["duration"], work, job, ev,
                            prefetched_tr=got.get("tr") if s["source_type"] == "url" else None)
 
-    # 3. detect + simpan momen
+    # 3. detect + simpan momen (atau potong manual sesuai input user)
     _stage(sid, "detect")
-    _detect_insert_clips(sid, s, opts, tr, info["duration"], heatmap, src_channel, job, ev)
+    if opts.get("manual_cut"):
+        _insert_manual_clip(sid, s, opts, tr, info["duration"], job, ev)
+    else:
+        _detect_insert_clips(sid, s, opts, tr, info["duration"], heatmap, src_channel, job, ev)
 
     # 4. render
     _run_render(sid, None, job, info)
@@ -1140,6 +1144,12 @@ def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job,
             log_line(sid, f"Judul AI baru dipasang di {_tok} klip")
     except Exception as _te:  # noqa: BLE001
         log_line(sid, f"Judul otomatis AI dilewati: {_te}")
+    inserted = _save_clips(sid, s, opts, found, src_channel, tr["words"], total_dur, job)
+    log_line(sid, f"Momen ditemukan: {inserted}")
+
+
+def _save_clips(sid, s, opts, found, src_channel, words, total_dur, job):
+    """Insert baris clips (detect AI / potong manual) + terjemahan + emit 'clips'."""
     db.exec_("DELETE FROM clips WHERE session_id=?", (sid,))
     fo_json = json.dumps({opts["format"]: opts.get("title_style") or {}}, ensure_ascii=False)
     cap_id = _safe_style_id(opts.get("caption_style_id"))
@@ -1171,9 +1181,42 @@ def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job,
         raise RuntimeError(f"Semua {len(found)} klip gagal disimpan ke database: periksa log.")
     if inserted < len(found):
         log_line(sid, f"{len(found) - inserted} klip gagal disimpan — sisanya tetap diproses.")
-    log_line(sid, f"Momen ditemukan: {inserted}")
-    _maybe_translate_clips(sid, s, opts, tr["words"], total_dur, job)
+    _maybe_translate_clips(sid, s, opts, words, total_dur, job)
     emit(sid, "clips")
+    return inserted
+
+
+def _insert_manual_clip(sid, s, opts, tr, total_dur, job, ev):
+    """Mode potong manual: lewati AI detect — 1 klip dengan start/end pilihan user."""
+    mc = opts.get("manual_cut") or []
+    if len(mc) != 2:
+        raise RuntimeError("Data potong manual tidak valid — buat sesi baru.")
+    s0, e0 = float(mc[0]), float(mc[1])
+    if total_dur:
+        e0 = min(e0, float(total_dur))
+        if e0 - s0 < 5:
+            raise RuntimeError(
+                f"Potongan manual {s0:.0f}–{float(mc[1]):.0f} dtk melebihi durasi video "
+                f"({float(total_dur):.0f} dtk).")
+    log_line(sid, f"Mode potong manual: {s0:.1f}–{e0:.1f} dtk ({e0 - s0:.0f} dtk) — AI detect dilewati.")
+    progress(sid, "detect", 100, "Potongan manual diterapkan", force=True)
+    c = {
+        "start_s": round(s0, 3), "end_s": round(e0, 3),
+        "score_total": 80, "score_hook": 80, "score_flow": 80, "score_value": 80,
+        "heat_score": 0, "reason": "Potongan manual sesuai input",
+        "hook_title": s.get("title") or "Potongan manual",
+        "title_options": [], "peak_s": round(min(s0 + 1.0, max(s0, e0 - 1.0)), 3),
+        "segments": [], "title_pending": 0,
+    }
+    # judul AI opsional untuk klip manual — best effort, tidak boleh menggagalkan alur
+    try:
+        from detect import title_pass_for_clips
+        title_pass_for_clips(
+            [c], tr["words"], s["provider"], s["model"], keys.get(s["provider"]), job,
+            emit=ev, examples=(db.get_settings().get("title_examples") or ""))
+    except Exception as _te:  # noqa: BLE001
+        log_line(sid, f"Judul AI untuk potongan manual dilewati: {_te}")
+    _save_clips(sid, s, opts, [c], None, tr["words"], total_dur, job)
 
 
 class _FallbackFull(RuntimeError):
@@ -1232,8 +1275,12 @@ def _run_smart_pipeline(sid, s, opts, work, job, ev):
                            work, job, ev)
     # 4) AI cari momen + judul -> baris clips tampil SEBELUM video diunduh
     _stage(sid, "detect")
-    _detect_insert_clips(sid, s, opts, tr, float(total_dur or got_a.get("duration") or 0) or 0,
-                         heatmap, src_channel, job, ev)
+    if opts.get("manual_cut"):
+        _insert_manual_clip(sid, s, opts, tr,
+                            float(total_dur or got_a.get("duration") or 0) or 0, job, ev)
+    else:
+        _detect_insert_clips(sid, s, opts, tr, float(total_dur or got_a.get("duration") or 0) or 0,
+                             heatmap, src_channel, job, ev)
     # 5) unduh hanya potongan momen terpilih
     _stage(sid, "fetch_clips")
     _download_clip_sections(sid, s, opts, work, job, ev, url,

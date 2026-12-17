@@ -590,6 +590,8 @@ class SessionIn(BaseModel):
     sub_color: str | None = None
     output_dest: str | None = None
     auto_full: bool = False
+    manual_start_s: float | None = None
+    manual_end_s: float | None = None
 
 
 FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916", "original"}
@@ -650,7 +652,19 @@ def create_session(body: SessionIn):
             body.transcribe_mode = "groq"
         if body.transcribe_mode not in ("offline", "groq"):
             raise HTTPException(400, "mode transkrip tidak dikenal")
+    manual_cut = None
+    if body.manual_start_s is not None or body.manual_end_s is not None:
+        if body.manual_start_s is None or body.manual_end_s is None:
+            raise HTTPException(400, "Isi detik awal DAN akhir untuk potong manual")
+        s0, e0 = float(body.manual_start_s), float(body.manual_end_s)
+        if not (0 <= s0 < e0) or e0 - s0 < 5:
+            raise HTTPException(400, "Rentang potong manual tidak valid (min 5 detik)")
+        if len(clean_urls) > 1:
+            raise HTTPException(400, "Potong manual hanya untuk 1 video — bukan multi-link")
+        manual_cut = [round(s0, 3), round(e0, 3)]
     payload = body.model_dump()
+    if manual_cut:
+        payload["manual_cut"] = manual_cut
     if clean_urls:
         payload["url"] = clean_urls[0]
         payload["urls"] = clean_urls if len(clean_urls) > 1 else []
