@@ -1316,7 +1316,15 @@ function fmtTc(s) {
   s = Math.max(0, Math.round(s));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
   const mm = String(m).padStart(2, '0'), ss = String(x).padStart(2, '0');
-  return h ? `${h}:${mm}:${ss}` : `${m}:${ss}`;
+  return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+}
+function tcDigitsToSec(d) {
+  // angka murni -> detik: 1-2 digit = detik; >=3 digit -> 2 terakhir detik,
+  // sisanya menit. Kalau "detik" >59, fallback ke total detik.
+  if (d.length <= 2) return parseInt(d, 10);
+  const ss = parseInt(d.slice(-2), 10);
+  const mm = parseInt(d.slice(0, -2), 10);
+  return ss > 59 ? parseInt(d, 10) : mm * 60 + ss;
 }
 function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-row')]; }
 function cutCollect() {
@@ -1377,7 +1385,20 @@ function cutInfoText() {
     );
     box.append(row);
   }
-  box.addEventListener('input', cutInfoText);
+  box.addEventListener('input', (ev) => {
+    // format live: ketik angka -> titik dua otomatis (0041 -> 00:41)
+    const inp = ev.target;
+    if (inp.classList && (inp.classList.contains('cut-s') || inp.classList.contains('cut-e'))) {
+      const d = inp.value.replace(/\D/g, '');
+      if (d) {
+        inp.value = fmtTc(tcDigitsToSec(d));
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      } else {
+        inp.value = '';
+      }
+    }
+    cutInfoText();
+  });
 })();
 $('cut-open') && ($('cut-open').onclick = () => {
   cutRows().forEach((row, i) => {
