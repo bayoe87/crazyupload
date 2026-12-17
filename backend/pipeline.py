@@ -1082,6 +1082,39 @@ def _transcribe_block(sid, s, src, duration, work, job, ev, prefetched_tr=None):
     return tr
 
 
+MIN_CLIP_DUR = 60.0  # aturan produk: klip momen tidak boleh di bawah 1 menit
+
+
+def _enforce_min_clip_dur(clips, total_dur):
+    """Perpanjang klip < MIN_CLIP_DUR detik jadi 60 dtk.
+
+    Batas akhir: awal klip berikutnya (jangan menelan klip lain) atau akhir
+    sumber; bila itu tidak cukup, geser awal ke belakang. Mutasi dict klip."""
+    clips.sort(key=lambda c: float(c.get("start_s") or 0))
+    for i, c in enumerate(clips):
+        s = float(c.get("start_s") or 0)
+        e = float(c.get("end_s") or 0)
+        if e - s >= MIN_CLIP_DUR:
+            continue
+        limit = total_dur
+        for c2 in clips[i + 1:]:
+            s2 = float(c2.get("start_s") or 0)
+            if s2 > s + 1:
+                limit = min(limit, s2)
+                break
+        new_e = min(limit, s + MIN_CLIP_DUR)
+        new_s = s
+        if new_e - new_s < MIN_CLIP_DUR:
+            # mentok batas — mundurkan awal selama masih muat
+            new_s = max(0.0, min(s, new_e - MIN_CLIP_DUR))
+            if new_e - new_s < MIN_CLIP_DUR:
+                new_e = min(total_dur, new_s + MIN_CLIP_DUR)
+        c["start_s"], c["end_s"] = round(new_s, 3), round(new_e, 3)
+        pk = c.get("peak_s")
+        if pk is not None:
+            c["peak_s"] = round(max(c["start_s"], min(float(pk), c["end_s"] - 0.5)), 3)
+
+
 def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job, ev):
     """Detect momen + judul AI + insert baris clips + emit 'clips' (UI langsung tampil)."""
     prompt = (opts.get("prompt") or "").strip()
@@ -1092,6 +1125,8 @@ def _detect_insert_clips(sid, s, opts, tr, total_dur, heatmap, src_channel, job,
     found = _detect_guarded(tr, total_dur, s["clip_count"], s["clip_duration"],
                             s["provider"], s["model"], keys.get(s["provider"]), job, ev,
                             heatmap=heatmap, prompt=prompt, compile_mode=compile_mode)
+    if not compile_mode:
+        _enforce_min_clip_dur(found, total_dur)
     # Judul gaya santai: 5 opsi per klip, AI pilih yang terbaik (hook vs kesesuaian isi)
     try:
         from detect import title_pass_for_clips

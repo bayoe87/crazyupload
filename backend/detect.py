@@ -13,7 +13,10 @@ import httpx
 from config import PROVIDERS
 from proc import Cancelled, interruptible_sleep
 
-DURATIONS = {"30": (20, 40), "60": (45, 75), "90": (70, 105), "30-60": (25, 65), "60-90": (55, 95)}
+# lo = durasi minimum yang diminta ke AI — semua mode minimal 60 dtk
+# (aturan produk: klip momen tidak boleh di bawah 1 menit; "30" tetap
+# dipaksa 60 dtk oleh _enforce_min_clip_dur di pipeline).
+DURATIONS = {"30": (55, 75), "60": (60, 75), "90": (70, 105), "30-60": (60, 65), "60-90": (60, 95)}
 WINDOW_WORDS = 1800
 # Batas waktu total tahap deteksi AI + timeout per panggilan — fallback heatmap
 # + transkrip dipakai otomatis bila AI lambat, sehingga tidak pernah macet.
