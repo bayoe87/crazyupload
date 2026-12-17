@@ -3116,7 +3116,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   box-shadow: 0 0 0 1px var(--accent) inset, 0 6px 18px rgba(0,0,0,0.35);
 }
 .ez-rp-strip .edt-pick-thumb {
-  flex: 0 0 auto; align-self: flex-start; width: 84px; height: 149px;
+  flex: 0 0 84px; width: 84px; height: auto; aspect-ratio: 9 / 16;
 }
 .ez-rp-strip .edt-pick-thumb img,
 .ez-rp-strip .edt-pick-thumb .edt-pick-ph {
