@@ -2058,7 +2058,9 @@ function edtStripFocus() {
   box.querySelectorAll('.edt-pick').forEach((card) => {
     const r = card.getBoundingClientRect();
     const d = Math.abs(r.top + r.height / 2 - mid) / half;
-    const sc = Math.max(0.5, 1.1 - d * 0.6);
+    // maksimal 1.0 — kartu tidak boleh lebih besar dari slot layout-nya,
+    // kalau tidak thumbnail "keluar" menimpa kartu tetangga
+    const sc = Math.max(0.8, 1.0 - d * 0.22);
     card.style.transform = `scale(${sc.toFixed(3)})`;
     card.style.zIndex = sc > 0.88 ? '3' : '1';
     card.classList.toggle('focus', sc > 0.88);
