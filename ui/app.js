@@ -955,12 +955,14 @@ async function pollTool(jid) {
         try {
           const body = urls.length > 1 ? { urls } : { url: urls[0] };
           Object.assign(body, {
-            clip_count: Math.max(1, Math.min(20, parseInt($('count')?.value || 5, 10) || 5)),
+            clip_count: MANUAL_CUT.length || Math.max(1, Math.min(20, parseInt($('count')?.value || 5, 10) || 5)),
             clip_duration: durChoice.get() || '30-60',
             format: 'original', resolution: $('res')?.value || '1080p',
             subtitle_on: false, language: $('lang')?.value || null,
+            manual_cuts: (urls.length === 1 && MANUAL_CUT.length) ? MANUAL_CUT.map((c) => [c.s, c.e]) : null,
           });
           const s = await api('/sessions', { method: 'POST', body });
+          if (urls.length === 1 && MANUAL_CUT.length) { MANUAL_CUT = []; cutSyncChip(); }
           TOOL_SUMMARY.push('⚙ Membuat klip potongan asli…');
           renderToolOut({ kind: 'full', status: 'done', pct: 100, log: [], result: null });
           toast(`${urls.length > 1 ? urls.length + ' sesi' : 'Sesi'} klip dibuat — diproses di halaman Proses.`);
