@@ -1360,8 +1360,9 @@ def retry_fresh(sid: str):
     return ns
 
 
-_STAGE_ORDER = ["fetch", "transcribe", "detect", "render"]
-_STAGE_W = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10, "render": 0.45}
+_STAGE_ORDER = ["fetch", "transcribe", "detect", "fetch_clips", "render"]
+_STAGE_W = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10,
+            "fetch_clips": 0.15, "render": 0.30}
 
 
 def _overall_pct(stage: str, pct: float) -> float:
@@ -1383,7 +1384,7 @@ def active_session():
     tertua (satu POST multi-link membuat N sesi berurutan)."""
     running = db.all_(
         "SELECT id, title, source_url, stage, created_at FROM sessions "
-        "WHERE stage IN ('queued','fetch','transcribe','detect','render') "
+        "WHERE stage IN ('queued','fetch','transcribe','detect','fetch_clips','render') "
         "ORDER BY created_at ASC LIMIT 50")
     if not running:
         return {"session": None, "jobs": [], "percent": 0, "total": 0, "done": 0}

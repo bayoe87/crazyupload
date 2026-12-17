@@ -32,11 +32,11 @@ let settingsCache = null;
 let ready = { ok: false, missing: [] };
 
 const FORMAT_LABEL = { face916: 'Face 9:16', gaming916: 'Gaming', blurbg916: 'Blur BG', template916: 'Template Frame', square: 'Square', landscape: 'Landscape', original: 'Asli' };
-const STAGES = ['fetch', 'transcribe', 'detect', 'render'];
-const STAGE_LABEL = { queued: 'Menunggu antrian', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen', render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan' };
+const STAGES = ['fetch', 'transcribe', 'detect', 'fetch_clips', 'render'];
+const STAGE_LABEL = { queued: 'Menunggu antrian', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen', fetch_clips: 'Unduh potongan klip', render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan' };
 // bobot tiap tahap terhadap total progres (render paling lama)
-const WEIGHT = { fetch: 0.15, transcribe: 0.30, detect: 0.10, render: 0.45 };
-const RUNNING = ['queued', 'fetch', 'transcribe', 'detect', 'render'];
+const WEIGHT = { fetch: 0.15, transcribe: 0.30, detect: 0.10, fetch_clips: 0.15, render: 0.30 };
+const RUNNING = ['queued', 'fetch', 'transcribe', 'detect', 'fetch_clips', 'render'];
 
 // ---------- util ----------
 
@@ -225,7 +225,7 @@ $('proc-next-btn')?.addEventListener('click', () => {
 }
 const PROC_STAGE_LABEL = {
   queued: 'Antre', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen',
-  render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
+  fetch_clips: 'Unduh potongan klip', render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan',
 };
 
 let PROC_SID = null; // sesi yang sedang dipantau di panel "Proses berjalan"
@@ -275,7 +275,7 @@ async function loadProcess() {
     const isRunning = (d) => {
       const st = d.stage || 'queued';
       return (d.clips || []).some((c) => ['pending', 'rendering', 'tracking'].includes(c.status)) ||
-        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(st);
+        ['queued', 'fetch', 'transcribe', 'detect', 'fetch_clips', 'render'].includes(st);
     };
     const focus = details.find(isRunning) || details[0];
     if (focus) syncProcProgress(focus);
@@ -293,7 +293,7 @@ async function loadProcess() {
       const clips = d.clips || [];
       const stage = d.stage || d.status || 'queued';
       const running = clips.some((c) => ['pending', 'rendering', 'tracking'].includes(c.status)) ||
-        ['queued', 'fetch', 'transcribe', 'detect', 'render'].includes(stage);
+        ['queued', 'fetch', 'transcribe', 'detect', 'fetch_clips', 'render'].includes(stage);
       autoNotifyCheck(d);
       const card = el('div', { class: 'proc-card' });
       const head = el('div', { class: 'pc-head' });

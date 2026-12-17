@@ -226,7 +226,8 @@ def _meta_from_info(info: dict, path: Path) -> dict:
 
 
 def download(url: str, work: Path, resolution: str, job, emit, language: str | None = None,
-             cookies_mode: str = "off", cookies_browser: str = "firefox", cookies_file: Path | None = None) -> dict:
+             cookies_mode: str = "off", cookies_browser: str = "firefox", cookies_file: Path | None = None,
+             stage: str = "fetch", pct_lo: float = 0.0, pct_hi: float = 100.0) -> dict:
     import yt_dlp
 
     def hook(d):
@@ -236,7 +237,9 @@ def download(url: str, work: Path, resolution: str, job, emit, language: str | N
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             if total:
                 got = d.get("downloaded_bytes", 0)
-                emit("progress", stage="fetch", pct=round(got * 100 / total, 1),
+                frac = got / total
+                pct = pct_lo + frac * (pct_hi - pct_lo)
+                emit("progress", stage=stage, pct=round(pct, 1),
                      detail=f"Mengunduh video · {got / 1e6:.0f} dari {total / 1e6:.0f} MB")
 
     opts = {
@@ -416,8 +419,14 @@ def download_audio(url: str, work: Path, job, emit, language: str | None = None,
 def download_section(url: str, work: Path, name: str, start_s: float, end_s: float,
                      resolution: str, job, emit, language: str | None = None,
                      cookies_mode: str = "off", cookies_browser: str = "firefox",
-                     cookies_file: Path | None = None) -> dict:
-    """Unduh HANYA potongan [start_s, end_s] detik dari video (yt-dlp download-sections)."""
+                     cookies_file: Path | None = None,
+                     pct_lo: float = 0.0, pct_hi: float = 100.0,
+                     tag: str = "Mengunduh potongan") -> dict:
+    """Unduh HANYA potongan [start_s, end_s] detik dari video (yt-dlp download-sections).
+
+    pct_lo/pct_hi: rentang persen tahap fetch_clips yang dicakup file ini —
+    pct byte-progress digabung menjadi persen tahap secara keseluruhan.
+    """
     import yt_dlp
 
     def hook(d):
@@ -427,8 +436,9 @@ def download_section(url: str, work: Path, name: str, start_s: float, end_s: flo
             total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
             if total:
                 got = d.get("downloaded_bytes", 0)
-                emit("progress", stage="fetch_clips", pct=round(got * 100 / total, 1),
-                     detail=f"Mengunduh potongan · {got / 1e6:.1f} dari {total / 1e6:.1f} MB")
+                pct = pct_lo + (got / total) * (pct_hi - pct_lo)
+                emit("progress", stage="fetch_clips", pct=round(pct, 1),
+                     detail=f"{tag} · {got / 1e6:.1f} dari {total / 1e6:.1f} MB")
 
     span = max(0.5, float(end_s) - float(start_s))
     opts = _dl_opts(work, str(work / f"{name}.%(ext)s"), {

@@ -210,7 +210,8 @@ def _cache_store(output_dir, url: str, src: Path, meta: dict) -> None:
         pass  # cache opsional — jangan gagalkan pipeline
 
 
-def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, check_old=True):
+def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, check_old=True,
+                       stage="fetch", pct_lo=0.0, pct_hi=100.0):
     """Kembalikan dict {path,title,channel,heatmap} — pakai cache/session lama bila valid."""
     # 1) file hasil unduhan sesi ini masih ada (mis. retry setelah transkrip gagal)
     old = s.get("source_path") if check_old else None
@@ -250,6 +251,7 @@ def _reuse_or_download(url, work: Path, opts, s, job, ev, log_line_fn=None, chec
         cookies_mode=st_cur.get("cookies_mode") or "off",
         cookies_browser=st_cur.get("cookies_browser") or "firefox",
         cookies_file=COOKIES_FILE,
+        stage=stage, pct_lo=pct_lo, pct_hi=pct_hi,
     )
     _cache_store(s.get("output_dir") or DEFAULT_OUTPUT, url, got["path"], {
         "title": got.get("title") or "", "channel": got.get("channel") or "",
@@ -578,7 +580,7 @@ def _resume_auto_sessions():
     """Saat app dibuka ulang: lanjutkan sesi mode-otomatis yang belum selesai."""
     try:
         rows = db.all_("SELECT id, stage, opts FROM sessions "
-                       "WHERE stage IN ('queued','fetch','transcribe','detect','render')")
+                       "WHERE stage IN ('queued','fetch','transcribe','detect','fetch_clips','render')")
     except Exception:  # noqa: BLE001
         return
     for r in rows:
@@ -1252,27 +1254,36 @@ def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
     session_words = json.loads(tr_row["words"] or "[]") if tr_row else []
     full_src = None
     dims = None
-    n = len(clips)
-    for i, c in enumerate(clips):
-        job.check()
-        custom_segs = []
+
+    def _segs(c):
         try:
-            custom_segs = [x for x in json.loads(c.get("segments") or "[]") if isinstance(x, dict)]
+            return [x for x in json.loads(c.get("segments") or "[]") if isinstance(x, dict)]
         except Exception:  # noqa: BLE001
-            custom_segs = []
-        if custom_segs:
-            continue  # klip kompilasi multi-segmen -> pakai video penuh (di bawah)
+            return []
+
+    # klip kompilasi multi-segmen -> pakai video penuh (diunduh di akhir)
+    todo = [c for c in clips if not _segs(c)]
+    needs_full = any(_segs(c) and c.get("src_path") is None for c in clips)
+    # satu unit ekstra dicadangkan untuk video penuh (kompilasi / fallback dims)
+    units = max(1, len(todo) + (1 if needs_full else 0))
+    n_show = max(1, len(todo))
+    for i, c in enumerate(todo):
+        job.check()
         s0 = max(0.0, float(c["start_s"]) - PAD)
         e0 = float(c["end_s"]) + PAD
         if full_dur:
             e0 = min(e0, float(full_dur))
         e0 = max(e0, s0 + 1.0)
         name = f"clip_{int(c['rank']):02d}"
+        lo = i * 100.0 / units
+        hi = (i + 1) * 100.0 / units
         try:
-            progress(sid, "fetch_clips", i * 100 / max(1, n),
-                     f"Potongan klip {i + 1}/{n} · {e0 - s0:.0f} dtk", force=True)
+            progress(sid, "fetch_clips", lo,
+                     f"Potongan klip {i + 1}/{n_show} · {e0 - s0:.0f} dtk", force=True)
             got = download_section(url, work, name, s0, e0, opts["resolution"], job, ev,
-                                   language=s.get("language"), **ck)
+                                   language=s.get("language"),
+                                   pct_lo=lo, pct_hi=hi,
+                                   tag=f"Potongan klip {i + 1}/{n_show}", **ck)
             path = got["path"]
         except Cancelled:
             raise
@@ -1282,7 +1293,8 @@ def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
                 if full_src is None:
                     full_src = _reuse_or_download(
                         url, work, opts, s, job, ev,
-                        log_line_fn=lambda m: log_line(sid, m))["path"]
+                        log_line_fn=lambda m: log_line(sid, m),
+                        stage="fetch_clips", pct_lo=lo, pct_hi=hi)["path"]
                 path = work / f"{name}_cut.mp4"
                 job.run([FFMPEG, "-hide_banner", "-y", "-ss", f"{s0:.3f}", "-to", f"{e0:.3f}",
                          "-i", str(full_src), "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
@@ -1302,8 +1314,8 @@ def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
                     dims = {}
             mb = path.stat().st_size / 1e6
             log_line(sid, f"Klip {c['rank']}: potongan {e0 - s0:.0f} dtk → {mb:.1f} MB")
-            progress(sid, "fetch_clips", (i + 1) * 100 / max(1, n),
-                     f"Potongan klip {i + 1}/{n} selesai · {mb:.1f} MB", force=True)
+            progress(sid, "fetch_clips", hi,
+                     f"Potongan klip {i + 1}/{n_show} selesai · {mb:.1f} MB", force=True)
         except Cancelled:
             raise
         except Exception as e:  # noqa: BLE001
@@ -1311,17 +1323,14 @@ def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
             emit(sid, "clip", id=c["id"], status="failed", error="gagal disiapkan")
             log_line(sid, f"Klip {c['rank']} gagal disiapkan: {e}")
     # klip kompilasi multi-segmen butuh video penuh — unduh sekali bila belum ada
-    needs_full = any(
-        c.get("src_path") is None
-        and json.loads(c.get("segments") or "[]")
-        for c in db.all_("SELECT src_path, segments FROM clips WHERE session_id=?", (sid,))
-    )
     if needs_full or dims is None:
         try:
             if full_src is None:
                 full_src = _reuse_or_download(
                     url, work, opts, s, job, ev,
-                    log_line_fn=lambda m: log_line(sid, m))["path"]
+                    log_line_fn=lambda m: log_line(sid, m),
+                    stage="fetch_clips",
+                    pct_lo=len(todo) * 100.0 / units, pct_hi=100.0)["path"]
             if dims is None or dims == {}:
                 try:
                     dims = probe(full_src)
@@ -1332,6 +1341,8 @@ def _download_clip_sections(sid, s, opts, work, job, ev, url, full_dur, ck):
             raise
         except Exception as e:  # noqa: BLE001
             log_line(sid, f"Video penuh untuk klip kompilasi gagal diunduh: {str(e)[:160]}")
+    if not needs_full:
+        progress(sid, "fetch_clips", 100.0, "Semua potongan klip siap", force=True)
     if dims:
         upd = {"width": dims.get("width"), "height": dims.get("height"), "fps": dims.get("fps")}
         upd = {k: v for k, v in upd.items() if v}

@@ -2288,7 +2288,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
   .create-flow { grid-template-columns: 1fr; }
   .pv img { width: 140px; }
 }
-.st-fetch, .st-transcribe, .st-detect, .st-render, .st-error, .st-cancelled, .st-queued { background: rgba(251, 191, 36, .14); color: #fcd34d; }
+.st-fetch, .st-transcribe, .st-detect, .st-fetch_clips, .st-render, .st-error, .st-cancelled, .st-queued { background: rgba(251, 191, 36, .14); color: #fcd34d; }
 .st-error, .st-cancelled { background: rgba(251, 113, 133, .15); color: #fda4af; }
 
 /* Template Universal: grid pilihan template */
