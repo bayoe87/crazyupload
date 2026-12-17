@@ -3206,6 +3206,15 @@ $('edt-ai-title').onclick = () => {
   mt.value = c.hook_title;
   edtThDraw();
 };
+$('edt-title-ganti').onclick = () => {
+  const c = edtActive();
+  const mt = $('edt-manual-title');
+  if (!c || !c.hook_title || !mt) return toast('Belum ada judul AI untuk klip ini.', true);
+  mt.value = c.hook_title;
+  mt.dispatchEvent(new Event('change'));
+  edtThDraw();
+  toast('Judul manual diganti dengan judul AI.');
+};
 
 const EDT_NAME_STOP = new Set(('video klip full live ep episode part resmi baru terbaru viral lagu dangdut sinetron film barat indonesia cerita akhir akhirnya rahasia terungkap terkungkap alasan sebenarnya beginic kompilasi' +
   ' dan yang di ke dari untuk pada dalam lewat dengan tanpa bisa akan sedang sudah belum masih juga atau tapi karena kalau saat ketika namun bahkan agar supaya lagi sekali tidak bukan ada apa siapa mengapa bagaimana kapan dimana kenapa' +
