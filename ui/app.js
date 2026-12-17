@@ -2020,14 +2020,15 @@ function renderEditStrip() {
       thumbBox.append(el('div', { class: 'edt-pick-ph' },
         { failed: 'Render gagal', rendering: 'Render…', tracking: 'Analisis…', cancelled: 'Batal' }[c.status] || 'Belum siap'));
     }
-    thumbBox.append(el('span', { class: 'edt-pick-title' }, c.hook_title || `Klip #${c.rank}`));
     card.append(thumbBox);
-    card.append(el('div', { class: 'edt-pick-meta' },
-      el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
-      /pengisi otomatis/i.test(c.reason || '') ? el('span', { class: 'hint auto-badge' }, 'Otomatis') : null,
-      c.needs_review ? el('span', { class: 'hint review-badge', title: 'Mode otomatis: skor rendah / hasil coba ulang / pengisi heatmap — periksa sebelum upload' }, 'Perlu dicek') : null,
-      c.title_pending ? el('span', { class: 'hint tp-badge', title: 'Judul belum dipoles AI (kuota habis) — klik "Buat ulang dengan AI" di kolom judul' }, 'Judul mentah') : null,
-      el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`)));
+    card.append(el('div', { class: 'edt-pick-info' },
+      el('div', { class: 'edt-pick-title edt-pick-title-static', title: c.hook_title || '' }, c.hook_title || `Klip #${c.rank}`),
+      el('div', { class: 'edt-pick-meta' },
+        el('span', { class: 'edt-clip-rank' }, `#${c.rank}`),
+        /pengisi otomatis/i.test(c.reason || '') ? el('span', { class: 'hint auto-badge' }, 'Otomatis') : null,
+        c.needs_review ? el('span', { class: 'hint review-badge', title: 'Mode otomatis: skor rendah / hasil coba ulang / pengisi heatmap — periksa sebelum upload' }, 'Perlu dicek') : null,
+        c.title_pending ? el('span', { class: 'hint tp-badge', title: 'Judul belum dipoles AI (kuota habis) — klik "Buat ulang dengan AI" di kolom judul' }, 'Judul mentah') : null,
+        el('span', { class: 'hint' }, `${Math.round(edtClipDur(c))} dtk`))));
     box.append(card);
   }
   renderClipPanels();
