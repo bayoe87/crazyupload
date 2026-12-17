@@ -1200,6 +1200,42 @@ function _beep(freq = 880, dur = 0.15, type = 'sine', vol = 0.18, when = 0) {
     o.start(t); o.stop(t + dur + 0.02);
   } catch { /* audio diblokir browser */ }
 }
+
+// Preview efek suara transisi — rumus sama dengan _synth_sound di backend/pipeline.py
+function edtPlaySound(kind) {
+  try {
+    _beepCtx = _beepCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (_beepCtx.state === 'suspended') _beepCtx.resume();
+    const ctx = _beepCtx;
+    const sr = 48000, dur = 1.2, n = Math.floor(sr * dur);
+    const buf = ctx.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < n; i++) {
+        const t = i / sr;
+        let v;
+        if (kind === 'pop') {
+          const f = 150 - 110 * Math.min(1, t / 0.12);
+          v = Math.sin(2 * Math.PI * f * t) * Math.max(0, 1 - t / 0.2) * 0.9;
+        } else if (kind === 'ding') {
+          v = (Math.sin(2 * Math.PI * 880 * t) + 0.5 * Math.sin(2 * Math.PI * 1318.5 * t))
+            * Math.exp(-t * 4.5) * 0.5;
+        } else if (kind === 'whoosh') {
+          const env = Math.sin(Math.PI * Math.min(1, t / dur)) ** 2;
+          v = (Math.random() * 2 - 1) * env * 0.30;
+        } else { // riser
+          const f = 180 + 1400 * (t / dur) ** 1.5;
+          v = Math.sin(2 * Math.PI * f * t) * (t / dur) ** 1.5 * 0.4;
+        }
+        d[i] = Math.max(-1, Math.min(1, v));
+      }
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start();
+  } catch { /* audio diblokir */ }
+}
 const AUTO_NOTIFIED = new Set(); // "sid:stage" yang sudah dinotifikasi
 function autoNotifyCheck(d) {
   let opts = {};
@@ -3146,6 +3182,7 @@ $('edt-th-now').onclick = async () => {
     const slot = !EDT.th.top ? 'top' : !EDT.th.bottom ? 'bottom' : 'top';
     EDT.th[slot] = { img: bmp, thumb: cv.toDataURL('image/jpeg', 0.85), t: v.currentTime || 0, live: true, name: 'Frame Live' };
     edtSlotSync();
+    if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
     toast(`Frame saat ini dimasukkan ke slot ${slot === 'top' ? 'Atas' : 'Bawah'}.`);
   } catch (e) { toast(e.message, true); }
 };
@@ -3286,7 +3323,10 @@ async function edtGenerateTitle() {
 $('btn-generate-title').onclick = edtGenerateTitle;
 $('edt-hook-sec').addEventListener('change', (ev) => { EDT.hookSec = parseFloat(ev.target.value) || 0; });
 $('edt-trans').addEventListener('change', (ev) => { EDT.trans = ev.target.value; });
-$('edt-sound').addEventListener('change', (ev) => { EDT.sound = ev.target.value; });
+$('edt-sound').addEventListener('change', (ev) => {
+  EDT.sound = ev.target.value;
+  if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
+});
 
 function edtProgShow() {
   const p = $('edt-prog');
@@ -8261,6 +8301,7 @@ function cpFaceUrl(c, f) {
 function cpPickClip(c) {
   const v = $('edt-video'); if (v) v.pause();
   const rv = $('edt-result'); if (rv) rv.pause();
+  if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
   EDT.active = c.id;
   edtHeadSync();
   renderEditStrip();
