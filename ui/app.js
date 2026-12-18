@@ -1746,6 +1746,11 @@ function ytVideoId(u) {
 }
 
 function hvBindTabs() {
+  const bk = $('hv-back');
+  if (bk && !bk._hvBound) {
+    bk._hvBound = true;
+    bk.onclick = () => show('process');
+  }
   const ref = $('hv-refresh');
   if (ref && !ref._hvBound) {
     ref._hvBound = true;
