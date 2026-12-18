@@ -2071,6 +2071,7 @@ def clip_render_status(cid: str):
         "stage": prog.get("stage") or "",
         "detail": prog.get("detail") or "",
         "output_path": c["output_path"],
+        "updated_at": c["updated_at"],
         "error": c["error"],
     }
 

@@ -3939,6 +3939,47 @@ async function edtMaybeRestore() {
   scheduleEditSave();
 }
 
+// Sidik jari pengaturan yang memengaruhi hasil render klip — dipakai untuk
+// memutuskan apakah klip perlu dirender ulang sebelum digabung thumbnail hook.
+const _edtCanon = (v) => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)
+  ? Object.keys(x).sort().reduce((o, kk) => { o[kk] = x[kk]; return o; }, {}) : x));
+function edtRenderSig(x) {
+  if (!x) return '';
+  const J = (s) => { try { return _edtCanon(JSON.parse(s || '{}')); } catch { return String(s || ''); } };
+  return JSON.stringify({
+    f: x.format, ft: x.face_tracking, so: x.subtitle_on, csi: x.caption_style_id,
+    fo: J(x.format_options), gc: J(x.gaming_crop), co: J(x.caption_overrides),
+    ht: x.hook_title, to: x.title_overlay, ss: x.start_s, es: x.end_s,
+    sg: J(x.segments), hco: x.hook_clip_on, pk: x.peak_s, sl: x.sub_lang,
+    rs: x.resolution,
+  });
+}
+
+// Render ulang klip dan tunggu sampai file output baru siap.
+async function edtWaitRender(cid, prevUpd) {
+  await api(`/clips/${cid}/render`, { method: 'POST' });
+  const t0 = Date.now();
+  let sawRendering = false;
+  for (let i = 0; i < 200; i++) {
+    await new Promise((res) => setTimeout(res, 1500));
+    let r = null;
+    try { r = await api(`/clips/${cid}/render-status`); } catch { continue; }
+    const pct = Math.min(90, Number(r.percent) || 0);
+    edtProgSet(5 + pct * 0.4, r.detail || r.stage || 'Render ulang format…');
+    if (r.status === 'failed' || r.status === 'cancelled') {
+      throw new Error(`Render gagal: ${r.error || r.status}`);
+    }
+    if (r.status === 'rendering' || r.status === 'tracking') sawRendering = true;
+    if (r.status === 'done' && r.output_path &&
+        (sawRendering ||
+         (r.updated_at && prevUpd && r.updated_at !== prevUpd) ||
+         (!prevUpd && Date.now() - t0 > 8000))) {
+      return r.output_path;
+    }
+  }
+  throw new Error('Render ulang terlalu lama — coba lagi.');
+}
+
 async function edtRenderCombined() {
   const c = edtActive();
   if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
@@ -4015,8 +4056,20 @@ async function edtRenderCombined() {
       gc.swap = EDT.gameSwap;
       body.gaming_crop = gc;
     }
-    await api(`/clips/${c.id}`, { method: 'PATCH', body });
-    // 3) render gabungan langsung ke file video klip: thumbnail 1080x1920 + transisi + suara
+    const sigBefore = edtRenderSig(c);
+    const upd = await api(`/clips/${c.id}`, { method: 'PATCH', body });
+    // 3) bila pengaturan render berubah (format/subtitle/dll), render ulang
+    // klip dulu — tanpa ini hasil gabungan tetap memakai file format lama.
+    let videoPath = c.output_path || '';
+    let mergeBase = 5;
+    if (edtRenderSig(upd) !== sigBefore) {
+      edtProgSet(3, 'Pengaturan berubah — render ulang klip…');
+      videoPath = await edtWaitRender(c.id, upd.updated_at);
+      mergeBase = 45;
+      const idx = EDT.clips.findIndex((x) => x.id === c.id);
+      if (idx >= 0) { EDT.clips[idx].status = 'done'; EDT.clips[idx].output_path = videoPath; renderEditStrip(); }
+    }
+    // render gabungan langsung ke file video klip: thumbnail 1080x1920 + transisi + suara
     // lepaskan file video lama agar Windows tidak menolak overwrite (WinError 5)
     const rv = $('edt-result');
     if (rv) { try { rv.pause(); rv.removeAttribute('src'); rv.load(); } catch { /* abaikan */ } }
@@ -4026,12 +4079,12 @@ async function edtRenderCombined() {
       fr.onerror = () => rej(new Error('Gagal membaca kanvas thumbnail'));
       fr.readAsDataURL(pngBlob);
     });
-    edtProgSet(5, 'Merender gabungan…');
+    edtProgSet(mergeBase, 'Merender gabungan…');
     const r = await api('/api/edit/render', {
       method: 'POST',
       body: {
         clip_id: c.id,
-        video_path: c.output_path || '',
+        video_path: videoPath,
         thumbnail_png_base64: b64,
         hook_duration: hookSec,
         transition_effect: EDT.trans,
@@ -4068,11 +4121,15 @@ $('btn-edit-render-combined').onclick = edtRenderCombined;
 // Tombol "Buka file" di samping video hasil render — muncul setelah ada hasil.
 function edtResultFileSync() {
   const b = $('edt-open-file');
-  if (!b) return;
+  const s = $('edt-show-file');
+  if (!b && !s) return;
   // fallback: file hasil render klip aktif walau video preview belum dimuat
   const p = EDT.resultPath || ((edtActive() || {}).output_path || '');
-  b.classList.toggle('hidden', !p || isWeb);
-  b.dataset.path = p;
+  for (const n of [b, s]) {
+    if (!n) continue;
+    n.classList.toggle('hidden', !p || isWeb);
+    n.dataset.path = p;
+  }
 }
 {
   const ofb = $('edt-open-file');
@@ -4081,6 +4138,13 @@ function edtResultFileSync() {
     if (!p) return toast('Render dulu untuk menghasilkan file.', true);
     if (isWeb) return;
     K.openPath(p);
+  };
+  const sfb = $('edt-show-file');
+  if (sfb) sfb.onclick = () => {
+    const p = sfb.dataset.path || '';
+    if (!p) return toast('Render dulu untuk menghasilkan file.', true);
+    if (isWeb) return;
+    K.showItem(p);
   };
 }
 
