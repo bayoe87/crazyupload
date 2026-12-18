@@ -17,6 +17,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Annotated, Literal
@@ -3613,6 +3614,90 @@ def edit_clear_session():
     except Exception:  # noqa: BLE001
         pass
     return {"ok": True}
+
+
+# ---------- Library artis (foto + nama, dipakai untuk auto-isi nama & label 9:16) ----------
+_ART_DIR = config.DATA / "artists"
+_ART_JSON = _ART_DIR / "index.json"
+
+
+def _art_load() -> list:
+    try:
+        if _ART_JSON.is_file():
+            d = json.loads(_ART_JSON.read_text(encoding="utf-8"))
+            if isinstance(d, list):
+                return [r for r in d if isinstance(r, dict) and r.get("id")]
+    except Exception:  # noqa: BLE001
+        pass
+    return []
+
+
+def _art_save(rows: list):
+    _ART_DIR.mkdir(parents=True, exist_ok=True)
+    _ART_JSON.write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+@app.get("/artists")
+def artists_list():
+    rows = _art_load()
+    for r in rows:
+        r["img"] = f"/artists/{r['id']}/image"
+    return {"artists": rows}
+
+
+class ArtistIn(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    image: str = Field(min_length=20, max_length=8_000_000)  # dataURL / base64
+
+
+@app.post("/artists")
+def artist_add(req: ArtistIn):
+    name = " ".join(str(req.name).split())[:60]
+    if not name:
+        raise HTTPException(422, "Nama artis kosong")
+    b64 = str(req.image).split(",", 1)[-1]
+    try:
+        raw = base64.b64decode(b64, validate=False)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(422, "Gambar tidak valid")
+    if len(raw) < 200:
+        raise HTTPException(422, "Gambar terlalu kecil")
+    ext = ".png" if raw[:8].startswith(b"\x89PNG") else ".jpg"
+    aid = uuid.uuid4().hex[:12]
+    (_ART_DIR).mkdir(parents=True, exist_ok=True)
+    (_ART_DIR / f"{aid}{ext}").write_bytes(raw)
+    rows = _art_load()
+    row = {"id": aid, "name": name, "file": f"{aid}{ext}", "created": db.now()}
+    rows.append(row)
+    _art_save(rows)
+    return {"ok": True, "artist": {**row, "img": f"/artists/{aid}/image"}}
+
+
+@app.delete("/artists/{aid}")
+def artist_delete(aid: str):
+    rows = _art_load()
+    hit = next((r for r in rows if r.get("id") == aid), None)
+    if not hit:
+        raise HTTPException(404, "Artis tidak ada")
+    for r in rows:
+        if r.get("id") == aid:
+            (_ART_DIR / str(r.get("file") or "")).unlink(missing_ok=True)
+    _art_save([r for r in rows if r.get("id") != aid])
+    return {"ok": True}
+
+
+@app.get("/artists/{aid}/image")
+def artist_image(aid: str):
+    hit = next((r for r in _art_load() if r.get("id") == aid), None)
+    if not hit:
+        raise HTTPException(404, "Artis tidak ada")
+    fn = str(hit.get("file") or "")
+    if not fn or "/" in fn or "\\" in fn:
+        raise HTTPException(404, "Gambar tidak ada")
+    p = _ART_DIR / fn
+    if not p.is_file():
+        raise HTTPException(404, "Gambar tidak ada")
+    return FileResponse(p)
 
 
 @app.put("/clips/{cid}/thumbnail")

@@ -1420,6 +1420,7 @@
       <button type="button" role="tab" class="tab-btn" data-sttab="appearance" aria-selected="false">Font</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="youtube" aria-selected="false">Cookies Youtube</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="engine" aria-selected="false">Mesin</button>
+      <button type="button" role="tab" class="tab-btn" data-sttab="artists" aria-selected="false">Artis</button>
     </div>
 
     <!-- TAB AI & TRANSKRIP -->
@@ -1562,6 +1563,22 @@
           <button class="ghost sm" id="selftest">Jalankan tes</button>
         </div>
         <table id="selftest-out"></table>
+      </div>
+    </div>
+
+    <!-- TAB ARTIS -->
+    <div class="tab-pane" data-stpane="artists">
+      <div class="panel">
+        <h2>Library artis</h2>
+        <p class="hint">Simpan foto + nama artis di sini. Di halaman Edit, wajah yang mirip otomatis terisi namanya — dipakai untuk judul video dan label nama di format 9:16. Kamu juga bisa menambah artis manual beserta foto referensinya.</p>
+        <div class="row wrap" style="margin:10px 0">
+          <input id="st-art-name" placeholder="Nama artis" maxlength="60" style="max-width:220px">
+          <input id="st-art-file" type="file" accept="image/*" class="hidden">
+          <button class="ghost sm" id="st-art-pick" type="button">Pilih foto</button>
+          <span class="hint" id="st-art-file-name"></span>
+          <button class="primary sm" id="st-art-add" type="button">Simpan</button>
+        </div>
+        <div id="st-artists" class="st-art-grid"></div>
       </div>
     </div>
   </section>

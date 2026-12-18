@@ -2402,7 +2402,15 @@ async function edtLoadPreviewVideo() {
     } else {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
-    if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
+    if (fmt === 'face916') {
+      cur.people = EDT.people; cur.split_screen = true;
+      // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
+      const an = (EDT.faceCands || [])
+        .filter((f) => (f.name || '').trim())
+        .map((f) => ({ name: String(f.name).trim().slice(0, 40), t: +f.t || 0, crop: f.crop || null }))
+        .slice(0, 10);
+      if (an.length) cur.artist_names = an; else delete cur.artist_names;
+    }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     if (fmt === 'gaming916') {
       const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
@@ -3177,6 +3185,26 @@ function edtThDraw(cv) {
   feather(botC, 0, 1);
   ctx.drawImage(topC, 0, 0);
   ctx.drawImage(botC, 0, 0);
+  // label nama artis di dasar tiap zona wajah (otomatis dari nama terdeteksi)
+  const drawName = (f, cy) => {
+    const nm = (f && f.name || '').trim();
+    if (!nm || nm === 'Frame Live') return;
+    ensureFont('Poppins');
+    const size = Math.round(H * 0.040);
+    ctx.save();
+    ctx.font = `700 ${size}px "Poppins", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(3, size * 0.14);
+    ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.strokeText(nm, W / 2, cy);
+    ctx.fillText(nm, W / 2, cy);
+    ctx.restore();
+  };
+  drawName(f1, seam - F - H * 0.035);
+  drawName(f2, H - H * 0.045);
   const tp = EDT.titlePos || { x: 0, y: 0 };
   const tdx = tp.x / 100 * W, tdy = tp.y / 100 * H;
   const title = edtThTitle();
@@ -3301,6 +3329,7 @@ async function edtFacesLoad() {
   }
   edtFacesRender();
   edtArtistRender();
+  edtMatchLibraryNames();
 }
 
 function edtArtistRender() {
@@ -3325,8 +3354,138 @@ function edtArtistRender() {
       scheduleEditSave();
     });
     row.append(inp);
+    row.append(el('button', {
+      class: 'ghost sm', type: 'button',
+      title: 'Simpan foto + nama artis ini ke Library artis (Pengaturan)',
+      onclick: () => edtSaveArtist(f, inp),
+    }, 'Simpan'));
     box.append(row);
   });
+}
+
+// Crop wajah ketat dari crop deteksi longgar (±3x lebar / ±4.2x tinggi wajah)
+// — dipakai agar foto yang disimpan & dibandingkan fokus ke wajah, bukan latar.
+function edtTightCrop(crop) {
+  if (!Array.isArray(crop) || crop.length !== 4) return null;
+  const v = crop.map(Number);
+  if (!v.every(isFinite) || v[2] <= 0 || v[3] <= 0) return null;
+  const [x, y, w, h] = v;
+  const fw = w / 3, fh = h / 4.2;
+  const cx = x + w / 2, cy = y + h / 2;
+  const tw = Math.min(0.6, Math.max(0.05, fw * 2.0));
+  const th = Math.min(0.6, Math.max(0.05, fh * 2.4));
+  const tx = Math.max(0, Math.min(1 - tw, cx - tw / 2));
+  const ty = Math.max(0, Math.min(1 - th, cy - th / 2));
+  return [tx, ty, tw, th].map((n) => n.toFixed(4)).join(',');
+}
+
+async function edtArtistFrameUrl(f) {
+  const c = edtActive();
+  if (!c || !f) return null;
+  const t = Math.max(0, +f.t || 0);
+  const tc = edtTightCrop(f.crop);
+  const q = tc ? `&crop=${tc}` : (Array.isArray(f.crop) && f.crop.length === 4 ? `&crop=${f.crop.join(',')}` : '');
+  return `/clips/${c.id}/thumb-frame?at=${t.toFixed(2)}${q}`;
+}
+
+async function edtSaveArtist(f, inp) {
+  const name = (((inp && inp.value) || f.name) || '').trim().slice(0, 60);
+  if (!name) return toast('Isi nama artis dulu.', true);
+  f.name = name;
+  try {
+    const url = await edtArtistFrameUrl(f);
+    if (!url) throw new Error('Klip belum siap');
+    const blob = await (await fetch(media(url))).blob();
+    if (!blob || !blob.size) throw new Error('Frame wajah gagal diambil');
+    const dataUrl = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = () => rej(new Error('Gagal membaca gambar'));
+      fr.readAsDataURL(blob);
+    });
+    await api('/artists', { method: 'POST', body: { name, image: dataUrl } });
+    _artSigCache = null;
+    toast(`"${name}" disimpan ke Library artis.`);
+    edtFacesRender();
+    edtArtistRender();
+    scheduleEditSave();
+  } catch (e) { toast(e.message, true); }
+}
+
+// ---------- Pencocokan wajah dengan Library artis (auto-isi nama kosong) ----------
+let _artSigCache = null;
+
+async function edtGraySignature(url) {
+  try {
+    const blob = await (await fetch(url)).blob();
+    const img = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64).data;
+    const g = new Float32Array(64 * 64);
+    let m = 0;
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      g[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+      m += g[j];
+    }
+    m /= g.length;
+    for (let i = 0; i < g.length; i++) g[i] -= m;
+    return g;
+  } catch { return null; }
+}
+
+function edtGrayDiff(a, b) {
+  let s = 0;
+  for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
+  return s / a.length;
+}
+
+async function edtLibrarySigs() {
+  if (_artSigCache) return _artSigCache;
+  let list = [];
+  try { list = (await api('/artists')).artists || []; } catch { list = []; }
+  const sigs = [];
+  for (const a of list) {
+    const g = await edtGraySignature(media(a.img));
+    if (g) sigs.push({ name: a.name, g });
+  }
+  _artSigCache = { list, sigs };
+  return _artSigCache;
+}
+
+async function edtMatchLibraryNames() {
+  const cands = (EDT.faceCands || []).filter((f) => !(f.name || '').trim());
+  if (!cands.length) return;
+  let lib;
+  try { lib = await edtLibrarySigs(); } catch { return; }
+  if (!lib.sigs.length) return;
+  let changed = false;
+  for (const f of cands) {
+    const url = await edtArtistFrameUrl(f);
+    if (!url) continue;
+    const g = await edtGraySignature(media(url));
+    if (!g) continue;
+    let best = null, second = Infinity;
+    for (const s of lib.sigs) {
+      const d = edtGrayDiff(g, s.g);
+      if (!best || d < best.d) { if (best) second = Math.min(second, best.d); best = { d, n: s.name }; }
+      else if (d < second) second = d;
+    }
+    // z-score MAE: wajah sama ~0.1-0.35, beda orang biasanya >0.5;
+    // syarat selisih menghindari dua artis library yang mirip satu sama lain
+    if (best && best.d < 0.42 && (lib.sigs.length === 1 || best.d + 0.08 <= second)) {
+      f.name = best.n;
+      changed = true;
+    }
+  }
+  if (changed) {
+    edtFacesRender();
+    edtArtistRender();
+    edtPreviewSync();
+    scheduleEditSave();
+  }
 }
 
 function edtFaceImgUrl(f) {
@@ -3798,7 +3957,15 @@ async function edtRenderCombined() {
     } else {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
-    if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
+    if (fmt === 'face916') {
+      cur.people = EDT.people; cur.split_screen = true;
+      // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
+      const an = (EDT.faceCands || [])
+        .filter((f) => (f.name || '').trim())
+        .map((f) => ({ name: String(f.name).trim().slice(0, 40), t: +f.t || 0, crop: f.crop || null }))
+        .slice(0, 10);
+      if (an.length) cur.artist_names = an; else delete cur.artist_names;
+    }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     if (fmt === 'gaming916') {
       const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
@@ -4037,7 +4204,15 @@ async function edtSave(render) {
     } else {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
-    if (fmt === 'face916') { cur.people = EDT.people; cur.split_screen = true; }
+    if (fmt === 'face916') {
+      cur.people = EDT.people; cur.split_screen = true;
+      // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
+      const an = (EDT.faceCands || [])
+        .filter((f) => (f.name || '').trim())
+        .map((f) => ({ name: String(f.name).trim().slice(0, 40), t: +f.t || 0, crop: f.crop || null }))
+        .slice(0, 10);
+      if (an.length) cur.artist_names = an; else delete cur.artist_names;
+    }
     if (fmt === 'blurbg916') cur.blur = EDT.blurLv;
     if (fmt === 'gaming916') {
       const _isImg = /\.(png|jpe?g|webp|bmp|gif)$/i.test(EDT.fcVideo || '');
@@ -4109,6 +4284,7 @@ async function loadSettings() {
       } catch (e) { toast(e.message, true); }
     };
   }
+  stLoadArtists();
   if (st.keys[st.settings.provider] && !DYNAMIC_MODELS[st.settings.provider]) {
     fetchProviderModels(st.settings.provider, true);
   }
@@ -7824,6 +8000,73 @@ function setSettingsTab(tab) {
 document.querySelectorAll('#st-tabs .tab-btn').forEach((b) => {
   b.addEventListener('click', () => setSettingsTab(b.dataset.sttab));
 });
+
+// ---------- Pengaturan: Library artis ----------
+let ST_ARTISTS = [];
+
+async function stLoadArtists() {
+  const grid = $('st-artists');
+  if (!grid) return;
+  try {
+    const r = await api('/artists');
+    ST_ARTISTS = r.artists || [];
+    _artSigCache = null;
+  } catch { ST_ARTISTS = []; }
+  stRenderArtists();
+}
+
+function stRenderArtists() {
+  const grid = $('st-artists');
+  if (!grid) return;
+  grid.innerHTML = '';
+  if (!ST_ARTISTS.length) {
+    grid.append(el('p', { class: 'hint' }, 'Belum ada artis tersimpan — tambah manual di atas, atau simpan dari wajah terdeteksi di halaman Edit.'));
+    return;
+  }
+  for (const a of ST_ARTISTS) {
+    const card = el('div', { class: 'st-art-card' },
+      el('img', { src: media(a.img), alt: a.name, loading: 'lazy' }),
+      el('span', { class: 'st-art-name', title: a.name }, a.name),
+      el('button', { class: 'st-art-del', type: 'button', title: 'Hapus artis',
+        onclick: async () => {
+          if (!confirm(`Hapus "${a.name}" dari library?`)) return;
+          try { await api(`/artists/${a.id}`, { method: 'DELETE' }); stLoadArtists(); }
+          catch (e) { toast(e.message, true); }
+        } }, '×'));
+    grid.append(card);
+  }
+}
+
+(function initArtistSettings() {
+  const pick = $('st-art-pick'), inp = $('st-art-file'), nameInp = $('st-art-name');
+  const fnLbl = $('st-art-file-name'), addBtn = $('st-art-add');
+  if (!pick || !inp || !addBtn) return;
+  pick.onclick = () => inp.click();
+  inp.onchange = () => {
+    const f = inp.files && inp.files[0];
+    if (fnLbl) fnLbl.textContent = f ? f.name : '';
+  };
+  addBtn.onclick = async () => {
+    const name = (nameInp.value || '').trim();
+    const f = inp.files && inp.files[0];
+    if (!name) return toast('Isi nama artis dulu.', true);
+    if (!f) return toast('Pilih foto artis dulu.', true);
+    addBtn.disabled = true;
+    try {
+      const dataUrl = await new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(String(fr.result || ''));
+        fr.onerror = () => rej(new Error('Gagal membaca foto'));
+        fr.readAsDataURL(f);
+      });
+      await api('/artists', { method: 'POST', body: { name, image: dataUrl } });
+      nameInp.value = ''; inp.value = ''; if (fnLbl) fnLbl.textContent = '';
+      toast(`Artis "${name}" disimpan.`);
+      stLoadArtists();
+    } catch (e) { toast(e.message, true); }
+    addBtn.disabled = false;
+  };
+})();
 
 // ---------- Layar sambutan ----------
 

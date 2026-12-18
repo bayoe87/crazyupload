@@ -1671,6 +1671,24 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 .tab-pane { display: none; }
 .tab-pane.on { display: block; animation: viewFade 0.16s ease; }
 
+/* Library artis (Pengaturan > Artis) */
+.st-art-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.st-art-card {
+  position: relative; border: 1px solid var(--line); border-radius: 12px;
+  overflow: hidden; background: var(--tint); display: flex; flex-direction: column;
+}
+.st-art-card img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; background: #111; }
+.st-art-card .st-art-name {
+  font-size: 12px; font-weight: 600; padding: 6px 8px 2px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.st-art-card .st-art-del {
+  position: absolute; top: 6px; right: 6px; width: 24px; height: 24px;
+  border-radius: 8px; border: none; background: rgba(8,12,20,.72); color: #fff;
+  font-size: 13px; line-height: 1; cursor: pointer; padding: 0;
+}
+.st-art-card .st-art-del:hover { background: rgba(220,38,38,.85); }
+
 /* Theme switcher di sidebar & Pengaturan */
 .theme-bar {
   display: grid;

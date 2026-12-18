@@ -223,7 +223,7 @@ def _cap_breaks_px(texts, cw, size, limit, max_lines):
 def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=None, positions=None,
               subtitles=True, title=None, title_y=0.10, watermark_text="", watermark_pos="tr",
               watermark_opacity=0.85, segments=None, brand=None,
-              title_font=None, title_size=None, title_color=None):
+              title_font=None, title_size=None, title_color=None, artist_events=None):
     """words: transkrip penuh [{t,s,e}]. Kembalikan teks file ASS untuk satu klip.
 
     positions: [(s, e, y)] posisi vertikal caption (0..1) per rentang waktu klip.
@@ -291,7 +291,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         f"{max(2, round(5 * scale))},5,60,60,0,1\n"
         f"Style: BrandSm,Poppins SemiBold,{max(14, round(36 * scale))},&HCCFFFFFF,&HCCFFFFFF,"
         f"&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,{max(2, round(6 * scale))},"
-        f"{max(1, round(3 * scale))},5,60,60,0,1\n")
+        f"{max(1, round(3 * scale))},5,60,60,0,1\n"
+        f"Style: Artist,Poppins SemiBold,{max(18, round(44 * scale))},&H00FFFFFF,&H00FFFFFF,"
+        f"&H00000000,&H96000000,0,0,0,0,100,100,0,0,1,{max(2, round(5 * scale))},"
+        f"{max(2, round(4 * scale))},5,60,60,0,1\n")
     # style_def opsional per item brand — diperlukan untuk drawing \p1 karena
     # override warna inline (\1c/\3c) diabaikan libass pada vektor.
     extra_styles = ""
@@ -336,6 +339,21 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
             tags = b.get("tags") or ""
             lines.append(f"Dialogue: 3,{ass_time(0)},{ass_time(total_dur + 1)},{b.get('style', 'BrandSm')},,0,0,0,,"
                          f"{{\\an{an}\\pos({b['x']},{b['y']}){tags}}}{clean(txt)}")
+    for ev in artist_events or []:
+        # label nama artis per-shot: {s,e,text,x,y,an} — waktu = timeline output
+        txt = clean(str(ev.get("text") or "").strip())
+        if not txt:
+            continue
+        try:
+            s, e = max(0.0, float(ev.get("s", 0))), max(0.1, float(ev.get("e", 0)))
+        except (TypeError, ValueError):
+            continue
+        if e <= s:
+            continue
+        an = int(ev.get("an") or 5)
+        x, y = int(ev.get("x") or width // 2), int(ev.get("y") or height)
+        lines.append(f"Dialogue: 4,{ass_time(s)},{ass_time(e)},Artist,,0,0,0,,"
+                     f"{{\\an{an}\\pos({x},{y})}}{txt}")
     if subtitles:
         offset = 0.0
         # pemecahan layar: 3-6 kata per grup, maks ~64 karakter (2 baris)

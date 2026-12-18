@@ -1561,8 +1561,103 @@ def _chan_card_filters(cards, cur, idx, extra_inputs, work):
     return flts, cur, idx
 
 
+def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur):
+    """Label nama artis untuk face916 — dipetakan per-shot ke panel orangnya.
+
+    framing["artist_names"] = [{name, t, crop}] — t = detik timeline output,
+    crop = [x,y,w,h] ternormalisasi sumber (dipakai untuk tahu box kiri/kanan
+    pada shot 'dual'). Tanpa analisis wajah, semua nama ditumpuk di bawah.
+    """
+    if fmt != "face916":
+        return []
+    try:
+        raw = (framing or {}).get("artist_names") or []
+    except Exception:  # noqa: BLE001
+        return []
+    items, seen = [], set()
+    for a in raw[:10]:
+        if not isinstance(a, dict):
+            continue
+        nm = str(a.get("name") or "").strip()[:40]
+        if not nm or nm.lower() in seen:
+            continue
+        seen.add(nm.lower())
+        try:
+            t = max(0.0, float(a.get("t") or 0))
+        except (TypeError, ValueError):
+            t = 0.0
+        crop = a.get("crop")
+        items.append({"name": nm, "t": t,
+                      "crop": crop if isinstance(crop, (list, tuple)) and len(crop) == 4 else None})
+    if not items:
+        return []
+    lay = None
+    if analysis:
+        try:
+            lay = format_layout(fmt, src_w, src_h, W, H, clip.get("gaming_split", 0.50),
+                                analysis, gc, framing, ext)
+        except Exception:  # noqa: BLE001
+            lay = None
+    if not lay:
+        # tanpa analisis: semua nama bertumpuk di area bawah sepanjang video
+        names = [it["name"] for it in items[:3]]
+        y0 = int(H * 0.90)
+        return [{"s": 0.0, "e": max(0.5, float(dur)), "text": nm,
+                 "x": W // 2, "y": y0 - (len(names) - 1 - i) * int(H * 0.055), "an": 5}
+                for i, nm in enumerate(names)]
+    groups, order = {}, []
+    for it in items:
+        seg_i = next((i for i, sg in enumerate(lay) if sg["s"] <= it["t"] < sg["e"]),
+                     len(lay) - 1)
+        sg = lay[seg_i]
+        kind = sg.get("kind")
+        region = None
+        if kind == "dual" and len(sg.get("boxes") or []) >= 2 and it["crop"]:
+            try:
+                cx = (float(it["crop"][0]) + float(it["crop"][2]) / 2) * src_w
+                cy = (float(it["crop"][1]) + float(it["crop"][3]) / 2) * src_h
+            except (TypeError, ValueError, IndexError, ZeroDivisionError):
+                cx = cy = -1
+            if cx >= 0:
+                for bi, box in enumerate(sg["boxes"][:2]):
+                    bw, bh, bx, by = box
+                    if bx <= cx <= bx + bw and by <= cy <= by + bh:
+                        region = "top" if bi == 0 else "bottom"
+                        break
+            region = region or "top"
+        elif kind == "single":
+            region = "single"
+        else:
+            continue  # multi/dll: posisi per-panel belum didukung
+        key = (seg_i, region)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        if it["name"] not in groups[key]:
+            groups[key].append(it["name"])
+    events = []
+    for seg_i, region in order:
+        sg = lay[seg_i]
+        s = max(0.0, float(sg["s"]))
+        e = max(s + 0.2, float(sg["e"]))
+        names = groups[(seg_i, region)]
+        if region == "top":
+            for nm in names:
+                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * 0.47), "an": 5})
+        elif region == "bottom":
+            for nm in names:
+                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * 0.93), "an": 5})
+        else:
+            n = len(names)
+            for i, nm in enumerate(names):
+                fx = 0.5 if n == 1 else 0.32 + 0.36 * i / max(1, n - 1)
+                events.append({"s": s, "e": e, "text": nm,
+                               "x": int(W * fx), "y": int(H * 0.90), "an": 5})
+    return events
+
+
 def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                  preview=False, src_w=0, src_h=0, src_path=None):
+                  preview=False, src_w=0, src_h=0, src_path=None, artist_events=None):
     import json
 
     fmt = clip["format"]
@@ -1741,7 +1836,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
         topt = (json.loads(clip.get("format_options") or "{}").get(fmt) or {})
     except Exception:  # noqa: BLE001
         topt = {}
-    if subs or title or wm_text or brand_ass:
+    if subs or title or wm_text or brand_ass or artist_events:
         # judul: Gaming di atas panel facecam, format lain 10% dari atas
         title_y = 0.06 if fmt == "gaming916" else 0.10
         # Template Frame: angkat batas bawah subtitle ±4% agar tidak
@@ -1756,7 +1851,7 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
                       watermark_opacity=float(wm.get("opacity", 0.85)),
                       segments=segs, brand=brand_ass,
                       title_font=topt.get("font"), title_size=topt.get("size"),
-                      title_color=topt.get("color")),
+                      title_color=topt.get("color"), artist_events=artist_events),
             encoding="utf-8",
         )
         # ffmpeg dijalankan dengan cwd=work, jadi ASS & fontsdir dirujuk relatif:
@@ -1934,8 +2029,10 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         audio_map = "1:a:0?" if audio_top else "0:a:0"
         wm_idx = 2 if ext is not None else 1
 
+    artist_ev = _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur)
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                        src_w=src_w, src_h=src_h, src_path=src)
+                                        src_w=src_w, src_h=src_h, src_path=src,
+                                        artist_events=artist_ev)
 
     tmp = out_path.with_name(out_path.stem + ".part.mp4")
     try:
@@ -1992,7 +2089,9 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
             _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
             ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
     graph, extra = overlay_graph(graph, 2 if ext is not None else 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                 preview=True, src_w=src_w, src_h=src_h, src_path=src)
+                                 preview=True, src_w=src_w, src_h=src_h, src_path=src,
+                                 artist_events=_artist_events(clip, fmt, W, H, src_w, src_h,
+                                                              analysis, gc, framing, ext, _tot))
     out = work / "preview.jpg"
     job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src,
              *ext_args, *extra,
