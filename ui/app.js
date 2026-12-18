@@ -1476,12 +1476,11 @@ cutSyncChip();
   // [selector, label sticky, index nav-sub] — index sesuai urutan tombol sidebar
   const SECTIONS = [
     ['#edt-p-format', '1 · Format output', 0],
-    ['#edt-p-template', 'Template', 1],
-    ['#edt-p-subtitle', '2 · Subtitle', 2],
-    ['.ez-titlebar', '3 · Thumbnail', 3],
-    ['.ez-card.ez-thcard', '3 · Thumbnail', 3],
-    ['.ez-clipcol', '3 · Thumbnail', 3],
-    ['.ez-resultcol', '4 · Render', 4],
+    ['#edt-p-subtitle', '2 · Subtitle', 1],
+    ['.ez-titlebar', '3 · Thumbnail', 2],
+    ['.ez-card.ez-thcard', '3 · Thumbnail', 2],
+    ['.ez-clipcol', '3 · Thumbnail', 2],
+    ['.ez-resultcol', '4 · Render', 3],
   ];
   function spy() {
     if (!col.clientHeight) return;
@@ -1491,7 +1490,7 @@ cutSyncChip();
     const nearEnd = scrollable && col.scrollTop + col.clientHeight >= col.scrollHeight - 6;
     let label = SECTIONS[0][1], zone = 0;
     if (nearEnd) {
-      label = '4 · Render'; zone = 4;
+      label = '4 · Render'; zone = 3;
     } else {
       const limit = col.getBoundingClientRect().top + 48;
       for (const [sel, lbl, zi] of SECTIONS) {
