@@ -3267,7 +3267,10 @@ function edtThOnClip() {
   EDT.genTitle = null;
   EDT.titleHistory = [];
   edtProgHide();
-  EDT.faceCands = [];
+  // faceCands berisi wajah level-sesi — jangan dikosongkan saat ganti klip
+  // (edtFacesLoad menganggap facesDone=true dan tidak fetch ulang),
+  // tapi tetap kosongkan bila sesi berubah.
+  if (EDT.facesSid !== EDT.sid) EDT.faceCands = [];
   EDT.facesKey = '';
   const mt = $('edt-manual-title');
   if (mt) mt.value = c ? (c.manual_title || '') : '';
