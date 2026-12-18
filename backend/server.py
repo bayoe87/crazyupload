@@ -2796,6 +2796,9 @@ def _sample_faces_fallback(row: dict):
     if total <= 0:
         return []
     out = []
+    # Petakan tiap posisi clip ke waktu sumber lebih dulu, lalu ekstrak frame
+    # secara paralel — 14x ffmpeg sequential dulu sangat lambat pada file besar.
+    times = []
     for i in range(14):
         at = total * (0.05 + i * (0.9 / 13))
         acc, src_t = 0.0, segs[0][0]
@@ -2805,6 +2808,10 @@ def _sample_faces_fallback(row: dict):
                 src_t = ss + max(0.0, min(at - acc, d))
                 break
             acc += d
+        times.append((at, src_t))
+
+    def _grab(item):
+        at, src_t = item
         try:
             p = subprocess.run(
                 [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{src_t:.3f}",
@@ -2812,12 +2819,20 @@ def _sample_faces_fallback(row: dict):
                  "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
                 capture_output=True, timeout=30, creationflags=NO_WINDOW)
         except Exception:  # noqa: BLE001
-            continue
+            return []
         if p.returncode != 0 or not p.stdout:
-            continue
-        best = _yunet_faces(p.stdout)
-        for d in best[:3]:
-            out.append({"t": round(at, 2), "crop": d["crop"], "q": d["q"]})
+            return []
+        return [{"t": round(at, 2), "crop": d["crop"], "q": d["q"]}
+                for d in _yunet_faces(p.stdout)[:3]]
+
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for res in ex.map(_grab, times):
+                out.extend(res)
+    except Exception:  # noqa: BLE001
+        for res in map(_grab, times):
+            out.extend(res)
     out.sort(key=lambda f: f.get("q", 0), reverse=True)
     return out[:14]
 
@@ -3274,8 +3289,9 @@ def _sample_video_faces(video: Path, want: int = 12) -> list:
     if dur <= 0:
         return []
     out = []
-    for i in range(want):
-        at = dur * (0.04 + (0.92 * i) / max(1, want - 1))
+    times = [dur * (0.04 + (0.92 * i) / max(1, want - 1)) for i in range(want)]
+
+    def _grab(at):
         try:
             p = subprocess.run(
                 [FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{at:.3f}",
@@ -3283,13 +3299,20 @@ def _sample_video_faces(video: Path, want: int = 12) -> list:
                  "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "4", "-"],
                 capture_output=True, timeout=30, creationflags=NO_WINDOW)
         except Exception:  # noqa: BLE001
-            continue
+            return []
         if p.returncode != 0 or not p.stdout:
-            continue
-        best = _yunet_faces(p.stdout)
-        # simpan hingga 3 wajah per frame — video bisa memuat >1 artis
-        for d in best[:3]:
-            out.append({"t": round(at, 2), "crop": d["crop"], "q": d["q"]})
+            return []
+        return [{"t": round(at, 2), "crop": d["crop"], "q": d["q"]}
+                for d in _yunet_faces(p.stdout)[:3]]
+
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=6) as ex:
+            for res in ex.map(_grab, times):
+                out.extend(res)
+    except Exception:  # noqa: BLE001
+        for res in map(_grab, times):
+            out.extend(res)
     # dedup per waktu sampling: wajah-wajah pada timestamp yang sama tetap
     # dipertahankan; kelompok berikutnya baru diambil bila jeda >= 1.5 dtk
     dedup, last_t = [], -99.0
