@@ -2147,7 +2147,7 @@ async function openEdit(sid, clipId) {
   if (ref) {
     EDT.format = ref.format || 'template916';
     EDT.face = !!ref.face_tracking;
-    EDT.subs = !!ref.subtitle_on;
+    EDT.subs = true;  // subtitle selalu ON — toggle dihapus dari UI
     EDT.styleId = ref.caption_style_id || null;
   }
   const want = clipId && EDT.clips.find((x) => x.id === clipId);
@@ -2545,7 +2545,6 @@ function edtFeatSync() {
 }
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
-$('edt-subs').addEventListener('change', () => { EDT.subs = $('edt-subs').checked; edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
 for (const k of EDT_CHAN_KEYS) {
   const inp = $(`edt-ch-${k}`);
@@ -2627,6 +2626,27 @@ function edtSegPick(id, fn) {
 }
 edtSegPick('edt-people', (v) => { EDT.people = Math.min(4, Math.max(2, +v || 2)); edtPreviewSync(); });
 edtSegPick('edt-blur', (v) => { EDT.blurLv = Math.min(48, Math.max(2, +v || 20)); edtPreviewSync(); });
+// Posisi subtitle: hanya Atas/Bawah (nilai %tinggi disimpan di input hidden);
+// horizontal selalu tengah — backend memakai \pos(lebar/2, y).
+function edtSubPosSync() {
+  const hid = $('edt-sub-pos');
+  const seg = $('edt-sub-posbtn');
+  if (!hid || !seg) return;
+  const v = parseInt(hid.value, 10);
+  if (!Number.isFinite(v)) return;
+  const tgt = Math.abs(v - 30) <= Math.abs(v - 75) ? '30' : '75';
+  seg.querySelectorAll('button').forEach((b) => {
+    const on = b.dataset.v === tgt;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-checked', String(on));
+  });
+}
+edtSegPick('edt-sub-posbtn', (v) => {
+  const hid = $('edt-sub-pos');
+  if (hid) hid.value = v;
+  edtSubPosSync();
+  edtSubPreview(); edtPreviewSync(); edtSubOptsPersist();
+});
 $('edt-shoot-auto').addEventListener('click', async () => {
   const c = edtActive();
   if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
@@ -2653,7 +2673,7 @@ $('edt-shoot-auto').addEventListener('click', async () => {
 edtFeatSync();
 $('edt-tr-on').addEventListener('change', () => { $('edt-sub-lang').disabled = !$('edt-tr-on').checked; });
 $('edt-sub-lang').disabled = true;
-['edt-sub-font', 'edt-sub-size', 'edt-sub-color', 'edt-sub-pos',
+['edt-sub-font', 'edt-sub-size', 'edt-sub-color',
  'edt-sub-lspace', 'edt-sub-emph', 'edt-sub-emphc'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); edtSubOptsPersist(); });
@@ -2998,6 +3018,7 @@ function edtSubOptsSync(st) {
     $('edt-sub-color').value = String(st.color || '#FFFFFF').toLowerCase();
     const ps = $('edt-sub-pos');
     if (ps) ps.value = String(Math.round((st.position_y ?? 0.7) * 100));
+    edtSubPosSync();
     const an = $('edt-anim');
     if (an) an.value = st.template || '';
     const ls = $('edt-sub-lspace');
@@ -3016,7 +3037,6 @@ function edtControlsSync() {
   edtFmt.set(EDT.format);
   const fc = $('edt-face');
   if (fc) fc.checked = EDT.face;
-  $('edt-subs').checked = EDT.subs;
   const gs = $('edt-gameswap');
   if (gs) gs.checked = EDT.gameSwap;
   const pp = $('edt-people');
@@ -3101,6 +3121,7 @@ function edtSubOptsRestore() {
     const po = $('edt-sub-pos-save');
     if (po) po.checked = !!d.posOn;
   }
+  edtSubPosSync();
   edtSubPreview();
 }
 
@@ -3876,7 +3897,7 @@ async function edtMaybeRestore() {
     }
     if (d.format) EDT.format = d.format;
     if (typeof d.face === 'boolean') EDT.face = d.face;
-    if (typeof d.subs === 'boolean') EDT.subs = d.subs;
+    EDT.subs = true;  // subtitle selalu ON — abaikan nilai tersimpan lama
     if (d.people === 'auto' || [2, 3, 4].includes(+d.people)) EDT.people = d.people === 'auto' ? 'auto' : +d.people;
     if (+d.blur_lv > 0) EDT.blurLv = +d.blur_lv;
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;

@@ -605,7 +605,7 @@
             </div>
             <div class="ez-sect" id="edt-p-sub">
               <div class="ez-sect-lbl">Subtitle</div>
-              <label class="switch"><input type="checkbox" id="edt-subs" checked><span class="sw"></span>Tampilkan subtitle</label>
+              <div class="ez-sect-lbl">Subtitle · selalu tampil</div>
               <div class="edt-subrow">
                 <button type="button" class="tpl-add-btn edt-style-btn" id="edt-style-open" title="Pilih gaya subtitle">
                   <span id="edt-style-name">Pilih Subtitle</span>
@@ -628,9 +628,13 @@
                 <label class="lbl" for="edt-anim">Animasi
                   <select id="edt-anim"></select>
                 </label>
-                <label class="lbl">Posisi subtitle
-                  <input id="edt-sub-pos" type="range" min="30" max="90" step="1" value="64">
-                </label>
+                <div class="lbl">Posisi subtitle
+                  <div class="seg" id="edt-sub-posbtn" role="radiogroup" aria-label="Posisi subtitle">
+                    <button type="button" data-v="30" role="radio" aria-checked="false">Atas</button>
+                    <button type="button" data-v="75" class="on" role="radio" aria-checked="true">Bawah</button>
+                  </div>
+                  <input id="edt-sub-pos" type="hidden" value="70">
+                </div>
                 <label class="lbl" for="edt-sub-lspace">Spasi huruf
                   <input id="edt-sub-lspace" type="number" min="0" max="60" step="1" placeholder="0">
                 </label>
