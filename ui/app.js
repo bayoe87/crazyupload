@@ -3695,6 +3695,8 @@ function edtProgSet(pct, stage) {
   const el = $('edt-prog-pct');
   const f = $('edt-prog-fill');
   const s = $('edt-prog-stage');
+  const p = $('edt-prog');
+  if (p) p.classList.add('on');  // pastikan overlay tampil saat ada progres
   const v = Math.max(0, Math.min(100, Math.round(pct || 0)));
   if (el) el.textContent = `${v}%`;
   if (f) f.style.width = `${v}%`;
@@ -3927,6 +3929,7 @@ async function edtRenderCombined() {
   btn.disabled = true;
   const btnLbl = btn.querySelector('span');
   if (btnLbl) btnLbl.textContent = 'Merender…';
+  edtProgShow();
   try {
     // 1) render kanvas thumbnail -> PNG 1080x1920 (identik dgn layar) -> thumb_intro klip
     edtThDraw();
