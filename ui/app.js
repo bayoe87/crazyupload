@@ -2150,7 +2150,7 @@ async function openEdit(sid, clipId) {
   if (ref) {
     EDT.format = ref.format || 'template916';
     EDT.face = !!ref.face_tracking;
-    EDT.subs = true;  // subtitle selalu ON — toggle dihapus dari UI
+    EDT.subs = ref.subtitle_on !== false;
     EDT.styleId = ref.caption_style_id || null;
   }
   const want = clipId && EDT.clips.find((x) => x.id === clipId);
@@ -2551,6 +2551,12 @@ function edtFeatSync() {
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
+$('edt-subs-on').addEventListener('change', () => {
+  EDT.subs = $('edt-subs-on').checked;
+  edtControlsSync();
+  edtPreviewSync();
+  scheduleEditSave();
+});
 for (const k of EDT_CHAN_KEYS) {
   const inp = $(`edt-ch-${k}`);
   if (inp) inp.addEventListener('input', edtChannelSync);
@@ -3042,6 +3048,10 @@ function edtControlsSync() {
     x.setAttribute('aria-checked', String(on));
   });
   edtFeatSync();
+  const son = $('edt-subs-on');
+  if (son) son.checked = EDT.subs !== false;
+  const subSec = $('edt-p-sub');
+  if (subSec) subSec.classList.toggle('subs-off', EDT.subs === false);
   edtArtistRender();
   edtPresetsRender();
   edtSubOptsSync(STYLES.find((x) => x.id === EDT.styleId) || STYLES[0]);
@@ -3831,7 +3841,7 @@ async function edtMaybeRestore() {
     }
     if (d.format) EDT.format = d.format;
     if (typeof d.face === 'boolean') EDT.face = d.face;
-    EDT.subs = true;  // subtitle selalu ON — abaikan nilai tersimpan lama
+    EDT.subs = d.subs !== false;
     if (d.people === 'auto' || [2, 3, 4].includes(+d.people)) EDT.people = d.people === 'auto' ? 'auto' : +d.people;
     if (+d.blur_lv > 0) EDT.blurLv = +d.blur_lv;
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;

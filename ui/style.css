@@ -3595,6 +3595,8 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   display: flex; flex-direction: column; gap: 6px;
 }
 .edt-sec h2 { font-size: 12px; margin: 0; display: flex; align-items: center; gap: 6px; flex: none; }
+.edt-sec.subs-off .edt-subrow,
+.edt-sec.subs-off .style-grid { opacity: .4; pointer-events: none; }
 .edt-sec .seg { gap: 4px; flex: none; }
 .edt-sec .seg button { padding: 3px 7px; font-size: 10px; }
 .edt-sec .seg.wrap { flex-wrap: wrap; }
