@@ -3309,7 +3309,13 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-render-btn:hover { transform: translateY(-1px); box-shadow: 0 12px 30px rgba(245,158,11,0.5), inset 0 1px 0 rgba(255,255,255,0.4); }
 .ez-render-btn:active { transform: translateY(0); }
 .ez-render-btn:disabled { opacity: .55; cursor: default; transform: none; }
-.ez-resultcol { width: 190px; flex: none; }
+.ez-resultcol { width: 100%; flex: none; }
+.ez-result-row { display: flex; gap: 10px; align-items: stretch; flex-wrap: wrap; }
+.ez-result-side {
+  flex: 1; min-width: 150px; display: flex; flex-direction: column;
+  gap: 8px; justify-content: center;
+}
+.ez-result-side .ez-render-btn { flex: none; }
 .ez-result-box {
   position: relative;
   flex: none; width: 190px; height: 338px; min-height: 338px; max-height: 338px;

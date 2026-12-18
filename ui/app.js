@@ -2021,6 +2021,7 @@ const EDT = {
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
   logoPath: '', logoSize: 20, // ukuran logo permanen 20%
+  resultPath: '',             // path file video hasil render gabungan
 };
 function edtLogoSyncUI() {
   const nm = $('edt-logo-name');
@@ -2142,6 +2143,8 @@ async function openEdit(sid, clipId) {
   EDT.session = s;
   EDT.clips = s.clips || [];
   EDT.customStyleId = null;
+  EDT.resultPath = '';
+  edtResultFileSync();
   const done = EDT.clips.filter((c) => c.status === 'done');
   const ref = done[0] || EDT.clips[0];
   if (ref) {
@@ -2202,6 +2205,7 @@ function edtHeadSync() {
   if (m) m.textContent = [EDT.sessTitle, EDT.sessDims,
     `${EDT.clips.filter((x) => x.status === 'done').length} klip siap`]
     .filter(Boolean).join(' · ');
+  edtResultFileSync();
 }
 // klip 'done' atau 'failed' yang masih punya file output bisa dipilih & dirender ulang
 function edtClipReady(c) { return !!c && (c.status === 'done' || (c.status === 'failed' && !!c.output_path)); }
@@ -2235,6 +2239,7 @@ function renderEditStrip() {
       EDT.active = c.id;
       edtChanClipSync();
       edtHeadSync();
+      edtResultFileSync();
       renderEditStrip();
       edtStripCenter(true);
       edtLoadVideo();
@@ -3926,7 +3931,7 @@ async function edtMaybeRestore() {
     if (d.result_clip && d.result_clip === EDT.active) {
       const v = $('edt-result');
       const rc = clips.find((x) => x.id === d.result_clip);
-      if (v && rc) v.src = `${media(`/clips/${d.result_clip}/video`)}&v=${encodeURIComponent(rc.updated_at || '')}`;
+      if (v && rc) { v.src = `${media(`/clips/${d.result_clip}/video`)}&v=${encodeURIComponent(rc.updated_at || '')}`; EDT.resultPath = rc.output_path || ''; edtResultFileSync(); }
     }
     toast('Sesi edit terakhir dipulihkan.');
   } catch { /* abaikan */ }
@@ -4041,6 +4046,8 @@ async function edtRenderCombined() {
       v.src = `${B.url}${r.url}&t=${B.token}&v=${Date.now()}`;
       try { v.load(); } catch { /* abaikan */ }
     }
+    EDT.resultPath = r.path || '';
+    edtResultFileSync();
     if (r.merged) {
       toast(`Render gabungan selesai — hook ${hookSec} dtk + ${EDT.trans}/${EDT.sound}.` +
             (r.log_path ? ` Log: ${r.log_path}` : ''));
@@ -4058,6 +4065,25 @@ async function edtRenderCombined() {
 }
 $('btn-edit-render-combined').onclick = edtRenderCombined;
 
+// Tombol "Buka file" di samping video hasil render — muncul setelah ada hasil.
+function edtResultFileSync() {
+  const b = $('edt-open-file');
+  if (!b) return;
+  // fallback: file hasil render klip aktif walau video preview belum dimuat
+  const p = EDT.resultPath || ((edtActive() || {}).output_path || '');
+  b.classList.toggle('hidden', !p || isWeb);
+  b.dataset.path = p;
+}
+{
+  const ofb = $('edt-open-file');
+  if (ofb) ofb.onclick = () => {
+    const p = ofb.dataset.path || '';
+    if (!p) return toast('Render dulu untuk menghasilkan file.', true);
+    if (isWeb) return;
+    K.openPath(p);
+  };
+}
+
 async function edtPollRender(cid, tries = 0) {
   try {
     const r = await api(`/clips/${cid}/render-status`);
@@ -4069,6 +4095,8 @@ async function edtPollRender(cid, tries = 0) {
       setTimeout(edtProgHide, 500);
       const v = $('edt-result');
       v.src = `${media(`/clips/${cid}/video`)}&v=${Date.now()}`;
+      EDT.resultPath = r.output_path || '';
+      edtResultFileSync();
       if (r.error) toast(`Render selesai, namun: ${r.error}`, true);
       else toast('Render gabungan selesai.');
       const idx = EDT.clips.findIndex((x) => x.id === cid);
@@ -4094,6 +4122,8 @@ async function edtPollResult(cid, tries = 0) {
     if (c && c.status === 'done' && c.output_path) {
       const v = $('edt-result');
       v.src = `${media(`/clips/${cid}/video`)}&v=${encodeURIComponent(c.updated_at || '')}&t=${Date.now()}`;
+      EDT.resultPath = c.output_path || '';
+      edtResultFileSync();
       if (hint) hint.textContent = `Klip #${c.rank} selesai — hook ${EDT.hookSec} dtk + ${EDT.trans}/${EDT.sound}.`;
       toast('Render gabungan selesai.');
       const idx = EDT.clips.findIndex((x) => x.id === cid);
@@ -8829,6 +8859,7 @@ function cpPickClip(c) {
   if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
   EDT.active = c.id;
   edtHeadSync();
+  edtResultFileSync();
   renderEditStrip();
   edtLoadVideo();
   edtPreviewSync();
