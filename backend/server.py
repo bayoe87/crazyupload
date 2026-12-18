@@ -2838,17 +2838,40 @@ def _sample_faces_fallback(row: dict):
 
 
 def _face_cache_fp(row: dict) -> str:
-    fp = "v2:" + str(row.get("updated_at") or "")
+    """Fingerprint cache wajah: file video + crop_tracks + segmen klip.
+    Dulu memakai updated_at — berubah tiap PATCH (judul/subtitle/dll) sehingga
+    cache selalu miss dan wajah di-scan ulang terus. Sekarang hanya berubah
+    bila file/frame sumber atau pemotongan klip benar-benar berubah."""
+    import hashlib
+    parts = ["v4"]
+    try:
+        from render import clip_segments
+        segs = clip_segments(row, row.get("duration_s") or
+                             (row.get("end_s", 0) - row.get("start_s", 0)) or None)
+        parts.append("seg:" + hashlib.sha1(repr(segs).encode("utf-8")).hexdigest()[:10])
+    except Exception:  # noqa: BLE001
+        parts.append("seg:?")
+    try:
+        tr = db.one("SELECT path FROM crop_tracks WHERE clip_id=?", (row.get("id"),))
+        tp = (tr or {}).get("path")
+        if tp:
+            st = Path(tp).stat()
+            parts.append(f"trk:{int(st.st_mtime)}:{st.st_size}")
+    except Exception:  # noqa: BLE001
+        pass
     for k in ("output_path", "source_path"):
         p = row.get(k)
-        if p:
-            try:
-                st = Path(p).stat()
-                fp += f"|{int(st.st_mtime)}:{st.st_size}"
-                break
-            except OSError:
-                continue
-    return fp
+        if not p:
+            continue
+        try:
+            st = Path(p).stat()
+            parts.append(f"{k}:{int(st.st_mtime)}:{st.st_size}")
+            break
+        except OSError:
+            continue
+    if len(parts) == 1:
+        parts.append("upd:" + str(row.get("updated_at") or ""))
+    return "|".join(parts)
 
 
 def _face_cache_path(key: str) -> Path:
