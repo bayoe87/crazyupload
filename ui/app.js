@@ -3598,7 +3598,7 @@ $('edt-th-now').onclick = async () => {
 
 $('edt-slot-top-x').onclick = () => { EDT.th.top = null; edtSlotSync(); };
 $('edt-slot-bot-x').onclick = () => { EDT.th.bottom = null; edtSlotSync(); };
-$('edt-manual-title').addEventListener('input', edtThDraw);
+$('edt-manual-title').addEventListener('input', () => edtThDraw());
 $('edt-manual-title').addEventListener('change', async () => {
   const c = edtActive();
   if (!c) return;
