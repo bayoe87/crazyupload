@@ -3340,7 +3340,6 @@ async function edtFacesLoad() {
   }
   edtFacesRender();
   edtArtistRender();
-  edtMatchLibraryNames();
 }
 
 function edtArtistRender() {
@@ -3415,88 +3414,11 @@ async function edtSaveArtist(f, inp) {
       fr.readAsDataURL(blob);
     });
     await api('/artists', { method: 'POST', body: { name, image: dataUrl } });
-    _artSigCache = null;
     toast(`"${name}" disimpan ke Library artis.`);
     edtFacesRender();
     edtArtistRender();
     scheduleEditSave();
   } catch (e) { toast(e.message, true); }
-}
-
-// ---------- Pencocokan wajah dengan Library artis (auto-isi nama kosong) ----------
-let _artSigCache = null;
-
-async function edtGraySignature(url) {
-  try {
-    const blob = await (await fetch(url)).blob();
-    const img = await createImageBitmap(blob);
-    const c = document.createElement('canvas');
-    c.width = 64; c.height = 64;
-    const x = c.getContext('2d', { willReadFrequently: true });
-    x.drawImage(img, 0, 0, 64, 64);
-    const d = x.getImageData(0, 0, 64, 64).data;
-    const g = new Float32Array(64 * 64);
-    let m = 0;
-    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
-      g[j] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
-      m += g[j];
-    }
-    m /= g.length;
-    for (let i = 0; i < g.length; i++) g[i] -= m;
-    return g;
-  } catch { return null; }
-}
-
-function edtGrayDiff(a, b) {
-  let s = 0;
-  for (let i = 0; i < a.length; i++) s += Math.abs(a[i] - b[i]);
-  return s / a.length;
-}
-
-async function edtLibrarySigs() {
-  if (_artSigCache) return _artSigCache;
-  let list = [];
-  try { list = (await api('/artists')).artists || []; } catch { list = []; }
-  const sigs = [];
-  for (const a of list) {
-    const g = await edtGraySignature(media(a.img));
-    if (g) sigs.push({ name: a.name, g });
-  }
-  _artSigCache = { list, sigs };
-  return _artSigCache;
-}
-
-async function edtMatchLibraryNames() {
-  const cands = (EDT.faceCands || []).filter((f) => !(f.name || '').trim());
-  if (!cands.length) return;
-  let lib;
-  try { lib = await edtLibrarySigs(); } catch { return; }
-  if (!lib.sigs.length) return;
-  let changed = false;
-  for (const f of cands) {
-    const url = await edtArtistFrameUrl(f);
-    if (!url) continue;
-    const g = await edtGraySignature(media(url));
-    if (!g) continue;
-    let best = null, second = Infinity;
-    for (const s of lib.sigs) {
-      const d = edtGrayDiff(g, s.g);
-      if (!best || d < best.d) { if (best) second = Math.min(second, best.d); best = { d, n: s.name }; }
-      else if (d < second) second = d;
-    }
-    // z-score MAE: wajah sama ~0.1-0.35, beda orang biasanya >0.5;
-    // syarat selisih menghindari dua artis library yang mirip satu sama lain
-    if (best && best.d < 0.42 && (lib.sigs.length === 1 || best.d + 0.08 <= second)) {
-      f.name = best.n;
-      changed = true;
-    }
-  }
-  if (changed) {
-    edtFacesRender();
-    edtArtistRender();
-    edtPreviewSync();
-    scheduleEditSave();
-  }
 }
 
 function edtFaceImgUrl(f) {
@@ -8140,7 +8062,6 @@ async function stLoadArtists() {
   try {
     const r = await api('/artists');
     ST_ARTISTS = r.artists || [];
-    _artSigCache = null;
   } catch { ST_ARTISTS = []; }
   stRenderArtists();
 }
@@ -8153,12 +8074,17 @@ function stRenderArtists() {
     grid.append(el('p', { class: 'hint' }, 'Belum ada artis tersimpan — tambah manual di atas, atau simpan dari wajah terdeteksi di halaman Edit.'));
     return;
   }
-  for (const a of ST_ARTISTS) {
+  const sorted = [...ST_ARTISTS].sort((x, y) =>
+    String(x.name || '').localeCompare(String(y.name || ''), 'id', { sensitivity: 'base' }));
+  for (const a of sorted) {
     const card = el('div', { class: 'st-art-card' },
-      el('img', { src: media(a.img), alt: a.name, loading: 'lazy' }),
+      el('img', { src: media(a.img), alt: a.name, loading: 'lazy',
+        title: 'Klik untuk memperbesar',
+        onclick: () => stArtLightbox(a) }),
       el('span', { class: 'st-art-name', title: a.name }, a.name),
       el('button', { class: 'st-art-del', type: 'button', title: 'Hapus artis',
-        onclick: async () => {
+        onclick: async (ev) => {
+          ev.stopPropagation();
           if (!confirm(`Hapus "${a.name}" dari library?`)) return;
           try { await api(`/artists/${a.id}`, { method: 'DELETE' }); stLoadArtists(); }
           catch (e) { toast(e.message, true); }
@@ -8166,6 +8092,22 @@ function stRenderArtists() {
     grid.append(card);
   }
 }
+
+function stArtLightbox(a) {
+  const lb = $('art-lightbox');
+  if (!lb || !a) return;
+  $('art-lightbox-img').src = media(a.img);
+  $('art-lightbox-name').textContent = a.name || '';
+  lb.classList.remove('hidden');
+}
+
+(function initArtLightbox() {
+  const lb = $('art-lightbox');
+  if (!lb) return;
+  const close = () => lb.classList.add('hidden');
+  lb.addEventListener('click', (ev) => { if (ev.target === lb || ev.target.closest('.art-lightbox-x')) close(); });
+  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+})();
 
 (function initArtistSettings() {
   const pick = $('st-art-pick'), inp = $('st-art-file'), nameInp = $('st-art-name');
