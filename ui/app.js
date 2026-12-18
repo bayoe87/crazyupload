@@ -3549,6 +3549,16 @@ async function edtCaptureNow() {
     const slot = !EDT.th.top ? 'top' : !EDT.th.bottom ? 'bottom' : 'top';
     EDT.th[slot] = { img: bmp, thumb: cv.toDataURL('image/jpeg', 0.85), t: v.currentTime || 0, live: true, name: 'Frame Live' };
     edtSlotSync();
+    // daftarkan frame capture sebagai kandidat wajah artis — muncul di
+    // daftar "Artis terdeteksi" untuk dinamai & disimpan ke Library.
+    const tcap = v.currentTime || 0;
+    const dup = (EDT.faceCands || []).some((f) => Math.abs((+f.t || 0) - tcap) < 0.5);
+    if (!dup) {
+      EDT.faceCands = [{ t: tcap, crop: null, name: '', live: true },
+                       ...(EDT.faceCands || [])];
+      edtFacesRender();
+      edtArtistRender();
+    }
     if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
     toast(`Frame saat ini dimasukkan ke slot ${slot === 'top' ? 'Atas' : 'Bawah'} (wajah artis thumbnail).`);
   } catch (e) { toast(e.message, true); }
