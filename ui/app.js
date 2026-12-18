@@ -1467,6 +1467,42 @@ $('cut-clear') && ($('cut-clear').onclick = () => {
 });
 cutSyncChip();
 
+// ---------- Edit: label section aktif mengikuti scroll sidebar ----------
+(function initEditSectSpy() {
+  const col = document.querySelector('.ez-leftcol');
+  const cur = document.getElementById('ez-sectcur');
+  if (!col || !cur) return;
+  const SECTIONS = [
+    ['#edt-p-format', '1 · Format output'],
+    ['#edt-p-subtitle', '2 · Subtitle'],
+    ['.ez-titlebar', '3 · Thumbnail'],
+    ['.ez-card.ez-thcard', '3 · Thumbnail'],
+    ['.ez-clipcol', '3 · Thumbnail'],
+    ['.ez-resultcol', '4 · Render'],
+  ];
+  function spy() {
+    if (!col.clientHeight) return;
+    // di dasar scroll, section terakhir (Render) tidak pernah mencapai
+    // garis probe karena lebih pendek dari viewport — paksa aktif di sana
+    const scrollable = col.scrollHeight > col.clientHeight + 6;
+    const nearEnd = scrollable && col.scrollTop + col.clientHeight >= col.scrollHeight - 6;
+    let active = SECTIONS[0][1];
+    if (nearEnd) {
+      active = SECTIONS[SECTIONS.length - 1][1];
+    } else {
+      const limit = col.getBoundingClientRect().top + 48;
+      for (const [sel, label] of SECTIONS) {
+        const el = col.querySelector(sel);
+        if (el && el.getBoundingClientRect().top <= limit) active = label;
+      }
+    }
+    cur.textContent = active;
+  }
+  col.addEventListener('scroll', spy, { passive: true });
+  new MutationObserver(spy).observe(col, { childList: true });
+  spy();
+})();
+
 // ---------- sesi: progres + galeri ----------
 
 const RUN = { start: null, stage: null, pct: 0, detail: '', timer: null, stages: new Set() };
