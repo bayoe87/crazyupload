@@ -3184,13 +3184,13 @@ function edtThDraw(cv) {
   };
   // lapisan atas: solid -> fade-out melintasi pita feather di sekitar seam
   const topC = mkLayer((g) => {
-    if (f1 && f1.img) photoDrawOff(g, f1.img, 0, -F * 0.5, W, seam + F * 1.5, p1.x / 100 * W, p1.y / 100 * H);
+    if (f1 && f1.img) faceCoverDraw(g, f1.img, 0, -F * 0.5, W, seam + F * 1.5, p1.x / 100 * W, p1.y / 100 * H);
     else { g.fillStyle = '#111827'; g.fillRect(0, 0, W, seam + F * 1.5); }
   });
   feather(topC, 1, 0);
   // lapisan bawah: fade-in -> solid melintasi pita feather yang sama
   const botC = mkLayer((g) => {
-    if (f2 && f2.img) photoDrawOff(g, f2.img, 0, seam - F, W, H - seam + F * 1.5, p2.x / 100 * W, p2.y / 100 * H);
+    if (f2 && f2.img) faceCoverDraw(g, f2.img, 0, seam - F, W, H - seam + F * 1.5, p2.x / 100 * W, p2.y / 100 * H);
     else { g.fillStyle = '#111827'; g.fillRect(0, seam - F, W, H - seam + F * 1.5); }
   });
   feather(botC, 0, 1);
@@ -7665,19 +7665,16 @@ function coverDrawOff(ctx, img, x, y, w, h, ox, oy) {
   ctx.drawImage(img, x + (w - dw) / 2 + (ox || 0), y + (h - dh) / 2 + (oy || 0), dw, dh);
 }
 
-// Foto artis utuh (tidak terpotong): latar = cover blur dari foto yang sama,
-// foreground = foto dimuat penuh (contain) di tengah zona. ox/oy = offset geser.
-function photoDrawOff(ctx, img, x, y, w, h, ox, oy) {
-  ox = ox || 0; oy = oy || 0;
-  ctx.save();
-  ctx.filter = 'blur(16px) brightness(0.5)';
-  const s = Math.max(w / img.width, h / img.height) * 1.15;
+// Foto artis cover penuh (tanpa blur): gambar memenuhi zona, wajah tetap di
+// tengah; zoom ekstra kecil (1.06) hanya untuk ruang geser, dan offset
+// digeser clamp ke bleed nyata supaya tepi gambar tidak pernah terlihat.
+function faceCoverDraw(ctx, img, x, y, w, h, ox, oy) {
+  const s = Math.max(w / img.width, h / img.height) * 1.06;
   const dw = img.width * s, dh = img.height * s;
-  ctx.drawImage(img, x + (w - dw) / 2 + ox * 0.4, y + (h - dh) / 2 + oy * 0.4, dw, dh);
-  ctx.restore();
-  const s2 = Math.min(w / img.width, h / img.height) * 0.98;
-  const dw2 = img.width * s2, dh2 = img.height * s2;
-  ctx.drawImage(img, x + (w - dw2) / 2 + ox, y + (h - dh2) / 2 + oy, dw2, dh2);
+  const mx = Math.max(0, (dw - w) / 2), my = Math.max(0, (dh - h) / 2);
+  const cx = Math.max(-mx, Math.min(mx, ox || 0));
+  const cy = Math.max(-my, Math.min(my, oy || 0));
+  ctx.drawImage(img, x + (w - dw) / 2 + cx, y + (h - dh) / 2 + cy, dw, dh);
 }
 
 function edtDirMove(what, dx, dy, rst) {
