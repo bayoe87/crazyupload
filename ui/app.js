@@ -3749,7 +3749,12 @@ function edtProgSet(pct, stage) {
 }
 function edtProgHide() {
   const p = $('edt-prog');
-  if (p) p.classList.remove('on');
+  if (p) {
+    p.classList.remove('on');
+    p.style.backgroundImage = '';
+    p.style.backgroundSize = '';
+    p.style.backgroundPosition = '';
+  }
 }
 
 // ---------- Edit: auto-save & auto-restore sesi ----------
@@ -3986,6 +3991,17 @@ async function edtRenderCombined() {
     edtThDraw(off);
     const pngBlob = await new Promise((res) => off.toBlob(res, 'image/png'));
     if (!pngBlob) throw new Error('Kanvas thumbnail kosong');
+    // Thumbnail terbaru langsung tampil sebagai latar overlay progres —
+    // terlihat sejak render dimulai, tidak menunggu tahap 45%.
+    {
+      const pg = $('edt-prog');
+      if (pg) {
+        pg.style.backgroundImage =
+          `linear-gradient(rgba(5,8,14,.45),rgba(5,8,14,.45)), url(${URL.createObjectURL(pngBlob)})`;
+        pg.style.backgroundSize = 'cover';
+        pg.style.backgroundPosition = 'center';
+      }
+    }
     await edtPutThumb(pngBlob);
     // 2) simpan pengaturan format/subtitle + hook ke klip aktif
     const styleId = await edtResolveStyleId();
