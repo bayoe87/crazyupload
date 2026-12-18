@@ -2626,27 +2626,12 @@ function edtSegPick(id, fn) {
 }
 edtSegPick('edt-people', (v) => { EDT.people = Math.min(4, Math.max(2, +v || 2)); edtPreviewSync(); });
 edtSegPick('edt-blur', (v) => { EDT.blurLv = Math.min(48, Math.max(2, +v || 20)); edtPreviewSync(); });
-// Posisi subtitle: hanya Atas/Bawah (nilai %tinggi disimpan di input hidden);
-// horizontal selalu tengah — backend memakai \pos(lebar/2, y).
-function edtSubPosSync() {
+// Label % posisi subtitle — horizontal selalu tengah (backend \pos lebar/2).
+function edtSubPosLabel() {
   const hid = $('edt-sub-pos');
-  const seg = $('edt-sub-posbtn');
-  if (!hid || !seg) return;
-  const v = parseInt(hid.value, 10);
-  if (!Number.isFinite(v)) return;
-  const tgt = Math.abs(v - 30) <= Math.abs(v - 75) ? '30' : '75';
-  seg.querySelectorAll('button').forEach((b) => {
-    const on = b.dataset.v === tgt;
-    b.classList.toggle('on', on);
-    b.setAttribute('aria-checked', String(on));
-  });
+  const lb = $('edt-sub-posval');
+  if (hid && lb) lb.textContent = `${hid.value || 70}%`;
 }
-edtSegPick('edt-sub-posbtn', (v) => {
-  const hid = $('edt-sub-pos');
-  if (hid) hid.value = v;
-  edtSubPosSync();
-  edtSubPreview(); edtPreviewSync(); edtSubOptsPersist();
-});
 $('edt-shoot-auto').addEventListener('click', async () => {
   const c = edtActive();
   if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
@@ -3018,7 +3003,7 @@ function edtSubOptsSync(st) {
     $('edt-sub-color').value = String(st.color || '#FFFFFF').toLowerCase();
     const ps = $('edt-sub-pos');
     if (ps) ps.value = String(Math.round((st.position_y ?? 0.7) * 100));
-    edtSubPosSync();
+    edtSubPosLabel();
     const an = $('edt-anim');
     if (an) an.value = st.template || '';
     const ls = $('edt-sub-lspace');
@@ -3121,7 +3106,7 @@ function edtSubOptsRestore() {
     const po = $('edt-sub-pos-save');
     if (po) po.checked = !!d.posOn;
   }
-  edtSubPosSync();
+  edtSubPosLabel();
   edtSubPreview();
 }
 
@@ -7630,6 +7615,21 @@ function coverDrawOff(ctx, img, x, y, w, h, ox, oy) {
 
 function edtDirMove(what, dx, dy, rst) {
   const clamp = (v) => Math.max(-40, Math.min(40, v));
+  if (what === 'subpos') {
+    // posisi subtitle: hanya vertikal (▲▼), horizontal selalu tengah;
+    // nilai = persen tinggi frame, clamp 10–92%
+    const hid = $('edt-sub-pos');
+    if (!hid) return;
+    if (rst) {
+      const st = STYLES.find((x) => x.id === EDT.styleId) || STYLES[0];
+      hid.value = String(Math.round(((st && st.position_y) ?? 0.7) * 100));
+    } else {
+      hid.value = String(Math.max(10, Math.min(92, (parseInt(hid.value, 10) || 70) + dy * 2)));
+    }
+    edtSubPosLabel();
+    edtSubPreview(); edtPreviewSync(); edtSubOptsPersist();
+    return;
+  }
   if (rst) {
     if (what === 'title') EDT.titlePos = { x: 0, y: 0 };
     else if (EDT.thPos[what]) EDT.thPos[what] = { x: 0, y: 0 };
