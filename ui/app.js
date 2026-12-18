@@ -4019,18 +4019,33 @@ async function edtRenderCombined() {
       fr.onerror = () => rej(new Error('Gagal membaca kanvas thumbnail'));
       fr.readAsDataURL(pngBlob);
     });
-    edtProgSet(mergeBase, 'Merender gabungan…');
-    const r = await api('/api/edit/render', {
-      method: 'POST',
-      body: {
-        clip_id: c.id,
-        video_path: videoPath,
-        thumbnail_png_base64: b64,
-        hook_duration: hookSec,
-        transition_effect: EDT.trans,
-        transition_sound: EDT.sound,
-      },
-    });
+    edtProgSet(mergeBase, 'Menyiapkan render gabungan…');
+    // polling progres ffmpeg merge (backend update /api/edit/render-progress)
+    const mergeTimer = setInterval(() => {
+      api(`/api/edit/render-progress?clip_id=${encodeURIComponent(c.id)}`)
+        .then((p) => {
+          const f = Math.max(0, Math.min(1, (Number(p && p.pct) || 0) / 100));
+          const mp = Math.round(f * 100);
+          edtProgSet(mergeBase + f * (100 - mergeBase),
+            `Merender gabungan… ${mp}%`);
+        }).catch(() => {});
+    }, 500);
+    let r;
+    try {
+      r = await api('/api/edit/render', {
+        method: 'POST',
+        body: {
+          clip_id: c.id,
+          video_path: videoPath,
+          thumbnail_png_base64: b64,
+          hook_duration: hookSec,
+          transition_effect: EDT.trans,
+          transition_sound: EDT.sound,
+        },
+      });
+    } finally {
+      clearInterval(mergeTimer);
+    }
     edtProgSet(100, 'Selesai!');
     setTimeout(edtProgHide, 500);
     const v = $('edt-result');

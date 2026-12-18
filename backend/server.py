@@ -3448,6 +3448,16 @@ class EditRenderReq(BaseModel):
     transition_sound: str = "none"
 
 
+# Progres render gabungan (merge hook) per clip_id — di-update dari thread
+# ffmpeg, dibaca frontend lewat GET /api/edit/render-progress.
+_EDIT_MERGE_PROG: dict = {}
+
+
+@app.get("/api/edit/render-progress")
+def edit_render_progress(clip_id: str = ""):
+    return _EDIT_MERGE_PROG.get(clip_id) or {"pct": 0.0, "stage": "idle"}
+
+
 @app.post("/api/edit/render")
 def edit_render_combined(req: EditRenderReq):
     """Gabungkan Thumbnail Hook (PNG 1080x1920) + efek transisi + suara transisi
@@ -3505,6 +3515,9 @@ def edit_render_combined(req: EditRenderReq):
         lp = _write_log("video tidak ditemukan")
         raise HTTPException(404, "file video klip tidak ditemukan" + (f" (log: {lp})" if lp else ""))
 
+    _EDIT_MERGE_PROG[req.clip_id or str(video)] = {
+        "pct": 0.0, "stage": "siapkan", "ts": _time.time()}
+
     cover = None
     tmp_png = None
     b64 = (req.thumbnail_png_base64 or "").strip()
@@ -3546,13 +3559,22 @@ def edit_render_combined(req: EditRenderReq):
 
     work = video.parent / (video.stem + ".combine_src.mp4")
     out = video.parent / (video.stem + "_gabungan.mp4")
+    prog_key = req.clip_id or str(video)
+    _EDIT_MERGE_PROG[prog_key] = {"pct": 0.0, "stage": "encode", "ts": _time.time()}
+
+    def _merge_prog(frac):
+        _EDIT_MERGE_PROG[prog_key] = {
+            "pct": round(max(0.0, min(1.0, frac)) * 100.0, 1),
+            "stage": "encode", "ts": _time.time()}
+
     try:
         shutil.copy2(video, work)
         clip = {"id": req.clip_id or video.stem,
                 "hook_transition": str(req.transition_effect or "fade").lower(),
                 "hook_sound": str(req.transition_sound or "none").lower()}
         log_lines.append(f"# merge: hook_s={hook_s} trans={clip['hook_transition']} sound={clip['hook_sound']}")
-        pipeline._embed_hook(work, clip, cover, hook_s, _LogJob())
+        pipeline._embed_hook(work, clip, cover, hook_s, _LogJob(), on_progress=_merge_prog)
+        _EDIT_MERGE_PROG[prog_key] = {"pct": 100.0, "stage": "done", "ts": _time.time()}
         replace_file(work, out)
         # verifikasi file hasil benar-benar ada, >0 byte, dan bisa di-probe
         if not out.is_file() or out.stat().st_size <= 0:
@@ -3567,6 +3589,7 @@ def edit_render_combined(req: EditRenderReq):
         raise
     except Exception as e:  # noqa: BLE001
         work.unlink(missing_ok=True)
+        _EDIT_MERGE_PROG[prog_key] = {"pct": 0.0, "stage": "error", "ts": _time.time()}
         lp = _write_log(f"GAGAL: {e}")
         detail = str(e)
         if lp:

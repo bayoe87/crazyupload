@@ -1476,11 +1476,13 @@ def _synth_sound(kind: str, path: Path, dur: float = 1.2):
         w.writeframes(bytes(frames))
 
 
-def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
+def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job,
+                on_progress=None):
     """Prepend hook thumbnail (cover full-frame) hook_s detik + transisi + suara opsional.
 
     Dua tahap: (1) encode segmen intro thumb_intro.mp4 CFR 30fps + audio
-    (anullsrc + SFX transisi), (2) xfade/concat intro + video utama."""
+    (anullsrc + SFX transisi), (2) xfade/concat intro + video utama.
+    on_progress(frac) menerima progres gabungan 0..1 bila diberikan."""
     hook_s = min(max(0.5, hook_s), 10.0)
     trans = str(clip.get("hook_transition") or "fade").lower()
     if trans not in HOOK_TRANSITIONS:
@@ -1501,7 +1503,7 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
     try:
         # ---- tahap 1: intro.mp4 (video loop cover + audio netral + SFX) ----
         a_args = [
-            FFMPEG, "-hide_banner", "-y",
+            FFMPEG, "-hide_banner", "-y", "-progress", "pipe:1",
             "-loop", "1", "-framerate", "30", "-t", f"{hook_s:.2f}", "-i", str(cover),
             "-f", "lavfi", "-t", f"{hook_s:.2f}", "-i", "anullsrc=r=44100:cl=stereo",
         ]
@@ -1526,6 +1528,15 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
                     f"[ha][sd]amix=inputs=2:duration=first:dropout_transition=0[aout];")
         else:
             fc1 += "[ha]acopy[aout];"
+        # progres: intro ~2-15%, re-encode utama ~15-100%
+        def _cb_intro(frac):
+            if on_progress:
+                on_progress(0.02 + max(0.0, min(1.0, frac)) * 0.13)
+
+        def _cb_main(frac):
+            if on_progress:
+                on_progress(0.15 + max(0.0, min(1.0, frac)) * 0.85)
+
         job.run(a_args + [
             "-filter_complex", fc1,
             "-map", "[vout]", "-map", "[aout]",
@@ -1533,10 +1544,12 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
             "-pix_fmt", "yuv420p",
             "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
             "-movflags", "+faststart", str(intro),
-        ], timeout=300)
+        ], timeout=300, on_progress=_cb_intro if on_progress else None,
+            total_s=hook_s)
 
         # ---- tahap 2: xfade/concat intro.mp4 + video utama ----
-        args = [FFMPEG, "-hide_banner", "-y", "-i", str(intro), "-i", str(out),
+        args = [FFMPEG, "-hide_banner", "-y", "-progress", "pipe:1",
+                "-i", str(intro), "-i", str(out),
                 "-loop", "1", "-framerate", "1", "-t", "1", "-i", str(cover)]
         def _build_fc2(tr, xd_, off_):
             fc = (
@@ -1562,7 +1575,9 @@ def _embed_hook(out: Path, clip: dict, cover: Path, hook_s: float, job: Job):
                  "-movflags", "+faststart", str(tmp)])
 
         def _run_fc(fc):
-            job.run(args + ["-filter_complex", fc] + tail, timeout=900)
+            job.run(args + ["-filter_complex", fc] + tail, timeout=900,
+                    on_progress=_cb_main if on_progress else None,
+                    total_s=max(1.0, hook_s + float(info.get("duration") or 0)))
 
         try:
             try:
