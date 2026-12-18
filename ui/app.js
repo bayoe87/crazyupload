@@ -1435,7 +1435,15 @@ $('cut-apply') && ($('cut-apply').onclick = () => {
   MANUAL_CUT = cuts.map((c) => ({ s: Math.round(c.s * 1000) / 1000, e: Math.round(c.e * 1000) / 1000 }));
   cutSyncChip();
   $('cut-modal').classList.add('hidden');
-  toast(`Potongan manual aktif: ${MANUAL_CUT.length} rentang`);
+  // langsung proses — tanpa harus klik Download Momen lagi
+  const links = parseUrlLines();
+  if (links.length > 1) {
+    toast('Potong manual hanya untuk 1 video — tempel 1 link lalu klik Terapkan lagi.', true);
+    return;
+  }
+  if (links.length === 1) { $('tool-full').click(); return; }
+  if (filePath) { $('run').click(); return; }
+  toast('Potongan manual tersimpan — tempel link video lalu klik Download Momen.');
 });
 $('cut-clear') && ($('cut-clear').onclick = () => {
   MANUAL_CUT = [];
