@@ -3248,36 +3248,64 @@ def _cluster_faces(faces: list, gap: float = 1.6) -> list:
     return [max(cl, key=lambda x: x.get("q", 0.0)) for cl in clusters] or list(faces)
 
 
+def _saved_artist_names(session_id: str) -> list:
+    """Nama artis yang diketik manual pengguna, dari state edit tersimpan
+    (_EDIT_JSON). Hanya dipakai bila state tersebut milik sesi yang sama."""
+    try:
+        if not session_id or not _EDIT_JSON.is_file():
+            return []
+        d = json.loads(_EDIT_JSON.read_text(encoding="utf-8"))
+        if not isinstance(d, dict) or d.get("sid") != session_id:
+            return []
+        out = []
+        for f in d.get("faces") or []:
+            n = str(f.get("name") or "").strip()[:60]
+            if n:
+                out.append({"t": f.get("t"), "name": n})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def _match_saved_name(face: dict, saved: list) -> str:
+    """Nama manual terdekat berdasarkan timestamp wajah (toleransi 1.5 dtk)."""
+    t = face.get("t")
+    if t is None or not saved:
+        return ""
+    try:
+        t = float(t)
+    except (TypeError, ValueError):
+        return ""
+    best, bd = "", 1.5
+    for s in saved:
+        st = s.get("t")
+        if st is None:
+            continue
+        try:
+            d = abs(float(st) - t)
+        except (TypeError, ValueError):
+            continue
+        if d < bd:
+            bd, best = d, s["name"]
+    return best
+
+
 @app.get("/clips/{cid}/artists")
 def clip_artists(cid: str):
-    """Artis terdeteksi: wajah perorangan (crop frame) + nama dari judul/transkrip via AI."""
+    """Wajah artis terdeteksi untuk klip. Nama tidak ditebak otomatis —
+    hanya nama yang sudah diketik manual pengguna (dari state edit)."""
     row = db.one("SELECT c.*, s.title AS session_title, s.provider, s.model "
                  "FROM clips c JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (cid,))
     if not row:
         raise HTTPException(404, "klip tidak ada")
     faces = _clip_faces(cid)
     reps = _cluster_faces(faces)
-    mentions = _artist_mentions(row, len(reps))
-    # cocokkan nama ke wajah: greedy nearest berdasarkan timestamp penyebutan
-    used = [False] * len(mentions)
-    artists = []
-    for rep in sorted(reps, key=lambda x: x["t"]):
-        best, bi = None, -1
-        for i, m in enumerate(mentions):
-            if used[i]:
-                continue
-            mt = m["t"] if m["t"] is not None else 1e9
-            d = abs(mt - rep["t"])
-            if best is None or d < best:
-                best, bi = d, i
-        if bi < 0:
-            break
-        used[bi] = True
-        artists.append({**rep, "name": mentions[bi]["name"]})
+    saved_names = _saved_artist_names(row.get("session_id"))
     # tampilkan dari wajah paling jelas & paling besar; buang deteksi
     # terlalu kecil/buram dan batasi daftar agar tetap ringkas.
     # Dedupe per posisi crop: orang yang sama di momen berbeda tidak
     # boleh muncul dua kali, sedangkan artis berbeda tetap tampil semua.
+    artists = [{**rep, "name": ""} for rep in reps]
     artists.sort(key=lambda a: a.get("q", 0.0), reverse=True)
     uniq = []
     for a in artists:
@@ -3288,6 +3316,7 @@ def clip_artists(cid: str):
                 (ay - _crop_center(b.get("crop"))[1]) ** 2) ** 0.5 < 0.15
                for b in uniq):
             continue
+        a["name"] = _match_saved_name(a, saved_names)
         uniq.append(a)
         if len(uniq) >= 8:
             break
@@ -3355,7 +3384,7 @@ def _detect_faces_cached(video: Path, title: str = "") -> list:
     import hashlib
     try:
         st = video.stat()
-        fp = f"v2:{int(st.st_mtime)}:{st.st_size}"
+        fp = f"v3:{int(st.st_mtime)}:{st.st_size}"
     except OSError:
         fp = ""
     key = hashlib.sha1(str(video).lower().encode("utf-8")).hexdigest()[:16]
@@ -3368,10 +3397,9 @@ def _detect_faces_cached(video: Path, title: str = "") -> list:
         except Exception:  # noqa: BLE001
             pass
     faces = _sample_video_faces(video)
-    names = _extract_honorific_names(title, limit=len(faces))
-    out = [{"t": f["t"], "crop": f["crop"],
-            "name": names[i] if i < len(names) else ""}
-           for i, f in enumerate(faces)]
+    # Nama artis tidak ditebak otomatis — diisi manual oleh pengguna.
+    out = [{"t": f["t"], "crop": f["crop"], "name": ""}
+           for f in faces]
     if fp:
         try:
             cf.write_text(json.dumps({"fp": fp, "faces": out}, ensure_ascii=False), encoding="utf-8")
@@ -3392,16 +3420,22 @@ def edit_detect_faces(req: DetectFacesReq):
     hasil di-cache per file video sehingga panggilan berikutnya instan (<0.1 dtk)."""
     path = (req.video_path or "").strip()
     title = (req.group_title or "").strip()
+    session_id = ""
     if req.clip_id:
-        row = db.one("SELECT c.output_path, c.hook_title, s.title AS session_title "
+        row = db.one("SELECT c.output_path, c.hook_title, c.session_id, s.title AS session_title "
                      "FROM clips c JOIN sessions s ON s.id=c.session_id WHERE c.id=?", (req.clip_id,))
         if row:
+            session_id = row.get("session_id") or ""
             if not path:
                 path = row.get("output_path") or ""
             title = title or row.get("session_title") or row.get("hook_title") or ""
     if not path or not Path(path).is_file():
         raise HTTPException(404, "file video klip tidak ditemukan")
     faces = _detect_faces_cached(Path(path), title)
+    saved_names = _saved_artist_names(session_id)
+    for f in faces:
+        if not (f.get("name") or "").strip():
+            f["name"] = _match_saved_name(f, saved_names)
     return {"faces": faces, "count": len(faces)}
 
 
