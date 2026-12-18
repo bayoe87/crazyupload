@@ -3503,7 +3503,7 @@ async function edtSetFace(which, f) {
   toast('Frame artis gagal dimuat.', true);
 }
 
-$('edt-th-now').onclick = async () => {
+async function edtCaptureNow() {
   const v = $('edt-video');
   const c = edtActive();
   if (!edtClipReady(c)) return toast('Pilih klip selesai dulu.', true);
@@ -3517,9 +3517,11 @@ $('edt-th-now').onclick = async () => {
     EDT.th[slot] = { img: bmp, thumb: cv.toDataURL('image/jpeg', 0.85), t: v.currentTime || 0, live: true, name: 'Frame Live' };
     edtSlotSync();
     if (EDT.sound && EDT.sound !== 'none') edtPlaySound(EDT.sound);
-    toast(`Frame saat ini dimasukkan ke slot ${slot === 'top' ? 'Atas' : 'Bawah'}.`);
+    toast(`Frame saat ini dimasukkan ke slot ${slot === 'top' ? 'Atas' : 'Bawah'} (wajah artis thumbnail).`);
   } catch (e) { toast(e.message, true); }
-};
+}
+$('edt-th-now').onclick = edtCaptureNow;
+{ const cap = $('edt-capture'); if (cap) cap.onclick = edtCaptureNow; }
 
 $('edt-slot-top-x').onclick = () => { EDT.th.top = null; edtSlotSync(); };
 $('edt-slot-bot-x').onclick = () => { EDT.th.bottom = null; edtSlotSync(); };
