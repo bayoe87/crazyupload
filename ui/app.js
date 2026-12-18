@@ -2017,7 +2017,7 @@ const EDT = {
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
-  genTitle: null, titleHistory: [], titleOn: true,
+  genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal',
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
@@ -2161,6 +2161,9 @@ async function openEdit(sid, clipId) {
     const fo = JSON.parse((ref && ref.format_options) || '{}');
     const fopts = fo[EDT.format] || {};
     EDT.uniTpl = fopts.uni_template || '';
+    if (fopts.fx && typeof UNI_FX !== 'undefined' && UNI_FX.some(([id]) => id === fopts.fx)) {
+      EDT.titleFx = fopts.fx;
+    }
     const _p = String(fopts.people || '').toLowerCase();
     EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
@@ -2445,6 +2448,7 @@ async function edtLoadPreviewVideo() {
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!off.length) delete fo[fmt].channels_off;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
+    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     const cdur = edtClipDurS(c);
     const pvStyleId = await edtResolveStyleId().catch(() => null);
@@ -2560,6 +2564,22 @@ $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-games
 { const ton = $('edt-title-on');
   if (ton) ton.addEventListener('change', () => {
     EDT.titleOn = ton.checked;
+    edtThDraw();
+    edtPreviewSync();
+    scheduleEditSave();
+  }); }
+// Template judul: 17 preset (normal + 16 fx) — sinkron dgn backend _fx_title_items
+function edtFxSync() {
+  const sel = $('edt-title-fx');
+  if (!sel) return;
+  if (!sel.options.length && typeof UNI_FX !== 'undefined') {
+    for (const [id, name] of UNI_FX) sel.append(el('option', { value: id }, name));
+  }
+  sel.value = EDT.titleFx || 'normal';
+}
+{ const fx = $('edt-title-fx');
+  if (fx) fx.addEventListener('change', () => {
+    EDT.titleFx = fx.value || 'normal';
     edtThDraw();
     edtPreviewSync();
     scheduleEditSave();
@@ -3058,6 +3078,7 @@ function edtControlsSync() {
   if (sscr) sscr.checked = EDT.singleScreen;
   const ton = $('edt-title-on');
   if (ton) ton.checked = EDT.titleOn !== false;
+  edtFxSync();
   const pp = $('edt-people');
   if (pp) [...pp.children].forEach((x) => {
     const on = +x.dataset.v === EDT.people;
@@ -3167,6 +3188,207 @@ function edtThTitle() {
   return man || EDT.genTitle || (c && c.hook_title) || '';
 }
 
+// Gaya template judul kanvas — padanan visual dari _fx_title_items (backend/render.py).
+// fx 'normal' mempertahankan gaya gradasi bawaan thumbnail.
+const EDT_FX_COL = { yel: '#FACC15', red: '#E51914', gold: '#FFD700', gray: '#808080' };
+function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
+  const valid = (typeof UNI_FX !== 'undefined') && UNI_FX.some(([id]) => id === fx);
+  fx = valid ? fx : 'normal';
+  const { yel, red, gray } = EDT_FX_COL;
+  const W_ = '#FFFFFF', K_ = '#000000';
+  ensureFont('Poppins');
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const fs = size;
+  const lh = fs * 1.15;
+  const pad = fs * 0.3;
+  const setF = (sz, it) => { ctx.font = `${it ? 'italic ' : ''}800 ${Math.round(sz)}px "Poppins", sans-serif`; };
+  setF(fs);
+  // kelompok baris untuk gaya 2-baris (split seperti _split_two backend)
+  const half = Math.ceil(lines.length / 2);
+  const g1 = lines.slice(0, half), g2 = lines.slice(half);
+  const grpW = (g, sz) => { setF(sz || fs); return Math.max(...g.map((l) => ctx.measureText(l).width), 1); };
+  const txt = (str, x, y, fill, stroke, lw) => {
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || Math.max(3, fs * 0.13); ctx.strokeText(str, x, y); }
+    if (fill) { ctx.fillStyle = fill; ctx.fillText(str, x, y); }
+  };
+  const rrect = (x, y, w, h, r, fill, stroke, lw) => {
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - h / 2, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.stroke(); }
+  };
+  const vbar = (x, y0, y1, w, col) => { ctx.fillStyle = col; ctx.fillRect(x - w / 2, y0, w, y1 - y0); };
+  const hbar = (x0, x1, y, w, col) => { ctx.fillStyle = col; ctx.fillRect(x0, y - w / 2, x1 - x0, w); };
+  // gambar satu baris teks solid/hollow di (x,y)
+  const line = (str, x, y, o = {}) => {
+    const sz = o.sz || fs, it = !!o.it;
+    setF(sz, it);
+    txt(str, x, y, o.fill === undefined ? W_ : o.fill, o.stroke, o.lw);
+  };
+  // blok baris tengah di cy2 dengan tinggi total htot
+  const stackY = (g, cy2, sz, gap) => {
+    const lh2 = (sz || fs) * (gap || 1.15);
+    const y0 = cy2 - (g.length * lh2) / 2 + lh2 / 2;
+    return g.map((_, i) => y0 + i * lh2);
+  };
+  const grad = () => {
+    const g = ctx.createLinearGradient(0, cy - fs, 0, cy + fs * lines.length);
+    g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#FFE600');
+    return g;
+  };
+  const H = lines.length * lh;
+  const top = cy - H / 2;
+  const bot = cy + H / 2;
+  const mw = Math.max(...lines.map((l) => { setF(fs); return ctx.measureText(l).width; }), 1);
+
+  if (fx === 'normal') {
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: grad(), stroke: K_, lw: Math.max(4, fs * 0.16) }));
+  } else if (fx === 'box') {
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+    const bw = mw + pad * 2, bh = H + pad * 0.6, t = Math.max(2, fs * 0.05);
+    ctx.strokeStyle = W_; ctx.lineWidth = t;
+    ctx.strokeRect(cx - bw / 2, top - bh / 2 + t / 2 + (H - bh) / 2, bw, bh);
+  } else if (fx === 'lines_tb') {
+    const ys = stackY(lines, cy);
+    const lw = Math.max(2, fs * 0.05), ext = fs * 0.5;
+    hbar(cx - mw / 2 - ext, cx + mw / 2 + ext, top - fs * 0.35, lw, W_);
+    hbar(cx - mw / 2 - ext, cx + mw / 2 + ext, bot + fs * 0.35, lw, W_);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+  } else if (fx === 'hollow') {
+    // baris atas hollow (stroke saja), baris bawah solid
+    const fsh = Math.round(fs * 0.92);
+    const all = [...g1.map((l) => ({ l, g: 1 })), ...g2.map((l) => ({ l, g: 2 }))];
+    const lh2 = lh * 1.15;
+    const cy2 = cy - ((all.length - 1) * lh2) / 2;
+    all.forEach((o, i) => {
+      const y = cy2 + i * lh2;
+      if (o.g === 1) line(o.l, cx, y, { sz: fsh, fill: null, stroke: W_, lw: Math.max(5, fs * 0.16) });
+      else line(o.l, cx, y);
+    });
+  } else if (fx === 'brackets' || fx === 'brackets_bold' || fx === 'left_bracket') {
+    const bold = fx !== 'brackets';
+    const bw = bold ? Math.max(8, fs * 0.2) : Math.max(5, fs * 0.12);
+    const gap = bold ? fs * 0.55 : fs * 0.35;
+    const arm = fs * (bold ? 0.55 : 0.4);
+    const bh = H + fs * 0.5;
+    const sides = fx === 'left_bracket' ? [-1] : [-1, 1];
+    for (const sd of sides) {
+      const bx = cx + sd * (mw / 2 + gap + bw / 2);
+      vbar(bx, cy - bh / 2, cy + bh / 2, bw, W_);
+      hbar(bx - bw / 2 - arm, bx + bw / 2, cy - bh / 2 + bw / 2, bw, W_);
+      hbar(bx - bw / 2 - arm, bx + bw / 2, cy + bh / 2 - bw / 2, bw, W_);
+    }
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+  } else if (fx === 'corner') {
+    const arm = fs * 0.55, c = W_, off = fs * 0.3;
+    const x0 = cx - mw / 2 - off, x1 = cx + mw / 2 + off;
+    // L kiri-atas & kanan-bawah
+    vbar(x0, top - arm, top, Math.max(3, fs * 0.09), c);
+    hbar(x0, x0 + arm, top - arm / 2, Math.max(3, fs * 0.09), c);
+    vbar(x1, bot, bot + arm, Math.max(3, fs * 0.09), c);
+    hbar(x1 - arm, x1, bot + arm / 2, Math.max(3, fs * 0.09), c);
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+  } else if (fx === 'dash') {
+    const dl = fs * 1.5, lw = Math.max(3, fs * 0.09);
+    hbar(cx - dl / 2, cx + dl / 2, top - fs * 0.32, lw, W_);
+    hbar(cx - dl / 2, cx + dl / 2, bot + fs * 0.32, lw, W_);
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+  } else if (fx === 'yellow_box' || fx === 'lowerthird') {
+    // dua grup: g1 blok warna + teks kontras, g2 kotak/teks kedua
+    const useRed = fx === 'lowerthird';
+    const col1 = useRed ? red : yel, col2 = useRed ? W_ : yel;
+    const t1 = useRed ? W_ : K_, t2 = useRed ? K_ : yel;
+    const fs2 = fs * (useRed ? 0.88 : 0.92);
+    const w1 = grpW(g1, fs) + pad * 2, h1 = g1.length * lh + fs * 0.28;
+    const w2 = grpW(g2.length ? g2 : [' '], fs2) + pad * 1.6, h2 = (g2.length || 1) * fs2 * 1.15 + fs * 0.24;
+    const gapb = fs * 0.3;
+    const tot = h1 + (g2.length ? gapb + h2 : 0);
+    const cy1 = cy - tot / 2 + h1 / 2;
+    const cy2 = cy + tot / 2 - h2 / 2;
+    rrect(cx, cy1, w1, h1, fs * 0.12, col1);
+    const ys1 = stackY(g1, cy1);
+    g1.forEach((l, i) => line(l, cx, ys1[i], { fill: t1, stroke: null }));
+    if (g2.length) {
+      if (useRed) rrect(cx, cy2, w2, h2, fs * 0.08, col2);
+      else rrect(cx, cy2, w2, h2, fs * 0.1, null, col2, Math.max(2, fs * 0.05));
+      const ys2 = stackY(g2, cy2, fs2, 1.15);
+      g2.forEach((l, i) => line(l, cx, ys2[i], { sz: fs2, fill: t2, stroke: null }));
+    }
+  } else if (fx === 'tiltbox') {
+    ctx.translate(cx, cy);
+    ctx.rotate(-5 * Math.PI / 180);
+    const bw = mw + pad * 2, bh = H + pad * 0.6, t = Math.max(2, fs * 0.05);
+    ctx.strokeStyle = W_; ctx.lineWidth = t;
+    ctx.strokeRect(-bw / 2, -bh / 2 + t / 2, bw, bh);
+    const ys = stackY(lines, 0);
+    lines.forEach((l, i) => line(l, 0, ys[i]));
+    ctx.rotate(5 * Math.PI / 180);
+    ctx.translate(-cx, -cy);
+  } else if (fx === 'search') {
+    const ph = H + fs * 0.5, pw = mw + fs * 2.4;
+    rrect(cx, cy, pw, ph, ph / 2, red);
+    // kaca pembesar sederhana di kiri
+    const mr = ph * 0.32, mx = cx - pw / 2 + mr + fs * 0.15;
+    ctx.beginPath(); ctx.arc(mx, cy, mr, 0, Math.PI * 2);
+    ctx.fillStyle = W_; ctx.fill();
+    ctx.beginPath(); ctx.arc(mx, cy, mr - fs * 0.08, 0, Math.PI * 2);
+    ctx.fillStyle = red; ctx.fill();
+    ctx.save(); ctx.translate(mx + mr * 0.7, cy + mr * 0.7); ctx.rotate(Math.PI / 4);
+    ctx.fillStyle = W_; ctx.fillRect(-fs * 0.05, 0, fs * 0.1, mr * 0.9); ctx.restore();
+    const tx = cx + mr * 0.4;
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, tx, ys[i]));
+  } else if (fx === 'subbar') {
+    const ys = stackY(lines, cy - fs * 0.15);
+    lines.forEach((l, i) => line(l, cx, ys[i]));
+    const bw = Math.min(mw * 0.55, fs * 5.5), bh = Math.max(4, fs * 0.22);
+    rrect(cx, bot + fs * 0.3, bw, bh, bh / 2, W_);
+  } else if (fx === 'twotone') {
+    // g1 italic terang, g2 italic redup — dua nada
+    const fs2 = fs * 0.9, lh2 = lh * 1.15;
+    const all = [...g1.map((l) => ({ l, dim: false })), ...g2.map((l) => ({ l, dim: true }))];
+    const gapX = g2.length ? lh2 * 0.2 : 0;
+    const cy2 = cy - ((all.length - 1) * lh2 + gapX) / 2;
+    let y = cy2;
+    all.forEach((o, i) => {
+      if (i === g1.length && g2.length) y += lh2 * 0.2;
+      line(o.l, cx, y + lh2 / 2, { sz: o.dim ? fs2 : fs, it: true, fill: o.dim ? gray : W_, stroke: K_, lw: Math.max(3, fs * 0.1) });
+      y += lh2 * (o.dim ? 0.9 : 1);
+    });
+  } else if (fx === 'corners') {
+    const arm = fs * 0.5, off = fs * 0.35, lw = Math.max(3, fs * 0.09), c = W_;
+    const x0 = cx - mw / 2 - off, x1 = cx + mw / 2 + off;
+    const y0 = top - off, y1 = bot + off;
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const px = sx < 0 ? x0 : x1, py = sy < 0 ? y0 : y1;
+      vbar(px, py, py - sy * arm, lw, c);
+      hbar(px, px - sx * arm, py, lw, c);
+    }
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { it: true }));
+  } else if (fx === 'block_lines') {
+    const bw = mw + pad * 2, bh = H + fs * 0.3;
+    const lw = Math.max(2, fs * 0.05);
+    hbar(cx - bw / 2 - fs * 0.4, cx + bw / 2 + fs * 0.4, top - fs * 0.35 - lw / 2, lw, W_);
+    hbar(cx - bw / 2 - fs * 0.4, cx + bw / 2 + fs * 0.4, bot + fs * 0.35 + lw / 2, lw, W_);
+    rrect(cx, cy, bw, bh, fs * 0.1, red);
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: W_, stroke: null }));
+  } else {
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: grad(), stroke: K_, lw: Math.max(4, fs * 0.16) }));
+  }
+  ctx.restore();
+}
+
 function edtSlotSync() {
   for (const [which, imgId, btnId, nameId, dflt] of [
     ['top', 'edt-slot-top-img', 'edt-slot-top-x', 'edt-slot-top-name', 'Wajah Atas'],
@@ -3271,22 +3493,7 @@ function edtThDraw(cv) {
       if (cur) lines.push(cur);
       if (lines.length <= 3 || size <= 20) break;
     }
-    ctx.font = `800 ${size}px "Poppins", sans-serif`;
-    // gradasi putih -> kuning cerah + garis tepi hitam tebal (gaya thumbnail viral)
-    const grad = ctx.createLinearGradient(0, seam - size, 0, seam + size * lines.length);
-    grad.addColorStop(0, '#FFFFFF');
-    grad.addColorStop(1, '#FFE600');
-    ctx.fillStyle = grad;
-    ctx.strokeStyle = '#000000';
-    ctx.lineWidth = Math.max(4, size * 0.16);
-    ctx.lineJoin = 'round';
-    const lineH = size * 1.12;
-    let y = seam - ((lines.length - 1) * lineH) / 2 + tdy;
-    for (const ln of lines) {
-      ctx.strokeText(ln, W / 2 + tdx, y);
-      ctx.fillText(ln, W / 2 + tdx, y);
-      y += lineH;
-    }
+    edtThTitleFx(ctx, lines, size, W / 2 + tdx, seam + tdy, EDT.titleFx);
   }
 }
 
@@ -3786,6 +3993,7 @@ function edtCollectState() {
     hook_sec: EDT.hookSec, trans: EDT.trans, sound: EDT.sound,
     manual_title: ($('edt-manual-title') && $('edt-manual-title').value) || '',
     gen_title: EDT.genTitle || '', title_on: EDT.titleOn !== false,
+    title_fx: EDT.titleFx || 'normal',
     th: {
       top: edtSerializeFace(EDT.th.top),
       bottom: edtSerializeFace(EDT.th.bottom),
@@ -3886,6 +4094,7 @@ async function edtMaybeRestore() {
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;
     if (typeof d.single_screen === 'boolean') EDT.singleScreen = d.single_screen;
     if (typeof d.title_on === 'boolean') EDT.titleOn = d.title_on;
+    if (d.title_fx) EDT.titleFx = d.title_fx;
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
@@ -4008,6 +4217,7 @@ async function edtRenderCombined() {
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!choff.length) delete fo[fmt].channels_off;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
+    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
@@ -4296,6 +4506,7 @@ async function edtSave(render) {
     edtFoApplyLogo(cur);
     fo[fmt] = cur;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
+    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
     if (fmt === 'gaming916') {
