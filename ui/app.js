@@ -1467,18 +1467,21 @@ $('cut-clear') && ($('cut-clear').onclick = () => {
 });
 cutSyncChip();
 
-// ---------- Edit: label section aktif mengikuti scroll sidebar ----------
+// ---------- Edit: section aktif -> label sticky + nav sidebar ----------
 (function initEditSectSpy() {
   const col = document.querySelector('.ez-leftcol');
   const cur = document.getElementById('ez-sectcur');
+  const navBtns = [...document.querySelectorAll('#nav-edit-sub button')];
   if (!col || !cur) return;
+  // [selector, label sticky, index nav-sub] — index sesuai urutan tombol sidebar
   const SECTIONS = [
-    ['#edt-p-format', '1 · Format output'],
-    ['#edt-p-subtitle', '2 · Subtitle'],
-    ['.ez-titlebar', '3 · Thumbnail'],
-    ['.ez-card.ez-thcard', '3 · Thumbnail'],
-    ['.ez-clipcol', '3 · Thumbnail'],
-    ['.ez-resultcol', '4 · Render'],
+    ['#edt-p-format', '1 · Format output', 0],
+    ['#edt-p-template', 'Template', 1],
+    ['#edt-p-subtitle', '2 · Subtitle', 2],
+    ['.ez-titlebar', '3 · Thumbnail', 3],
+    ['.ez-card.ez-thcard', '3 · Thumbnail', 3],
+    ['.ez-clipcol', '3 · Thumbnail', 3],
+    ['.ez-resultcol', '4 · Render', 4],
   ];
   function spy() {
     if (!col.clientHeight) return;
@@ -1486,20 +1489,27 @@ cutSyncChip();
     // garis probe karena lebih pendek dari viewport — paksa aktif di sana
     const scrollable = col.scrollHeight > col.clientHeight + 6;
     const nearEnd = scrollable && col.scrollTop + col.clientHeight >= col.scrollHeight - 6;
-    let active = SECTIONS[0][1];
+    let label = SECTIONS[0][1], zone = 0;
     if (nearEnd) {
-      active = SECTIONS[SECTIONS.length - 1][1];
+      label = '4 · Render'; zone = 4;
     } else {
       const limit = col.getBoundingClientRect().top + 48;
-      for (const [sel, label] of SECTIONS) {
+      for (const [sel, lbl, zi] of SECTIONS) {
         const el = col.querySelector(sel);
-        if (el && el.getBoundingClientRect().top <= limit) active = label;
+        if (!el || !el.offsetHeight) continue;
+        if (el.getBoundingClientRect().top <= limit) { label = lbl; zone = zi; }
       }
     }
-    cur.textContent = active;
+    if (cur.textContent !== label) cur.textContent = label;
+    navBtns.forEach((b, i) => b.classList.toggle('on', i === zone));
   }
   col.addEventListener('scroll', spy, { passive: true });
-  new MutationObserver(spy).observe(col, { childList: true });
+  // ganti format output mengubah tinggi section tanpa scroll — amati
+  // perubahan atribut (class/style) di seluruh kolom supaya label ikut
+  new MutationObserver(spy).observe(col, {
+    childList: true, subtree: true,
+    attributes: true, attributeFilter: ['class', 'style', 'hidden'],
+  });
   spy();
 })();
 
