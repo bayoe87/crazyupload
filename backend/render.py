@@ -2056,15 +2056,9 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         audio_map = "1:a:0?" if audio_top else "0:a:0"
         wm_idx = 2 if ext is not None else 1
 
-    try:
-        _sub_y = float((caption_style_for(fmt, style) or {}).get("position_y", 0.7))
-    except Exception:  # noqa: BLE001
-        _sub_y = 0.7
-    artist_ev = _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur,
-                               sub_y=_sub_y)
+    # Nama artis tidak dibakar ke video — hanya tampil di thumbnail kanvas.
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                        src_w=src_w, src_h=src_h, src_path=src,
-                                        artist_events=artist_ev)
+                                        src_w=src_w, src_h=src_h, src_path=src)
 
     tmp = out_path.with_name(out_path.stem + ".part.mp4")
     try:
@@ -2120,14 +2114,8 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
             _ed = max(0.1, ext.get("dur") or _tot)
             _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
             ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
-    try:
-        _sub_y = float((caption_style_for(fmt, style) or {}).get("position_y", 0.7))
-    except Exception:  # noqa: BLE001
-        _sub_y = 0.7
     graph, extra = overlay_graph(graph, 2 if ext is not None else 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
-                                 preview=True, src_w=src_w, src_h=src_h, src_path=src,
-                                 artist_events=_artist_events(clip, fmt, W, H, src_w, src_h,
-                                                              analysis, gc, framing, ext, _tot, sub_y=_sub_y))
+                                 preview=True, src_w=src_w, src_h=src_h, src_path=src)
     out = work / "preview.jpg"
     job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src,
              *ext_args, *extra,
