@@ -685,7 +685,14 @@
         <label class="switch" title="Tampilkan/ hilangkan judul di video & thumbnail — matikan untuk capture bersih tanpa tulisan"><input type="checkbox" id="edt-title-on" checked><span class="sw"></span>Judul</label>
         <div class="ez-tcol ez-fxcol">
           <span class="ez-tcol-lbl">Template Judul</span>
-          <select id="edt-title-fx" title="Gaya template judul (16 preset)"></select>
+          <button class="ghost sm ez-fxbtn" id="edt-title-fx-btn" type="button" title="Pilih template judul">Normal ▾</button>
+        </div>
+      </div>
+      <div class="art-lightbox hidden" id="edt-fx-pop">
+        <div class="art-lightbox-card ez-fxpop-card">
+          <button class="art-lightbox-x" id="edt-fx-pop-x" type="button" title="Tutup">×</button>
+          <div class="ez-fxpop-title">Template Judul</div>
+          <div class="uni-fx-grid ez-fxpop-grid" id="edt-fx-grid" role="radiogroup" aria-label="Template judul"></div>
         </div>
       </div>
 

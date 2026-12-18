@@ -2568,22 +2568,54 @@ $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-games
     edtPreviewSync();
     scheduleEditSave();
   }); }
-// Template judul: 17 preset (normal + 16 fx) — sinkron dgn backend _fx_title_items
-function edtFxSync() {
-  const sel = $('edt-title-fx');
-  if (!sel) return;
-  if (!sel.options.length && typeof UNI_FX !== 'undefined') {
-    for (const [id, name] of UNI_FX) sel.append(el('option', { value: id }, name));
-  }
-  sel.value = EDT.titleFx || 'normal';
+// Template judul: 17 preset (normal + 16 fx) — sinkron dgn backend _fx_title_items.
+// Popup berisi preview visual tiap gaya (markup .tf sama dgn editor Template Universal).
+function edtFxName(id) {
+  const f = (typeof UNI_FX !== 'undefined') ? UNI_FX.find(([k]) => k === id) : null;
+  return f ? f[1] : 'Normal';
 }
-{ const fx = $('edt-title-fx');
-  if (fx) fx.addEventListener('change', () => {
-    EDT.titleFx = fx.value || 'normal';
-    edtThDraw();
-    edtPreviewSync();
-    scheduleEditSave();
-  }); }
+function edtFxSync() {
+  const grid = $('edt-fx-grid');
+  const btn = $('edt-title-fx-btn');
+  if (grid && typeof UNI_FX !== 'undefined' && !grid.children.length) {
+    for (const [id, name, sample] of UNI_FX) {
+      const b = el('button', { class: `fx-card fx-${id}`, type: 'button', role: 'radio',
+        'aria-checked': 'false', title: name, 'data-fx': id },
+        el('span', { class: 'fx-thumb' }),
+        el('span', {}, name));
+      b.querySelector('.fx-thumb').innerHTML = sample;
+      b.onclick = () => {
+        EDT.titleFx = id;
+        edtThDraw();
+        edtPreviewSync();
+        scheduleEditSave();
+        edtFxSync();
+        edtFxPop(false);
+      };
+      grid.append(b);
+    }
+  }
+  if (grid) [...grid.children].forEach((c) => {
+    const on = c.dataset.fx === (EDT.titleFx || 'normal');
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-checked', String(on));
+  });
+  if (btn) btn.textContent = `${edtFxName(EDT.titleFx)} ▾`;
+}
+function edtFxPop(open) {
+  const p = $('edt-fx-pop');
+  if (!p) return;
+  p.classList.toggle('hidden', !open);
+}
+{ const fx = $('edt-title-fx-btn');
+  if (fx) fx.addEventListener('click', () => { edtFxSync(); edtFxPop(true); }); }
+{ const px = $('edt-fx-pop-x');
+  if (px) px.addEventListener('click', () => edtFxPop(false)); }
+{ const pp = $('edt-fx-pop');
+  if (pp) pp.addEventListener('click', (e) => { if (e.target === pp) edtFxPop(false); }); }
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') edtFxPop(false);
+});
 { const ss = $('edt-single-screen');
   if (ss) ss.addEventListener('change', () => {
     EDT.singleScreen = ss.checked;
