@@ -628,7 +628,8 @@ def _tpl_layout(opts, clip, W, H, src_w, src_h, title_size_px=None):
         y = 0.235
     y = max(0.0, min(1.0, y))
     vh = _tpl_video_h(src_w, src_h, W, H)
-    title = (opts.get("title") or clip.get("hook_title") or "").strip()
+    title = ("" if opts.get("title_off")
+             else (opts.get("title") or clip.get("hook_title") or "")).strip()
     tsize = title_size_px or round(min(162, max(44, vh * 0.30)))
     fit = (pngbox.fit_title(title, W, tsize, max_lines=3,
                             min_size=max(30, round(H * 0.02)),
@@ -1211,7 +1212,8 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                       "style": "BrandSm",
                       "tags": f"\\fnPoppins ExtraBold\\fs{fs_n}&"
                               + _chan_tags(luma_n, fy, force=fcol or "#FFFF00")})
-    hook = (clip.get("hook_title") or "").strip()
+    hook = ("" if opts.get("title_off")
+            else (clip.get("hook_title") or "")).strip()
     if hook:
         # judul viral: font & warna dipaksa putih — selaras mockup, abaikan title_font/title_color tersimpan
         tcolor = "#FFFFFF"
@@ -1747,7 +1749,9 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
             cur = "ucmp2"
             idx += 1
         # kotak judul putih X=95–985, Y=195–425 (pusat 310) + teks hook di tengahnya
-        utitle = (str(_fmt_opts.get("title") or "").strip() or clip.get("hook_title") or "").strip()
+        utitle = ("" if _fmt_opts.get("title_off")
+                  else (str(_fmt_opts.get("title") or "").strip()
+                        or clip.get("hook_title") or "")).strip()
         ubox = None
         if utitle:
             bw2 = even(round(890 * sx))
@@ -1858,11 +1862,12 @@ def overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_
     wm_text = wm.get("text", "").strip() if wm.get("mode") == "text" else ""
 
     subs = bool(clip.get("subtitle_on", 1))
-    title = clip.get("hook_title") if clip.get("title_overlay") else None
     try:
         topt = (json.loads(clip.get("format_options") or "{}").get(fmt) or {})
     except Exception:  # noqa: BLE001
         topt = {}
+    title = (clip.get("hook_title")
+             if clip.get("title_overlay") and not topt.get("title_off") else None)
     if subs or title or wm_text or brand_ass or artist_events:
         # judul: Gaming di atas panel facecam, format lain 10% dari atas
         title_y = 0.06 if fmt == "gaming916" else 0.10

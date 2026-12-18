@@ -2017,7 +2017,7 @@ const EDT = {
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
-  genTitle: null, titleHistory: [],
+  genTitle: null, titleHistory: [], titleOn: true,
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
@@ -2444,6 +2444,7 @@ async function edtLoadPreviewVideo() {
       ...(off.length ? { channels_off: off.slice() } : {}) };
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!off.length) delete fo[fmt].channels_off;
+    if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     const cdur = edtClipDurS(c);
     const pvStyleId = await edtResolveStyleId().catch(() => null);
@@ -2556,6 +2557,13 @@ function edtFeatSync() {
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
+{ const ton = $('edt-title-on');
+  if (ton) ton.addEventListener('change', () => {
+    EDT.titleOn = ton.checked;
+    edtThDraw();
+    edtPreviewSync();
+    scheduleEditSave();
+  }); }
 { const ss = $('edt-single-screen');
   if (ss) ss.addEventListener('change', () => {
     EDT.singleScreen = ss.checked;
@@ -3048,6 +3056,8 @@ function edtControlsSync() {
   if (gs) gs.checked = EDT.gameSwap;
   const sscr = $('edt-single-screen');
   if (sscr) sscr.checked = EDT.singleScreen;
+  const ton = $('edt-title-on');
+  if (ton) ton.checked = EDT.titleOn !== false;
   const pp = $('edt-people');
   if (pp) [...pp.children].forEach((x) => {
     const on = +x.dataset.v === EDT.people;
@@ -3241,7 +3251,7 @@ function edtThDraw(cv) {
   drawName(f2, H - H * 0.045);
   const tp = EDT.titlePos || { x: 0, y: 0 };
   const tdx = tp.x / 100 * W, tdy = tp.y / 100 * H;
-  const title = edtThTitle();
+  const title = EDT.titleOn === false ? '' : edtThTitle();
   if (title) {
     ensureFont('Poppins');
     ctx.textAlign = 'center';
@@ -3760,7 +3770,7 @@ function edtCollectState() {
     style_id: EDT.styleId, custom_style_id: EDT.customStyleId, uni_tpl: EDT.uniTpl,
     hook_sec: EDT.hookSec, trans: EDT.trans, sound: EDT.sound,
     manual_title: ($('edt-manual-title') && $('edt-manual-title').value) || '',
-    gen_title: EDT.genTitle || '',
+    gen_title: EDT.genTitle || '', title_on: EDT.titleOn !== false,
     th: {
       top: edtSerializeFace(EDT.th.top),
       bottom: edtSerializeFace(EDT.th.bottom),
@@ -3860,6 +3870,7 @@ async function edtMaybeRestore() {
     if (+d.blur_lv > 0) EDT.blurLv = +d.blur_lv;
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;
     if (typeof d.single_screen === 'boolean') EDT.singleScreen = d.single_screen;
+    if (typeof d.title_on === 'boolean') EDT.titleOn = d.title_on;
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
@@ -4011,6 +4022,7 @@ async function edtRenderCombined() {
       ...(choff.length ? { channels_off: choff.slice() } : {}) };
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!choff.length) delete fo[fmt].channels_off;
+    if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
@@ -4308,6 +4320,7 @@ async function edtSave(render) {
     }
     edtFoApplyLogo(cur);
     fo[fmt] = cur;
+    if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
     if (fmt === 'gaming916') {
