@@ -36,6 +36,9 @@ const STAGES = ['fetch', 'transcribe', 'detect', 'fetch_clips', 'render'];
 const STAGE_LABEL = { queued: 'Menunggu antrian', fetch: 'Ambil video', transcribe: 'Transkrip', detect: 'Cari momen', fetch_clips: 'Unduh potongan klip', render: 'Render', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan' };
 // bobot tiap tahap terhadap total progres (render paling lama)
 const WEIGHT = { fetch: 0.15, transcribe: 0.30, detect: 0.10, fetch_clips: 0.15, render: 0.30 };
+// alur video-penuh tanpa tahap fetch_clips — bobotnya dialihkan ke render
+const STAGES_NOFC = ['fetch', 'transcribe', 'detect', 'render'];
+const WEIGHT_NOFC = { fetch: 0.15, transcribe: 0.30, detect: 0.10, render: 0.45 };
 const RUNNING = ['queued', 'fetch', 'transcribe', 'detect', 'fetch_clips', 'render'];
 
 // ---------- util ----------
@@ -123,12 +126,14 @@ function fmtElapsed(sec) {
   const m = Math.floor(sec / 60);
   return m ? `${m} mnt ${sec % 60} dtk` : `${sec} dtk`;
 }
-function overallPct(stage, pct) {
+function overallPct(stage, pct, fc = true) {
   if (stage === 'done') return 100;
-  const i = STAGES.indexOf(stage);
+  const order = fc ? STAGES : STAGES_NOFC;
+  const w = fc ? WEIGHT : WEIGHT_NOFC;
+  const i = order.indexOf(stage);
   if (i < 0) return 0;
-  const before = STAGES.slice(0, i).reduce((a, s) => a + WEIGHT[s], 0);
-  return Math.min(100, (before + WEIGHT[stage] * (pct || 0) / 100) * 100);
+  const before = order.slice(0, i).reduce((a, s) => a + w[s], 0);
+  return Math.min(100, (before + w[stage] * (pct || 0) / 100) * 100);
 }
 
 // ---------- navigasi ----------
@@ -310,13 +315,16 @@ async function loadProcess() {
           (sm.fail_reasons && sm.fail_reasons.length ? ` — ${sm.fail_reasons[0]}` : '')));
       }
       const prog = d.progress;
-      const pctShown = prog && prog.pct != null ? prog.pct : null;
+      const stagePct = prog && prog.pct != null ? prog.pct : null;
+      // persen keseluruhan: 0% saat mulai download, 100% saat semua klip selesai render
+      const fcCard = d.fc_used !== false;
+      const ovCard = overallPct(stage, stagePct || 0, fcCard);
       if (running) {
         card.append(el('div', { class: 'pc-prog' },
           el('span', { class: 'pc-prog-t' }, (prog && prog.detail) || PROC_STAGE_LABEL[stage] || stage),
-          el('span', { class: 'pc-prog-p' }, `${Math.floor(pctShown || overallPct(stage, 0))}%`)));
+          el('span', { class: 'pc-prog-p' }, `${Math.floor(ovCard)}%`)));
         const bar = el('div', { class: 'meter big mt-s' },
-          el('span', { style: `width:${Math.min(100, pctShown || 0)}%` }));
+          el('span', { style: `width:${Math.min(100, ovCard)}%` }));
         card.append(bar);
       }
       // Aksi per kartu: Batalkan + Log teknis
@@ -1461,11 +1469,11 @@ cutSyncChip();
 
 // ---------- sesi: progres + galeri ----------
 
-const RUN = { start: null, stage: null, pct: 0, detail: '', timer: null };
+const RUN = { start: null, stage: null, pct: 0, detail: '', timer: null, stages: new Set() };
 
 async function openSession(id) {
   current = id;
-  Object.assign(RUN, { start: null, stage: null, pct: 0, detail: '' });
+  Object.assign(RUN, { start: null, stage: null, pct: 0, detail: '', stages: new Set() });
   show('session');
   $('gallery').innerHTML = '';
   $('s-log').textContent = '';
@@ -1493,6 +1501,7 @@ function onEvent(e) {
   if (e.kind === 'stage') {
     if (RUNNING.includes(e.stage) && (!RUN.start || ['done', 'error', 'cancelled'].includes(RUN.stage))) RUN.start = e.ts;
     RUN.stage = e.stage;
+    RUN.stages.add(e.stage);
     if (!RUNNING.includes(e.stage)) RUN.end = e.ts;
     else RUN.end = null;
     RUN.pct = 0;
@@ -1504,6 +1513,7 @@ function onEvent(e) {
   if (e.kind === 'progress') {
     if (!RUN.start) RUN.start = e.ts;
     RUN.stage = e.stage;
+    RUN.stages.add(e.stage);
     RUN.pct = e.pct;
     RUN.detail = e.detail || '';
     drawProgress();
@@ -1526,7 +1536,9 @@ function drawProgress(session) {
   box.classList.toggle('error', stage === 'error');
   box.classList.toggle('cancelled', stage === 'cancelled');
   box.classList.toggle('compact', stage === 'done');
-  const total = stage === 'done' ? 100 : overallPct(stage, RUN.pct);
+  const fc = (session && session.fc_used !== undefined) ? !!session.fc_used
+    : (RUN.stages.has('fetch_clips') || stage === 'fetch_clips');
+  const total = stage === 'done' ? 100 : overallPct(stage, RUN.pct, fc);
   $('p-pct').textContent = running || stage === 'done' ? `${Math.floor(total)}%` : STAGE_LABEL[stage];
   $('bar-fill').style.width = `${total}%`;
   let label = STAGE_LABEL[stage] || stage;

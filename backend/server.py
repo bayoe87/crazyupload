@@ -1007,6 +1007,7 @@ def get_session(sid: str):
             }
     s["result_dir"] = str(pipeline.result_dir(s))
     s["progress"] = pipeline.last_progress(sid)
+    s["fc_used"] = _fc_used(sid)
     try:
         if json.loads(s.get("opts") or "{}").get("auto_full"):
             s["auto_summary"] = pipeline._auto_summary(sid)
@@ -1386,17 +1387,32 @@ def retry_fresh(sid: str):
 _STAGE_ORDER = ["fetch", "transcribe", "detect", "fetch_clips", "render"]
 _STAGE_W = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10,
             "fetch_clips": 0.15, "render": 0.30}
+# Alur video-penuh tidak punya tahap fetch_clips — bobotnya dialihkan ke render
+# supaya persen tetap mulus 0 -> 100 tanpa lompatan.
+_STAGE_ORDER_NOFC = ["fetch", "transcribe", "detect", "render"]
+_STAGE_W_NOFC = {"fetch": 0.15, "transcribe": 0.30, "detect": 0.10, "render": 0.45}
 
 
-def _overall_pct(stage: str, pct: float) -> float:
+def _fc_used(sid: str) -> bool:
+    """True bila sesi pernah melewati tahap unduh potongan klip (alur hemat)."""
+    try:
+        return any(e.get("kind") == "progress" and e.get("stage") == "fetch_clips"
+                   for e in pipeline._events.get(sid, []))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _overall_pct(stage: str, pct: float, fc: bool = True) -> float:
     """Persen keseluruhan satu job (0-100) dari stage + pct dalam stage."""
     if stage in ("done", "error", "cancelled"):
         return 100.0
-    if stage == "queued" or stage not in _STAGE_ORDER:
+    order = _STAGE_ORDER if fc else _STAGE_ORDER_NOFC
+    weights = _STAGE_W if fc else _STAGE_W_NOFC
+    if stage == "queued" or stage not in order:
         return 0.0
-    i = _STAGE_ORDER.index(stage)
-    before = sum(_STAGE_W[s] for s in _STAGE_ORDER[:i])
-    return min(100.0, (before + _STAGE_W[stage] * (pct or 0) / 100.0) * 100.0)
+    i = order.index(stage)
+    before = sum(weights[s] for s in order[:i])
+    return min(100.0, (before + weights[stage] * (pct or 0) / 100.0) * 100.0)
 
 
 @app.get("/active")
@@ -1426,10 +1442,11 @@ def active_session():
         last = next((e for e in reversed(pipeline._events.get(s["id"], []))
                      if e.get("kind") == "progress"), None)
         pct = last["pct"] if last and last.get("stage") == s["stage"] else 0.0
+        fc = _fc_used(s["id"])
         jobs.append({
             "id": s["id"], "title": s.get("title"), "source_url": s.get("source_url"),
-            "stage": s["stage"], "pct": pct,
-            "overall": round(_overall_pct(s["stage"], pct), 1),
+            "stage": s["stage"], "pct": pct, "fc": fc,
+            "overall": round(_overall_pct(s["stage"], pct, fc), 1),
         })
     total = len(jobs)
     done = sum(1 for j in jobs if j["overall"] >= 100)
