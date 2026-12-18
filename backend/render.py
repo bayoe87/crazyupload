@@ -1561,12 +1561,14 @@ def _chan_card_filters(cards, cur, idx, extra_inputs, work):
     return flts, cur, idx
 
 
-def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur):
+def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur, sub_y=0.7):
     """Label nama artis untuk face916 — dipetakan per-shot ke panel orangnya.
 
     framing["artist_names"] = [{name, t, crop}] — t = detik timeline output,
     crop = [x,y,w,h] ternormalisasi sumber (dipakai untuk tahu box kiri/kanan
     pada shot 'dual'). Tanpa analisis wajah, semua nama ditumpuk di bawah.
+    sub_y = posisi vertikal subtitle (0..1) — label artis digeser menjauh
+    agar tidak bertumpuk dengan subtitle.
     """
     if fmt != "face916":
         return []
@@ -1591,6 +1593,30 @@ def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, du
                       "crop": crop if isinstance(crop, (list, tuple)) and len(crop) == 4 else None})
     if not items:
         return []
+
+    def _ay(frac):
+        """Posisi vertikal label (0..1) yang dijaga tidak bertabrakan subtitle."""
+        y = float(frac)
+        if abs(y - sub_y) < 0.11:
+            y = sub_y + (0.14 if y >= sub_y else -0.14)
+        return min(0.965, max(0.05, y))
+
+    def _stack(fracs):
+        """Geser SELURUH tumpukan label (0..1) menjauh dari zona subtitle,
+        menjaga jarak antar baris — untuk fallback multi-nama."""
+        lo, hi = min(fracs), max(fracs)
+        if hi + 0.035 >= sub_y - 0.11 and lo - 0.035 <= sub_y + 0.11:
+            if sum(fracs) / len(fracs) >= sub_y:
+                d = (sub_y + 0.145) - lo
+                if hi + d > 0.965:
+                    d = (sub_y - 0.145) - hi
+            else:
+                d = (sub_y - 0.145) - hi
+                if lo + d < 0.05:
+                    d = (sub_y + 0.145) - lo
+            fracs = [f + d for f in fracs]
+        return [min(0.965, max(0.05, f)) for f in fracs]
+
     lay = None
     if analysis:
         try:
@@ -1601,9 +1627,10 @@ def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, du
     if not lay:
         # tanpa analisis: semua nama bertumpuk di area bawah sepanjang video
         names = [it["name"] for it in items[:3]]
-        y0 = int(H * 0.90)
+        n = len(names)
+        fr = _stack([0.90 - (n - 1 - i) * 0.055 for i in range(n)])
         return [{"s": 0.0, "e": max(0.5, float(dur)), "text": nm,
-                 "x": W // 2, "y": y0 - (len(names) - 1 - i) * int(H * 0.055), "an": 5}
+                 "x": W // 2, "y": int(H * fr[i]), "an": 5}
                 for i, nm in enumerate(names)]
     groups, order = {}, []
     for it in items:
@@ -1643,16 +1670,16 @@ def _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, du
         names = groups[(seg_i, region)]
         if region == "top":
             for nm in names:
-                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * 0.47), "an": 5})
+                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * _ay(0.47)), "an": 5})
         elif region == "bottom":
             for nm in names:
-                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * 0.93), "an": 5})
+                events.append({"s": s, "e": e, "text": nm, "x": W // 2, "y": int(H * _ay(0.93)), "an": 5})
         else:
             n = len(names)
             for i, nm in enumerate(names):
                 fx = 0.5 if n == 1 else 0.32 + 0.36 * i / max(1, n - 1)
                 events.append({"s": s, "e": e, "text": nm,
-                               "x": int(W * fx), "y": int(H * 0.90), "an": 5})
+                               "x": int(W * fx), "y": int(H * _ay(0.90)), "an": 5})
     return events
 
 
@@ -2029,7 +2056,12 @@ def render_clip(src: Path, src_w, src_h, clip: dict, words, out_path: Path, work
         audio_map = "1:a:0?" if audio_top else "0:a:0"
         wm_idx = 2 if ext is not None else 1
 
-    artist_ev = _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur)
+    try:
+        _sub_y = float((caption_style_for(fmt, style) or {}).get("position_y", 0.7))
+    except Exception:  # noqa: BLE001
+        _sub_y = 0.7
+    artist_ev = _artist_events(clip, fmt, W, H, src_w, src_h, analysis, gc, framing, ext, dur,
+                               sub_y=_sub_y)
     graph, extra_inputs = overlay_graph(graph, wm_idx, clip, words, W, H, work, style, watermark, cap_pos, segs,
                                         src_w=src_w, src_h=src_h, src_path=src,
                                         artist_events=artist_ev)
@@ -2088,10 +2120,14 @@ def render_preview(src, src_w, src_h, clip, words, timestamp, work, job, style, 
             _ed = max(0.1, ext.get("dur") or _tot)
             _es = (timestamp / max(_tot, 0.1) * _ed) % _ed
             ext_args = ["-ss", f"{_es:.3f}", "-i", ext["path"]]
+    try:
+        _sub_y = float((caption_style_for(fmt, style) or {}).get("position_y", 0.7))
+    except Exception:  # noqa: BLE001
+        _sub_y = 0.7
     graph, extra = overlay_graph(graph, 2 if ext is not None else 1, clip, words, W, H, work, style, watermark, cap_pos, segs,
                                  preview=True, src_w=src_w, src_h=src_h, src_path=src,
                                  artist_events=_artist_events(clip, fmt, W, H, src_w, src_h,
-                                                              analysis, gc, framing, ext, _tot))
+                                                              analysis, gc, framing, ext, _tot, sub_y=_sub_y))
     out = work / "preview.jpg"
     job.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-ss", f"{source_time:.6f}", "-i", src,
              *ext_args, *extra,
