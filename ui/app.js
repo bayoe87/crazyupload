@@ -2013,6 +2013,7 @@ const EDT = {
   uniTpl: '', uniTpls: [], customStyleId: null,
   hookSec: 3, trans: 'fade', sound: 'none',
   people: 'auto', blurLv: 20, gameSwap: false, fcVideo: '', fcAudioTop: false,
+  singleScreen: false,        // format 9:16: ON = 1 layar, OFF = split 2 orang
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
@@ -2174,6 +2175,10 @@ async function openEdit(sid, clipId) {
     }
   } catch { /* abaikan */ }
   try { EDT.gameSwap = !!(JSON.parse((ref && ref.gaming_crop) || '{}').swap); } catch { EDT.gameSwap = false; }
+  try {
+    const _fo = JSON.parse((ref && ref.format_options) || '{}');
+    EDT.singleScreen = !!((_fo.face916 || {}).split_screen === false);
+  } catch { /* abaikan */ }
   if (!STYLES.length) await loadStyles();
   EDT.sessTitle = s.title || s.source_url || '';
   EDT.sessDims = s.width && s.height ? `${s.width}×${s.height}` : '';
@@ -2408,7 +2413,7 @@ async function edtLoadPreviewVideo() {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
     if (fmt === 'face916') {
-      cur.people = EDT.people; cur.split_screen = true;
+      cur.people = EDT.people; cur.split_screen = !EDT.singleScreen;
       // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
       const an = (EDT.faceCands || [])
         .filter((f) => (f.name || '').trim())
@@ -2551,6 +2556,12 @@ function edtFeatSync() {
 
 const edtFmt = choice('edt-format', (v) => { EDT.format = v; edtFeatSync(); edtTplRender(); edtPreviewSync(); });
 $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-gameswap').checked; edtPreviewSync(); });
+{ const ss = $('edt-single-screen');
+  if (ss) ss.addEventListener('change', () => {
+    EDT.singleScreen = ss.checked;
+    edtPreviewSync();
+    scheduleEditSave();
+  }); }
 $('edt-subs-on').addEventListener('change', () => {
   EDT.subs = $('edt-subs-on').checked;
   edtControlsSync();
@@ -2652,7 +2663,7 @@ $('edt-shoot-auto').addEventListener('click', async () => {
   try { fo = JSON.parse(c.format_options || '{}'); } catch { fo = {}; }
   const cur = { ...(fo.face916 || {}) };
   cur.people = 'auto';
-  cur.split_screen = true;
+  cur.split_screen = !EDT.singleScreen;
   fo.face916 = cur;
   try {
     await api(`/clips/${c.id}`, {
@@ -3035,6 +3046,8 @@ function edtControlsSync() {
   if (fc) fc.checked = EDT.face;
   const gs = $('edt-gameswap');
   if (gs) gs.checked = EDT.gameSwap;
+  const sscr = $('edt-single-screen');
+  if (sscr) sscr.checked = EDT.singleScreen;
   const pp = $('edt-people');
   if (pp) [...pp.children].forEach((x) => {
     const on = +x.dataset.v === EDT.people;
@@ -3743,6 +3756,7 @@ function edtCollectState() {
     video_time: v ? Math.round(v.currentTime * 10) / 10 : 0,
     format: EDT.format, face: EDT.face, subs: EDT.subs,
     people: EDT.people, blur_lv: EDT.blurLv, game_swap: EDT.gameSwap,
+    single_screen: EDT.singleScreen,
     style_id: EDT.styleId, custom_style_id: EDT.customStyleId, uni_tpl: EDT.uniTpl,
     hook_sec: EDT.hookSec, trans: EDT.trans, sound: EDT.sound,
     manual_title: ($('edt-manual-title') && $('edt-manual-title').value) || '',
@@ -3845,6 +3859,7 @@ async function edtMaybeRestore() {
     if (d.people === 'auto' || [2, 3, 4].includes(+d.people)) EDT.people = d.people === 'auto' ? 'auto' : +d.people;
     if (+d.blur_lv > 0) EDT.blurLv = +d.blur_lv;
     if (typeof d.game_swap === 'boolean') EDT.gameSwap = d.game_swap;
+    if (typeof d.single_screen === 'boolean') EDT.singleScreen = d.single_screen;
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
@@ -3965,7 +3980,7 @@ async function edtRenderCombined() {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
     if (fmt === 'face916') {
-      cur.people = EDT.people; cur.split_screen = true;
+      cur.people = EDT.people; cur.split_screen = !EDT.singleScreen;
       // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
       const an = (EDT.faceCands || [])
         .filter((f) => (f.name || '').trim())
@@ -4275,7 +4290,7 @@ async function edtSave(render) {
       delete cur.uni_template; delete cur.template_id; delete cur.preset_id;
     }
     if (fmt === 'face916') {
-      cur.people = EDT.people; cur.split_screen = true;
+      cur.people = EDT.people; cur.split_screen = !EDT.singleScreen;
       // nama artis terdeteksi -> label nama di video 9:16 (per-shot, panel orangnya)
       const an = (EDT.faceCands || [])
         .filter((f) => (f.name || '').trim())
