@@ -3470,6 +3470,9 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   text-transform: uppercase; letter-spacing: .3px;
 }
 .ez-tcol .ez-ai-title { width: 100%; min-width: 0; }
+.ez-airow { display: flex; align-items: center; gap: 4px; }
+.ez-airow .ez-ai-title { flex: 1; min-width: 0; }
+.ez-airow .ghost.sm { flex: none; padding: 6px 8px; font-size: 10px; white-space: nowrap; }
 .ez-titlebar input#edt-manual-title {
   width: 100%; min-width: 0; font-size: 12px; padding: 7px 10px;
   border-radius: 8px; border: 1px solid rgba(255,255,255,0.14);

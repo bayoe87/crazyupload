@@ -3615,14 +3615,29 @@ $('edt-ai-title').onclick = () => {
   mt.value = c.hook_title;
   edtThDraw();
 };
-$('edt-title-ganti').onclick = () => {
+// Ganti AI: pakai judul dari AI (hasil Generate terbaru, fallback judul AI klip)
+// -> mengisi Judul Manual supaya langsung tampil di kanvas.
+$('edt-title-ganti-ai').onclick = () => {
   const c = edtActive();
   const mt = $('edt-manual-title');
-  if (!c || !c.hook_title || !mt) return toast('Belum ada judul AI untuk klip ini.', true);
-  mt.value = c.hook_title;
+  if (!mt) return;
+  const t = String(EDT.genTitle || (c && c.hook_title) || '').trim();
+  if (!t) return toast('Belum ada judul AI untuk klip ini.', true);
+  mt.value = t;
   mt.dispatchEvent(new Event('change'));
   edtThDraw();
-  toast('Judul manual diganti dengan judul AI.');
+  toast('Judul diganti dengan judul AI.');
+};
+// Ganti: kunci judul yang sedang tampil di kanvas menjadi Judul Manual.
+$('edt-title-ganti').onclick = () => {
+  const mt = $('edt-manual-title');
+  if (!mt) return;
+  const t = edtThTitle();
+  if (!t) return toast('Belum ada judul untuk dijadikan manual.', true);
+  mt.value = t;
+  mt.dispatchEvent(new Event('change'));
+  edtThDraw();
+  toast('Judul yang tampil dikunci sebagai judul manual.');
 };
 
 const EDT_NAME_STOP = new Set(('video klip full live ep episode part resmi baru terbaru viral lagu dangdut sinetron film barat indonesia cerita akhir akhirnya rahasia terungkap terkungkap alasan sebenarnya beginic kompilasi' +

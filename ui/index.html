@@ -657,17 +657,20 @@
           </div>
 
       <div class="ez-titlebar">
+        <button class="ez-gen-btn" id="btn-generate-title" type="button">✨ Generate</button>
         <div class="ez-tcol">
           <span class="ez-tcol-lbl">Judul AI</span>
-          <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
-               title="Klik untuk memakai judul AI di kanvas">—</div>
+          <div class="ez-airow">
+            <div class="ez-ai-title" id="edt-ai-title" role="button" tabindex="0"
+                 title="Klik untuk memakai judul AI di kanvas">—</div>
+            <button class="ghost sm" id="edt-title-ganti-ai" type="button" title="Pakai judul dari AI">Ganti AI</button>
+          </div>
         </div>
-        <button class="ez-gen-btn" id="btn-generate-title" type="button">✨ Generate</button>
         <div class="ez-tcol">
           <span class="ez-tcol-lbl">Judul Manual</span>
           <div class="ez-manual-row">
             <input id="edt-manual-title" maxlength="90" placeholder="Judul manual (timpa judul AI)">
-            <button class="ghost sm" id="edt-title-ganti" type="button" title="Ganti judul manual dengan judul AI">Ganti</button>
+            <button class="ghost sm" id="edt-title-ganti" type="button" title="Kunci judul yang tampil sebagai judul manual">Ganti</button>
           </div>
         </div>
         <span class="ez-dirrow-lbl">Posisi Judul:</span>
