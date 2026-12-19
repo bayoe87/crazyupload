@@ -90,6 +90,16 @@ async function startBackend() {
   proc.on('exit', (code) => log(`[backend keluar, kode ${code}]\n`));
 
   backendInfo = { url: `http://127.0.0.1:${port}`, token };
+  // Tunggu server benar-benar listen — loadURL yang mendahului bind
+  // memicu did-fail-load dan UI jatuh ke file:// (embed YouTube mati).
+  const t0 = Date.now();
+  while (Date.now() - t0 < 20000) {
+    try {
+      const r = await fetch(`${backendInfo.url}/web-info`);
+      if (r.ok) break;
+    } catch { /* belum siap */ }
+    await new Promise((r) => setTimeout(r, 250));
+  }
   return backendInfo;
 }
 
