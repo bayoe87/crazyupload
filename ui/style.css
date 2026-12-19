@@ -1300,7 +1300,7 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-rowset > .row:not(.cut-row) { grid-column: 1 / -1; }
 #cut-modal .cut-rowset > .cut-row:nth-child(-n+6) { grid-column: 1; }
 #cut-modal .cut-rowset > .cut-row:nth-child(n+7) { grid-column: 2; }
-#cut-modal .cut-row { break-inside: avoid; }
+#cut-modal .cut-row { break-inside: avoid; flex-wrap: nowrap; gap: 6px; }
 #cut-modal .cut-tab.on { border-color: var(--accent); color: var(--accent); }
 #cut-modal .cut-step { flex:none;width:24px;padding:2px 0;line-height:1;font-weight:700; }
 #cut-modal .cut-tl { position:relative;height:20px;margin-top:5px;background:#0b0f16;border:1px solid #26314a;border-radius:6px;cursor:pointer;touch-action:none; }

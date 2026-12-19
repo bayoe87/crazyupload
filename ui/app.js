@@ -1364,7 +1364,7 @@ function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-rowset
 function cutTimeField(cls, ph) {
   const w = el('span', { style: 'display:inline-flex;align-items:center;gap:3px;flex:none' });
   const mn = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Kurangi 1 detik' }, '−');
-  const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:84px' });
+  const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:76px' });
   const pl = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Tambah 1 detik' }, '+');
   mn.onclick = () => cutStep(inp, -1);
   pl.onclick = () => cutStep(inp, 1);
