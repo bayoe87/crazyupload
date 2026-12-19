@@ -1712,11 +1712,17 @@ function cutVideoCtrl(slot, v) {
 
 function cutMakeSlot(link, vid, idx) {
   const elx = el('div', { class: 'cut-slot', style: 'flex:0 0 300px;min-width:300px;cursor:pointer' });
-  const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent' });
+  const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent;position:relative' });
   const label = el('div', { class: 'hint', style: 'margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
     `Video ${idx + 1}`);
   const tl = el('div', { class: 'cut-tl' });
   elx.append(frame, label, tl);
+  const fdel = el('button', {
+    class: 'ghost sm cut-slot-del', type: 'button', title: 'Hapus video ini dari daftar',
+    style: 'position:absolute;top:4px;right:4px;z-index:5;padding:1px 7px;line-height:1.4;font-weight:700',
+  }, '×');
+  fdel.onclick = (ev) => { ev.stopPropagation(); cutRemoveSlot(slot); };
+  frame.appendChild(fdel);
   const slot = { vid, link, el: elx, frame, label, tl, ctrl: null, fbT: null, dead: false, _fbusy: false, idx,
     _pendS: null, _pendE: null, _doneS: null, _doneE: null };
   elx.onclick = () => cutSelectSlot(slot);
@@ -1747,6 +1753,37 @@ function cutMakeSlot(link, vid, idx) {
     slot.ctrl.seek(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur);
   });
   return slot;
+}
+
+// Hapus slot video: buang player + potongannya + baris link di textarea,
+// lalu pilih ulang slot berikutnya (atau tutup strip bila kosong).
+function cutRemoveSlot(slot) {
+  try { if (slot.ctrl && slot.ctrl.pauseVideo) slot.ctrl.pauseVideo(); } catch { /* abaikan */ }
+  CUT_SLOTS = CUT_SLOTS.filter((s) => s !== slot);
+  slot.el.remove();
+  delete CUT_BY_URL[slot.vid];
+  const u = $('url');
+  if (u && u.value) {
+    const lines = u.value.split(/\r?\n/);
+    const kept = lines.filter((l) => ytVideoId(l) !== slot.vid);
+    if (kept.length !== lines.length) {
+      u.value = kept.join('\n');
+      u.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+  CUT_SLOTS.forEach((s, i) => {
+    s.idx = i;
+    if (!s.dead) s.label.textContent = `Video ${i + 1}` + (s.ctrl._win ? '' : ' · lokal');
+  });
+  if (!CUT_SLOTS.length) {
+    CUT_SEL = -1;
+    CUT_PLAYER = null;
+    cutTabsRender();
+    cutPlayerSetup();
+    return;
+  }
+  const next = CUT_SLOTS[Math.min(Math.max(CUT_SEL, 0), CUT_SLOTS.length - 1)];
+  cutSelectSlot(next);
 }
 
 // ---------- penanda Mulai/Akhir di timeline tiap player ----------
