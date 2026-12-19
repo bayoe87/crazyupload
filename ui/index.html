@@ -1668,6 +1668,16 @@
       <li><code>7545</code> → 01:15:45</li>
     </ul>
     <p class="hint">Aturan: <b>2 angka terakhir = detik, sisanya = menit</b>. Baris yang kosong diabaikan.</p>
+    <div id="cut-player-wrap" class="hidden" style="margin-top:10px;max-width:520px">
+      <div id="cut-player" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden"></div>
+      <div class="row gap-s" style="margin-top:8px;align-items:center;flex-wrap:wrap">
+        <button class="ghost sm" id="cut-mark-in" type="button" title="Shortcut: I">⏮ Tandai Awal (I)</button>
+        <button class="ghost sm" id="cut-mark-out" type="button" title="Shortcut: O">⏭ Tandai Akhir (O)</button>
+        <button class="ghost sm" id="cut-play-toggle" type="button">⏯ Play/Pause</button>
+        <span class="hint" id="cut-mark-status"></span>
+      </div>
+    </div>
+    <p class="hint hidden" id="cut-noplayer" style="margin-top:8px"></p>
     <div id="cut-rows" style="margin-top:10px"></div>
     <p class="hint" id="cut-info" style="margin-top:8px"></p>
     <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">

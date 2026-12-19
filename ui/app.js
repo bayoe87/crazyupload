@@ -1431,6 +1431,7 @@ $('cut-open') && ($('cut-open').onclick = () => {
   });
   cutInfoText();
   $('cut-modal').classList.remove('hidden');
+  cutPlayerSetup();
 });
 $('cut-cancel') && ($('cut-cancel').onclick = () => $('cut-modal').classList.add('hidden'));
 $('cut-modal') && $('cut-modal').addEventListener('click', (ev) => {
@@ -1466,6 +1467,121 @@ $('cut-clear') && ($('cut-clear').onclick = () => {
   cutInfoText();
 });
 cutSyncChip();
+
+// ---------- potong manual: marker In/Out dari YouTube IFrame Player ----------
+// Streaming langsung — tidak perlu download dulu. Waktu diambil dari
+// player.getCurrentTime() lalu diisi ke baris potong manual pertama yang kosong.
+let CUT_PLAYER = null;
+let CUT_TEMP_START = null;
+let _ytApiP = null;
+
+function ytApiReady() {
+  if (window.YT && YT.Player) return Promise.resolve();
+  if (!_ytApiP) {
+    _ytApiP = new Promise((res) => { window.onYouTubeIframeAPIReady = res; });
+    const s = document.createElement('script');
+    s.src = 'https://www.youtube.com/iframe_api';
+    document.head.append(s);
+  }
+  return _ytApiP;
+}
+
+function cutMarkStatus(t) {
+  const el = $('cut-mark-status');
+  if (el) el.textContent = t || '';
+}
+
+async function cutPlayerSetup() {
+  const wrap = $('cut-player-wrap');
+  const np = $('cut-noplayer');
+  if (!wrap) return;
+  const link = (parseUrlLines()[0] || '');
+  const vid = ytVideoId(link);
+  if (!vid) {
+    wrap.classList.add('hidden');
+    if (np) {
+      np.classList.remove('hidden');
+      np.textContent = link
+        ? 'Marker streaming hanya untuk link YouTube — isi kolom manual seperti biasa.'
+        : 'Tempel link YouTube untuk memakai marker In/Out streaming.';
+    }
+    return;
+  }
+  if (np) np.classList.add('hidden');
+  wrap.classList.remove('hidden');
+  try { await ytApiReady(); } catch { return; }
+  if (!window.YT || !YT.Player) return;
+  if (!CUT_PLAYER) {
+    CUT_PLAYER = new YT.Player('cut-player', {
+      videoId: vid, width: '100%', height: '100%',
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+    });
+  } else {
+    try { CUT_PLAYER.loadVideoById(vid); } catch { /* abaikan */ }
+  }
+}
+
+function cutMarkIn() {
+  if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') {
+    return toast('Player belum siap — tunggu video tampil.', true);
+  }
+  CUT_TEMP_START = CUT_PLAYER.getCurrentTime();
+  cutMarkStatus(`Awal ditandai: ${fmtTc(CUT_TEMP_START)} — tekan O / Tandai Akhir`);
+}
+
+function cutMarkOut() {
+  if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') return;
+  if (CUT_TEMP_START == null) {
+    cutMarkStatus('Tandai Awal (I) dulu.');
+    return;
+  }
+  const e = CUT_PLAYER.getCurrentTime();
+  if (!(e > CUT_TEMP_START)) {
+    cutMarkStatus('Waktu akhir harus lebih besar dari awal — geser video lalu ulangi.');
+    return;
+  }
+  const row = cutRows().find((r) => {
+    const sv = r.querySelector('.cut-s').value.trim();
+    const ev = r.querySelector('.cut-e').value.trim();
+    return !sv && !ev;
+  });
+  if (!row) {
+    cutMarkStatus('');
+    return toast('Slot potong manual (10/10) sudah penuh', true);
+  }
+  const si = row.querySelector('.cut-s');
+  const ei = row.querySelector('.cut-e');
+  si.value = fmtTc(CUT_TEMP_START);
+  ei.value = fmtTc(e);
+  delete si.dataset.digits;
+  delete ei.dataset.digits;
+  const info = `${fmtTc(CUT_TEMP_START)}–${fmtTc(e)}`;
+  CUT_TEMP_START = null;
+  cutInfoText();
+  cutMarkStatus(`Tersimpan ke baris ${row.dataset.i}: ${info} — siap tandai berikutnya`);
+}
+
+{ const mi = $('cut-mark-in');
+  if (mi) mi.onclick = cutMarkIn; }
+{ const mo = $('cut-mark-out');
+  if (mo) mo.onclick = cutMarkOut; }
+{ const mp = $('cut-play-toggle');
+  if (mp) mp.onclick = () => {
+    if (!CUT_PLAYER) return;
+    try {
+      const st = CUT_PLAYER.getPlayerState?.();
+      if (st === 1) CUT_PLAYER.pauseVideo(); else CUT_PLAYER.playVideo();
+    } catch { /* abaikan */ }
+  }; }
+document.addEventListener('keydown', (ev) => {
+  const modal = $('cut-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const t = ev.target;
+  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  const k = ev.key.toLowerCase();
+  if (k === 'i') { ev.preventDefault(); cutMarkIn(); }
+  else if (k === 'o') { ev.preventDefault(); cutMarkOut(); }
+});
 
 // ---------- Edit: section aktif -> label sticky + nav sidebar ----------
 (function initEditSectSpy() {
