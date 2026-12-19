@@ -1294,6 +1294,7 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 }
 #cut-modal .cut-card { max-width: 1180px; max-height: 92vh; overflow-y: auto; }
 #cut-modal .cut-card #cut-rows { max-width: 640px; max-height: 36vh; overflow-y: auto; padding-right: 4px; }
+#cut-modal .cut-rowset:not(.active) { display: none; }
 #cut-modal .cut-tab.on { border-color: var(--accent); color: var(--accent); }
 #cut-modal .cut-step { flex:none;width:24px;padding:2px 0;line-height:1;font-weight:700; }
 #cut-modal .cut-tl { position:relative;height:20px;margin-top:5px;background:#0b0f16;border:1px solid #26314a;border-radius:6px;cursor:pointer;touch-action:none; }

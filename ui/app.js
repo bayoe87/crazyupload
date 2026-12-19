@@ -988,7 +988,7 @@ async function pollTool(jid) {
             manual_cuts_map: (urls.length > 1) ? cutManualMapFor(urls) : null,
           });
           const s = await api('/sessions', { method: 'POST', body });
-          if (cutTotalCuts()) { CUT_BY_URL = {}; cutSyncChip(); }
+          if (cutTotalCuts()) { CUT_BY_URL = {}; cutClearAllRowsDom(); cutSyncChip(); }
           TOOL_SUMMARY.push('⚙ Membuat klip potongan asli…');
           renderToolOut({ kind: 'full', status: 'done', pct: 100, log: [], result: null });
           toast(`${urls.length > 1 ? urls.length + ' sesi' : 'Sesi'} klip dibuat — diproses di halaman Proses.`);
@@ -1322,6 +1322,7 @@ $('dup-modal') && $('dup-modal').addEventListener('click', (ev) => {
 let CUT_BY_URL = {};
 let CUT_CUR_URL = null;
 const CUT_ROWS = 10;
+const CUT_ROWSETS = {}; // key vid|'' -> {el} — satu set baris per video
 
 function parseTimecode(v) {
   // "12:30" / "1:02:30" seperti biasa, atau CUKUP ANGKA:
@@ -1357,7 +1358,71 @@ function tcDigitsToSec(d) {
   const mm = parseInt(d.slice(0, -2), 10);
   return ss > 59 ? parseInt(d, 10) : mm * 60 + ss;
 }
-function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-row')]; }
+function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-rowset.active .cut-row')]; }
+// Satu set 10 baris per video — DOM baris tidak ditukar-tukar saat pindah
+// tab, jadi penanda & status "sedang menandai" tiap video tetap utuh.
+function cutTimeField(cls, ph) {
+  const w = el('span', { style: 'display:inline-flex;align-items:center;gap:3px;flex:none' });
+  const mn = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Kurangi 1 detik' }, '−');
+  const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:104px' });
+  const pl = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Tambah 1 detik' }, '+');
+  mn.onclick = () => cutStep(inp, -1);
+  pl.onclick = () => cutStep(inp, 1);
+  w.append(mn, inp, pl);
+  return { w, inp };
+}
+function cutNewCutRow(i) {
+  const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
+  const del = el('button', { class: 'ghost sm cut-del', type: 'button', title: 'Hapus baris ini',
+    style: 'flex:none;width:34px;padding:2px 0;line-height:1' }, '×');
+  del.onclick = () => {
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = ''; ei.value = '';
+    delete si.dataset.digits; delete ei.dataset.digits;
+    cutInfoText();
+  };
+  const fs = cutTimeField('cut-s', '1230');
+  const fe = cutTimeField('cut-e', '1545');
+  row.append(
+    el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
+    fs.w,
+    el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
+    fe.w,
+    del,
+  );
+  return row;
+}
+function cutRowsetFill(scope, cuts) {
+  scope.querySelectorAll('.cut-row').forEach((row, i) => {
+    const c = cuts[i];
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = c ? fmtTc(c.s) : '';
+    ei.value = c ? fmtTc(c.e) : '';
+    delete si.dataset.digits;
+    delete ei.dataset.digits;
+  });
+}
+function cutRowset(key) {
+  let rs = CUT_ROWSETS[key];
+  if (!rs) {
+    const wrap = el('div', {
+      class: 'cut-rowset' + (CUT_CUR_URL === key ? ' active' : ''), 'data-key': key,
+    });
+    for (let i = 0; i < CUT_ROWS; i++) wrap.append(cutNewCutRow(i));
+    $('cut-rows').append(wrap);
+    rs = CUT_ROWSETS[key] = { el: wrap };
+    cutRowsetFill(wrap, CUT_BY_URL[key] || []);
+  }
+  return rs.el;
+}
+// Kosongkan SEMUA baris di semua rowset (dipakai tombol Hapus Semua).
+function cutClearAllRowsDom() {
+  document.querySelectorAll('#cut-rows .cut-row').forEach((row) => {
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = ''; ei.value = '';
+    delete si.dataset.digits; delete ei.dataset.digits;
+  });
+}
 function cutCollect() {
   // {cuts:[{s,e}], error:'...'} — baris kosong diabaikan, terisi sebagian = error
   const cuts = [];
@@ -1395,17 +1460,6 @@ function cutStep(inp, d) {
   delete inp.dataset.digits;
   cutInfoText();
 }
-function cutRowsFill(cuts) {
-  cutRows().forEach((row, i) => {
-    const c = cuts[i];
-    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
-    si.value = c ? fmtTc(c.s) : '';
-    ei.value = c ? fmtTc(c.e) : '';
-    delete si.dataset.digits;
-    delete ei.dataset.digits;
-  });
-  cutInfoText();
-}
 function cutSaveRowsTo(url) {
   if (url == null) return;
   const cuts = cutCollectLenient();
@@ -1413,13 +1467,18 @@ function cutSaveRowsTo(url) {
     r.querySelector('.cut-s').value.trim() || r.querySelector('.cut-e').value.trim());
   if (cuts.length || hasAny) CUT_BY_URL[url] = cuts; else delete CUT_BY_URL[url];
 }
-// Pindah editor ke video lain: simpan baris lama, muat baris video baru.
+// Pindah editor ke video lain: simpan baris lama (rowset lama masih
+// 'active' saat disimpan), lalu aktifkan rowset milik video baru.
 function cutSyncToUrl(url) {
+  const rs = cutRowset(url);
   if (CUT_CUR_URL !== url) {
     if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+    document.querySelectorAll('#cut-rows .cut-rowset.active')
+      .forEach((n) => n.classList.remove('active'));
+    rs.classList.add('active');
     CUT_CUR_URL = url;
   }
-  cutRowsFill(CUT_BY_URL[url] || []);
+  cutInfoText();
 }
 // Semua potongan manual saat ini: {url: [{s,e}]} + sinkronkan baris aktif.
 function cutAllMap() {
@@ -1507,37 +1566,6 @@ function cutInfoText() {
     el('span', { style: 'width:34px;flex:none' }, ''),
   );
   box.append(head);
-  const mkField = (cls, ph) => {
-    const w = el('span', { style: 'display:inline-flex;align-items:center;gap:3px;flex:none' });
-    const mn = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Kurangi 1 detik' }, '−');
-    const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:104px' });
-    const pl = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Tambah 1 detik' }, '+');
-    mn.onclick = () => cutStep(inp, -1);
-    pl.onclick = () => cutStep(inp, 1);
-    w.append(mn, inp, pl);
-    return { w, inp };
-  };
-  for (let i = 0; i < CUT_ROWS; i++) {
-    const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
-    const del = el('button', { class: 'ghost sm cut-del', type: 'button', title: 'Hapus baris ini',
-      style: 'flex:none;width:34px;padding:2px 0;line-height:1' }, '×');
-    del.onclick = () => {
-      const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
-      si.value = ''; ei.value = '';
-      delete si.dataset.digits; delete ei.dataset.digits;
-      cutInfoText();
-    };
-    const fs = mkField('cut-s', '1230');
-    const fe = mkField('cut-e', '1545');
-    row.append(
-      el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
-      fs.w,
-      el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
-      fe.w,
-      del,
-    );
-    box.append(row);
-  }
   box.addEventListener('input', (ev) => {
     // format live: ketik angka -> titik dua otomatis (0041 -> 00:41).
     // dataset.digits = digit mentah yang diketik — bukan dibaca ulang dari
@@ -1603,13 +1631,7 @@ $('cut-apply') && ($('cut-apply').onclick = () => {
 $('cut-clear') && ($('cut-clear').onclick = () => {
   CUT_BY_URL = {};
   cutSyncChip();
-  cutRows().forEach((row) => {
-    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
-    si.value = '';
-    ei.value = '';
-    delete si.dataset.digits;
-    delete ei.dataset.digits;
-  });
+  cutClearAllRowsDom();
   cutInfoText();
 });
 cutSyncChip();
@@ -1678,18 +1700,8 @@ function cutStopAll() {
 function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }
 
 function cutSelectSlot(slot) {
-  // Pindah video: finalkan penanda pending milik slot lama — pair valid jadi
-  // penanda tersimpan, pair setengah jadi dibuang (barisnya ikut tersimpan
-  // lewat cutSaveRowsTo sesuai kelengkapan isinya).
-  const prev = cutActiveSlot();
-  if (prev && prev !== slot && prev._pendS != null) {
-    const s = prev._pendS, e = prev._pendE, row = prev._pendRow;
-    if (e != null && row && e > s && e - s >= 5) {
-      prev._doneS = s; prev._doneE = e; prev._doneRow = row;
-    }
-    prev._pendS = null; prev._pendE = null; prev._pendRow = null;
-    cutTlRender(prev);
-  }
+  // Penanda pending TIDAK di-finalkan saat pindah video — barisnya milik
+  // rowset video itu sendiri, jadi bisa dilanjutkan kapan saja.
   CUT_SEL = CUT_SLOTS.indexOf(slot);
   CUT_PLAYER = slot.ctrl;
   CUT_SLOTS.forEach((s) => {
@@ -1743,7 +1755,7 @@ function cutMakeSlot(link, vid, idx) {
   fdel.onclick = (ev) => { ev.stopPropagation(); cutRemoveSlot(slot); };
   frame.appendChild(fdel);
   const slot = { vid, link, el: elx, frame, label, tl, ctrl: null, fbT: null, dead: false, _fbusy: false, idx,
-    _pendS: null, _pendE: null, _doneS: null, _doneE: null };
+    _pendS: null, _pendE: null, _pendRow: null, _pairs: [] };
   elx.onclick = () => cutSelectSlot(slot);
   const f = document.createElement('iframe');
   f.style.cssText = 'width:100%;height:100%;border:0;display:block';
@@ -1781,6 +1793,9 @@ function cutRemoveSlot(slot) {
   CUT_SLOTS = CUT_SLOTS.filter((s) => s !== slot);
   slot.el.remove();
   delete CUT_BY_URL[slot.vid];
+  slot._pairs = [];
+  const rs = CUT_ROWSETS[slot.vid];
+  if (rs) { rs.el.remove(); delete CUT_ROWSETS[slot.vid]; }
   const u = $('url');
   if (u && u.value) {
     const lines = u.value.split(/\r?\n/);
@@ -1833,23 +1848,30 @@ function cutTlRender(slot) {
   tl.querySelectorAll('.cut-mk').forEach((n) => n.remove());
   const dur = slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0;
   if (!(dur > 0)) return;
-  // Pair tersimpan (redup) + pair sedang ditandai (terang) — keduanya tampil.
-  const mk = (t, k, pend) => {
+  // Pair tersimpan: posisi diturunkan LANGSUNG dari isi baris — edit manual
+  // di kolom juga menggeser penandanya (sinkron dua arah). Baris yang sudah
+  // dihapus/dikosongkan menghapus penandanya.
+  slot._pairs = (slot._pairs || []).filter((pr) => {
+    const s = parseTimecode(pr.row.querySelector('.cut-s').value);
+    const e = parseTimecode(pr.row.querySelector('.cut-e').value);
+    pr.s = s; pr.e = e;
+    return s != null && e != null && e > s;
+  });
+  const mk = (t, k, pend, pi) => {
     const pct = Math.min(100, Math.max(0, (t / dur) * 100));
     const h = el('div', {
-      class: 'cut-mk' + (pend ? ' pend' : ''), 'data-k': k,
+      class: 'cut-mk' + (pend ? ' pend' : ''), 'data-k': k, 'data-pi': pi,
       style: `left:${pct}%`, title: `${k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(t)}`,
     }, k);
-    h.onpointerdown = (ev) => cutMkDrag(ev, slot, k);
+    h.onpointerdown = (ev) => cutMkDrag(ev, slot, k, pi);
     tl.append(h);
   };
-  if (slot._doneS != null) mk(slot._doneS, 'M', false);
-  if (slot._doneE != null) mk(slot._doneE, 'A', false);
-  if (slot._pendS != null) mk(slot._pendS, 'M', true);
-  if (slot._pendE != null) mk(slot._pendE, 'A', true);
+  slot._pairs.forEach((pr, pi) => { mk(pr.s, 'M', false, pi); mk(pr.e, 'A', false, pi); });
+  if (slot._pendS != null) mk(slot._pendS, 'M', true, -1);
+  if (slot._pendE != null) mk(slot._pendE, 'A', true, -1);
 }
 
-function cutMkDrag(ev, slot, kind) {
+function cutMkDrag(ev, slot, kind, pi) {
   ev.preventDefault();
   ev.stopPropagation();
   cutSelectSlot(slot);
@@ -1858,20 +1880,18 @@ function cutMkDrag(ev, slot, kind) {
     cutMarkStatus('Video belum termuat — tidak bisa geser penanda.');
     return;
   }
-  // Drag penanda pending -> kolom baris target; drag penanda tersimpan ->
-  // mengoreksi baris yang sudah terisi.
-  const pend = slot._pendS != null;
+  const pend = pi < 0; // penanda pending (sedang ditandai) vs pair tersimpan
   const tl = slot.tl;
   const move = (e) => {
     const r = tl.getBoundingClientRect();
     const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * durNow();
-    const row = pend ? slot._pendRow : slot._doneRow;
-    if (kind === 'M') {
-      if (pend) slot._pendS = t; else slot._doneS = t;
-      cutRowSetTime(row, 's', t);
+    const which = kind === 'M' ? 's' : 'e';
+    if (pend) {
+      if (kind === 'M') slot._pendS = t; else slot._pendE = t;
+      cutRowSetTime(slot._pendRow, which, t);
     } else {
-      if (pend) slot._pendE = t; else slot._doneE = t;
-      cutRowSetTime(row, 'e', t);
+      const pr = slot._pairs[pi];
+      if (pr) cutRowSetTime(pr.row, which, t); // posisi marker ikut dari baris
     }
     cutTlRender(slot);
     cutMarkStatus(`${kind === 'M' ? 'Mulai' : 'Akhir'} digeser: ${fmtTc(t)}`);
@@ -1898,7 +1918,7 @@ function cutTryCommit(slot) {
     cutMarkStatus('Akhir harus lebih besar dari Mulai (min 5 detik) — geser penanda dulu.');
     return;
   }
-  slot._doneS = s; slot._doneE = e; slot._doneRow = row;
+  slot._pairs.push({ row, s, e });
   slot._pendS = null; slot._pendE = null; slot._pendRow = null;
   cutTlRender(slot);
   cutMarkStatus(`Tersimpan ke baris ${row.dataset.i}: ${fmtTc(s)}–${fmtTc(e)} — siap tandai berikutnya`);
@@ -1958,11 +1978,7 @@ function cutPlayerSetup() {
     CUT_PLAYER = null;
     cutTabsRender();
     // Tanpa link YouTube: baris potong berlaku untuk file/tanpa video tertentu.
-    if (CUT_CUR_URL !== '') {
-      if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
-      CUT_CUR_URL = '';
-    }
-    cutRowsFill(CUT_BY_URL[''] || []);
+    cutSyncToUrl('');
     if (np) {
       np.classList.remove('hidden');
       np.textContent = parseUrlLines().length
