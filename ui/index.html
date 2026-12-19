@@ -1659,15 +1659,17 @@
 <div id="cut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cut-title" tabindex="-1">
   <div class="modal-card cut-card">
     <h2 id="cut-title">Potong Manual</h2>
-    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maksimal <b>10 potongan</b> per video.</p>
-    <p class="hint" style="margin-top:6px">Cukup ketik <b>angkanya saja</b> — titik dua <b>otomatis muncul</b>:</p>
-    <ul class="hint" style="margin:4px 0 8px 18px;line-height:1.7">
-      <li><code>45</code> → 00:45</li>
-      <li><code>530</code> → 05:30</li>
-      <li><code>1230</code> → 12:30</li>
-      <li><code>7545</code> → 01:15:45</li>
-    </ul>
-    <p class="hint">Aturan: <b>2 angka terakhir = detik, sisanya = menit</b>. Baris yang kosong diabaikan.</p>
+    <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maksimal <b>10 potongan</b> per video. Ketik <b>angka saja</b>, titik dua otomatis.</p>
+    <details class="hint" style="margin:2px 0 4px">
+      <summary style="cursor:pointer;user-select:none">Cara isi format</summary>
+      <ul style="margin:4px 0 6px 18px;line-height:1.6">
+        <li><code>45</code> → 00:45</li>
+        <li><code>530</code> → 05:30</li>
+        <li><code>1230</code> → 12:30</li>
+        <li><code>7545</code> → 01:15:45</li>
+      </ul>
+      <p style="margin:0">Aturan: <b>2 angka terakhir = detik, sisanya = menit</b>. Baris kosong diabaikan.</p>
+    </details>
     <div id="cut-player-wrap" class="hidden" style="margin-top:10px;max-width:1140px">
       <div id="cut-player-strip" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:6px"></div>
       <div class="row gap-s" style="margin-top:8px;align-items:center;flex-wrap:wrap">

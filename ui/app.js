@@ -1364,7 +1364,7 @@ function cutRows() { return [...document.querySelectorAll('#cut-rows .cut-rowset
 function cutTimeField(cls, ph) {
   const w = el('span', { style: 'display:inline-flex;align-items:center;gap:3px;flex:none' });
   const mn = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Kurangi 1 detik' }, '−');
-  const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:104px' });
+  const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:84px' });
   const pl = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Tambah 1 detik' }, '+');
   mn.onclick = () => cutStep(inp, -1);
   pl.onclick = () => cutStep(inp, 1);
@@ -1372,7 +1372,7 @@ function cutTimeField(cls, ph) {
   return { w, inp };
 }
 function cutNewCutRow(i) {
-  const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
+  const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:2px 0;align-items:center' });
   const del = el('button', { class: 'ghost sm cut-del', type: 'button', title: 'Hapus baris ini',
     style: 'flex:none;width:34px;padding:2px 0;line-height:1' }, '×');
   del.onclick = () => {
@@ -1402,12 +1402,24 @@ function cutRowsetFill(scope, cuts) {
     delete ei.dataset.digits;
   });
 }
+function cutRowsHead() {
+  const head = el('div', { class: 'row gap-s', style: 'margin:2px 0 4px;align-items:center' });
+  head.append(
+    el('span', { class: 'hint', style: 'width:20px;flex:none' }, ''),
+    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Mulai'),
+    el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
+    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Selesai'),
+    el('span', { style: 'width:34px;flex:none' }, ''),
+  );
+  return head;
+}
 function cutRowset(key) {
   let rs = CUT_ROWSETS[key];
   if (!rs) {
     const wrap = el('div', {
       class: 'cut-rowset' + (CUT_CUR_URL === key ? ' active' : ''), 'data-key': key,
     });
+    wrap.append(cutRowsHead());
     for (let i = 0; i < CUT_ROWS; i++) wrap.append(cutNewCutRow(i));
     $('cut-rows').append(wrap);
     rs = CUT_ROWSETS[key] = { el: wrap };
@@ -1557,15 +1569,6 @@ function cutInfoText() {
 (function initCutRows() {
   const box = $('cut-rows');
   if (!box) return;
-  const head = el('div', { class: 'row gap-s', style: 'margin:2px 0 6px;align-items:center' });
-  head.append(
-    el('span', { class: 'hint', style: 'width:20px;flex:none' }, ''),
-    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Mulai'),
-    el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
-    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Selesai'),
-    el('span', { style: 'width:34px;flex:none' }, ''),
-  );
-  box.append(head);
   box.addEventListener('input', (ev) => {
     // format live: ketik angka -> titik dua otomatis (0041 -> 00:41).
     // dataset.digits = digit mentah yang diketik — bukan dibaca ulang dari
@@ -1723,15 +1726,17 @@ function cutSelectSlot(slot) {
     );
     const kids = [...strip.children];
     const ci = kids.indexOf(slot.el);
+    // Layar pendek -> video besar dikecilkan supaya area bawah tidak terpotong.
+    const big = window.innerHeight < 780 ? 1.5 : 2.1;
     kids.forEach((k, i) => {
       const s = CUT_SLOTS.find((x) => x.el === k);
       if (!s) return;
       const d = i - ci;
       if (d === 0) {
-        k.style.transform = 'scale(2.1)';
+        k.style.transform = `scale(${big})`;
         k.style.zIndex = '6';
         k.style.opacity = '1';
-        if (s) s._cf = 2.1;
+        s._cf = big;
       } else {
         const a = Math.min(Math.abs(d), 3);
         const sc = Math.max(.5, 1 - a * .16);
