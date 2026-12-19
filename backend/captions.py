@@ -232,7 +232,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     segments: daftar segmen sumber [(src_s, src_e), ...] untuk mode Hook 5 detik di depan.
     """
     st = {**DEFAULT_STYLE, **(style or {})}
-    st["box"] = 0  # semua overlay/kotak latar subtitle dinonaktifkan global
+    # Kotak latar subtitle nonaktif global — hanya preset dengan allow_box=1
+    # (mis. Box Minimal) yang boleh memakai BorderStyle 3.
+    if not st.get("allow_box"):
+        st["box"] = 0
     overrides = overrides or {}
     scale = height / 1920
     if width > height:  # landscape: caption relatif ke tinggi lebih kecil
@@ -263,6 +266,13 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     # Spasi huruf (letter_spacing diukur pada tinggi desain 1920)
     lsp = max(0, min(60, round((st.get("letter_spacing") or 0) * scale)))
 
+    # Glow opsional (preset CapCut-style): BackColour = warna glow alpha 50%
+    # + \shad besar dengan offset 0 → halo seragam di sekitar glyph.
+    _glow_hex = str(st.get("glow_color") or "").strip().lstrip("#")
+    _glow_px = max(0, min(40, int(st.get("glow_px") or 0)))
+    _has_glow = len(_glow_hex) == 6 and _glow_px > 0
+    _shad_eff = (max(1, round(_glow_px * scale)) if _has_glow
+                 else max(1, outline // 2))
     if st.get("box"):
         # BorderStyle 3 = kotak solid; libass memakai OutlineColour sebagai warna kotak.
         # Template 'berita': kotak hitam semi-transparan (alpha CC) khas dokumenter.
@@ -270,8 +280,12 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{box_col},"
                      f"&H00000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,3,{outline},0,5,40,40,0,1\n")
     else:
+        if _has_glow:
+            back = f"&H80{_glow_hex[4:6]}{_glow_hex[2:4]}{_glow_hex[0:2]}".upper()
+        else:
+            back = "&H80000000"
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{ass_color(st['outline_color'])},"
-                     f"&H80000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,1,{outline},{max(1, outline // 2)},"
+                     f"{back},{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,1,{outline},{_shad_eff},"
                      "5,40,40,0,1\n")
     tsize = max(16, round((title_size or 76) * scale))
     tcol = ass_color(title_color) if title_color else "&H00FFFFFF"
@@ -392,7 +406,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         # teks (lebih tebal) + shadow — kesan "menyala".
         _ob = ass_color(st["outline_color"])
         _bld = "-1" if st["bold"] else "0"
-        _sh = max(1, outline // 2)
+        _sh = _shad_eff
         _gbord = outline + max(2, round(size * 0.05))
         _gpre = f"\\bord{_gbord}\\3c{emph_col}\\shad{_sh * 2}\\b1"
         _gpost = f"\\bord{outline}\\3c{_ob}\\shad{_sh}\\b{_bld}"

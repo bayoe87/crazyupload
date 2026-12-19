@@ -2460,6 +2460,9 @@ class StyleIn(BaseModel):
     strip_punct: int = 0
     emphasis_words: str = ""
     emphasis_color: str = "#FFD54F"
+    glow_color: str = ""
+    glow_px: int = 0
+    allow_box: int = 0
 
 
 def _check_style(b: StyleIn):

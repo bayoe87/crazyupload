@@ -69,6 +69,9 @@ CREATE TABLE caption_styles (
   strip_punct     INTEGER NOT NULL DEFAULT 0 CHECK (strip_punct IN (0,1)),
   emphasis_words  TEXT NOT NULL DEFAULT '',
   emphasis_color  TEXT NOT NULL DEFAULT '#FFD54F',
+  glow_color      TEXT NOT NULL DEFAULT '',   -- '#RRGGBB' halo seragam ('' = mati)
+  glow_px         INTEGER NOT NULL DEFAULT 0, -- kekuatan glow (px @1920)
+  allow_box       INTEGER NOT NULL DEFAULT 0 CHECK (allow_box IN (0,1)), -- box=1 hanya utk preset yg mengizinkan
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

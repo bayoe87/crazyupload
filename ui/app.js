@@ -3241,7 +3241,9 @@ function edtCapEff(st, fmt) {
     const verbatim = ['builtin-impact', 'builtin-pill',
       'builtin-neonpop', 'builtin-api', 'builtin-slidemasuk', 'builtin-naikhalus',
       'builtin-ungupop', 'builtin-karaokelive', 'builtin-hollowglow',
-      'builtin-comicstrip', 'builtin-miringklasik'].includes(st.id) || !st.builtin;
+      'builtin-comicstrip', 'builtin-miringklasik',
+      'builtin-hormozi', 'builtin-glowputih', 'builtin-comic',
+      'builtin-neon', 'builtin-boxminimal'].includes(st.id) || !st.builtin;
     if (!verbatim) {
       s.color = '#FFFFFF'; s.outline_color = '#000000';
       s.outline_px = Math.min(3, st.outline_px || 3);
@@ -5195,6 +5197,8 @@ let FONTS = [];
 const FONT_FILE = {
   'Poppins ExtraBold': 'Poppins-ExtraBold.ttf', 'Poppins SemiBold': 'Poppins-SemiBold.ttf',
   Anton: 'Anton-Regular.ttf', 'Bebas Neue': 'BebasNeue-Regular.ttf', 'Archivo Black': 'ArchivoBlack-Regular.ttf',
+  Inter: 'Inter-ExtraBold.ttf', 'Montserrat ExtraBold': 'Montserrat-ExtraBold.ttf',
+  Bangers: 'Bangers-Regular.ttf',
 };
 let FONT_URL = {}; // family -> '/fonts/...' atau '/fonts/custom/...' (dari backend)
 const loadedFonts = new Set();
@@ -7622,9 +7626,20 @@ function presetButton(st, on, onPick) {
     sample.innerHTML = SUB_PREVIEW[st.id];
   } else {
     sample = el('span', {}, st.uppercase ? 'KATA ' : 'Kata ', el('span', { style: `color:${st.highlight_color}` }, st.uppercase ? 'AKTIF' : 'aktif'));
+    ensureFont(st.font_family);
     Object.assign(sample.style, { fontFamily: `"${st.font_family}"`, fontSize: '17px', color: st.color });
-    if (st.box) Object.assign(sample.style, { background: st.outline_color, padding: '2px 6px' });
-    else { sample.style.webkitTextStroke = `3px ${st.outline_color}`; sample.style.paintOrder = 'stroke fill'; }
+    if (st.glow_color) {
+      // halo glow ala preset CapCut (Putih Glow / Neon Cyan)
+      sample.style.textShadow = `0 0 4px ${st.glow_color}, 0 0 8px ${st.glow_color}`;
+    }
+    if (st.box) {
+      // template 'berita' = kotak hitam semi-transparan (sama dgn BorderStyle 3 backend)
+      const bg = st.template === 'berita' ? 'rgba(0,0,0,.78)' : st.outline_color;
+      Object.assign(sample.style, { background: bg, padding: '2px 6px', borderRadius: '4px' });
+    } else {
+      sample.style.webkitTextStroke = `3px ${st.outline_color}`;
+      sample.style.paintOrder = 'stroke fill';
+    }
   }
   return el('button', { class: on ? 'on' : '', role: 'radio', 'aria-checked': String(on), onclick: onPick },
     sample, el('span', { class: 'nm' }, st.name));

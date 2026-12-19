@@ -118,6 +118,11 @@ def _migrate(c):
     cstyle_cols = {r[1] for r in c.execute("PRAGMA table_info(caption_styles)")}
     if "template" not in cstyle_cols:
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
+    for col, ddl in (("glow_color", "TEXT NOT NULL DEFAULT ''"),
+                     ("glow_px", "INTEGER NOT NULL DEFAULT 0"),
+                     ("allow_box", "INTEGER NOT NULL DEFAULT 0")):
+        if col not in cstyle_cols:
+            c.execute(f"ALTER TABLE caption_styles ADD COLUMN {col} {ddl}")
     # frame_templates: penanda template bawaan
     try:
         ft_cols = {r[1] for r in c.execute("PRAGMA table_info(frame_templates)")}

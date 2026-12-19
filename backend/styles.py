@@ -107,15 +107,36 @@ BUILTIN = [
     {"id": "builtin-miringklasik", "name": "Miring Klasik", "font_family": "Poppins SemiBold", "font_size": 84,
      "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 3,
      "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": "thin"},
+    # Preset gaya CapCut — glow & box memakai field opsional glow_*/allow_box
+    {"id": "builtin-hormozi", "name": "Hormozi Kuning", "font_family": "Montserrat ExtraBold", "font_size": 100,
+     "color": "#FFE600", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 9,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.72, "template": "pop"},
+    {"id": "builtin-glowputih", "name": "Putih Glow", "font_family": "Poppins ExtraBold", "font_size": 90,
+     "color": "#FFFFFF", "highlight_color": "#9FC8FF", "outline_color": "#0A1A33", "outline_px": 3,
+     "bold": 1, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.68, "template": "",
+     "glow_color": "#7FB8FF", "glow_px": 14},
+    {"id": "builtin-comic", "name": "Comic Bounce", "font_family": "Bangers", "font_size": 104,
+     "color": "#FFB300", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 8,
+     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "comic"},
+    {"id": "builtin-neon", "name": "Neon Cyan", "font_family": "Poppins ExtraBold", "font_size": 98,
+     "color": "#FFFFFF", "highlight_color": "#00F2FF", "outline_color": "#000000", "outline_px": 2,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.70, "template": "",
+     "glow_color": "#00F2FF", "glow_px": 16},
+    {"id": "builtin-boxminimal", "name": "Box Minimal", "font_family": "Poppins SemiBold", "font_size": 76,
+     "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 10,
+     "bold": 0, "uppercase": 0, "box": 1, "allow_box": 1, "words_per_line": 4, "position_y": 0.74,
+     "template": "berita"},
 ]
 
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
           "bold", "uppercase", "box", "words_per_line", "position_y", "template",
-          "letter_spacing", "strip_punct", "emphasis_words", "emphasis_color"]
+          "letter_spacing", "strip_punct", "emphasis_words", "emphasis_color",
+          "glow_color", "glow_px", "allow_box"]
 
 # Default untuk field baru — preset lama di BUILTIN tidak menuliskannya.
 _FIELD_DEFAULTS = {"letter_spacing": 0, "strip_punct": 0,
-                   "emphasis_words": "", "emphasis_color": "#FFD500"}
+                   "emphasis_words": "", "emphasis_color": "#FFD500",
+                   "glow_color": "", "glow_px": 0, "allow_box": 0}
 
 # 16 preset lama: tetap di database & kode (sesi lama tidak rusak),
 # disembunyikan dari daftar pilihan.
@@ -137,6 +158,8 @@ FONT_FILES = {
     "Bebas Neue": "BebasNeue-Regular.ttf",
     "Archivo Black": "ArchivoBlack-Regular.ttf",
     "Inter": "Inter-ExtraBold.ttf",
+    "Montserrat ExtraBold": "Montserrat-ExtraBold.ttf",
+    "Bangers": "Bangers-Regular.ttf",
 }
 
 

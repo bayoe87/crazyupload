@@ -73,6 +73,8 @@ _VERBATIM_STYLE_IDS = {
     "builtin-neonpop", "builtin-api", "builtin-slidemasuk", "builtin-naikhalus",
     "builtin-ungupop", "builtin-karaokelive", "builtin-hollowglow",
     "builtin-comicstrip", "builtin-miringklasik",
+    "builtin-hormozi", "builtin-glowputih", "builtin-comic",
+    "builtin-neon", "builtin-boxminimal",
 }
 
 
