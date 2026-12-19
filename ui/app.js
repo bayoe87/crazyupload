@@ -1738,12 +1738,11 @@ function cutSelectSlot(slot) {
         k.style.opacity = '1';
         s._cf = big;
       } else {
-        const a = Math.min(Math.abs(d), 3);
-        const sc = Math.max(.5, 1 - a * .16);
-        k.style.transform = `scale(${sc}) rotateY(${-Math.sign(d) * Math.min(Math.abs(d), 2) * 15}deg)`;
-        k.style.zIndex = String(5 - a);
-        k.style.opacity = a >= 3 ? '.45' : '.7';
-        if (s) s._cf = sc;
+        // Cover flow non-aktif: lebih kecil + transparan + miring ke dalam.
+        k.style.transform = `scale(.8) rotateY(${-Math.sign(d) * 25}deg)`;
+        k.style.zIndex = '4';
+        k.style.opacity = '.6';
+        s._cf = .8;
       }
     });
   }
