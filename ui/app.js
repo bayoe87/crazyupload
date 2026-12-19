@@ -1707,6 +1707,7 @@ function cutSelectSlot(slot) {
   CUT_PLAYER = slot.ctrl;
   CUT_SLOTS.forEach((s) => {
     s.frame.style.borderColor = s === slot ? 'var(--accent)' : 'transparent';
+    s.el.classList.toggle('sel', s === slot); // video terpilih membesar, lainnya mengecil
   });
   slot.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   cutSyncToUrl(slot.vid);
@@ -1743,7 +1744,7 @@ function cutVideoCtrl(slot, v) {
 }
 
 function cutMakeSlot(link, vid, idx) {
-  const elx = el('div', { class: 'cut-slot', style: 'flex:0 0 300px;min-width:300px;cursor:pointer' });
+  const elx = el('div', { class: 'cut-slot', 'data-vid': vid });
   const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent;position:relative' });
   const label = el('div', { class: 'hint', style: 'margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
     `Video ${idx + 1}`);
