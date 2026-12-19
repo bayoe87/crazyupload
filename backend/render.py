@@ -688,12 +688,16 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, vbottom=None):
                 break
             tsize = int(tsize * 0.9)
         fx = opts.get("fx")
+        cs = opts.get("capcut")
         base = {"text": box["title"], "x": W // 2,
                 "y": box["box_top"] + box["box_h"] // 2, "an": 5,
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
-        items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
-                                 light_bg=True)
+        if isinstance(cs, dict) and cs:
+            items.append(_capcut_title_item(base, cs))
+        else:
+            items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
+                                     light_bg=True)
     # semua nama channel: putih semibold di dalam kartu gelap
     # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
     for cd in _chan_cards(opts, W, H, 1080, 1920, mode="uni", vbottom=vbottom):
@@ -806,6 +810,43 @@ def _split_two(txt: str) -> tuple[str, str]:
         return txt or "", ""
     half = (len(words) + 1) // 2
     return " ".join(words[:half]), " ".join(words[half:])
+
+
+def _capcut_title_item(item: dict, cs: dict) -> dict:
+    """Item judul bergaya CapCut (effectStyle.json): fill solid, stroke tebal,
+    shadow berwarna — dipetakan ke tag ASS. cs = params dari capcut.list_styles.
+    """
+    tags = item.get("tags") or ""
+    mf = re.search(r"\\fn([^&]+)", tags)
+    ms = re.search(r"\\fs(\d+)", tags)
+    fs = int(ms.group(1)) if ms else 60
+    font = (cs.get("font") or (mf.group(1).strip() if mf else "")).strip()[:60]
+    t = (f"\\fn{font}" if font else "") + f"&\\fs{fs}"
+    t += f"\\1c{ass_color(cs.get('fill') or '#FFFFFF')}"
+    try:
+        sw = float(cs.get("stroke_w") or 0)
+    except (TypeError, ValueError):
+        sw = 0.0
+    if sw > 0 and cs.get("stroke"):
+        bord = max(1, min(int(fs * 0.4), int(round(fs * sw * 0.5))))
+        t += f"&\\3c{ass_color(cs['stroke'])}&\\bord{bord}&\\shad0"
+    else:
+        t += "&\\bord0&\\shad0"
+    sh = cs.get("shadow") or {}
+    try:
+        dist = float(sh.get("dist") or 0)
+    except (TypeError, ValueError):
+        dist = 0.0
+    if sh.get("color") and dist > 0:
+        px = max(1, int(round(fs * dist * 0.04)))
+        ang = math.radians(float(sh.get("angle") or 0))
+        xsh = int(round(px * math.sin(ang)))
+        ysh = int(round(-px * math.cos(ang)))
+        t += (f"&\\4c{ass_color(sh['color'])}&\\shad{px}"
+              f"&\\xshad{xsh}&\\yshad{ysh}")
+    return {"text": item.get("text"), "x": item.get("x"), "y": item.get("y"),
+            "an": item.get("an", 5),
+            "style": item.get("style", "BrandTitle"), "tags": t}
 
 
 def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = None,
@@ -1239,7 +1280,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord{max(3, int(6 * fy))}"
                         f"&\\shad{max(2, int(3 * fy))}&\\fs{tsize}"}
-        items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
+        cs = opts.get("capcut")
+        if isinstance(cs, dict) and cs:
+            items.append(_capcut_title_item(base, cs))
+        else:
+            items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
     # semua nama channel: putih solid di atas strip gelap tipis (BorderStyle 3)
     # agar tetap terbaca di atas background terang; kartu + logo = overlay PNG
     strip_def = ("Style: BrandStrip,Poppins ExtraBold,40,&H00FFFFFF,&H00FFFFFF,"

@@ -34,6 +34,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 
 import config  # noqa: E402
+import capcut  # noqa: E402
 import ytdlp_update  # noqa: E402
 
 ytdlp_update.activate()  # harus sebelum yt_dlp di-import di mana pun
@@ -2590,6 +2591,28 @@ def font_file(name: str):
     if name not in styles.FONT_FILES.values():
         raise HTTPException(404, "font tidak ada")
     return FileResponse(config.FONTS / name, media_type="font/ttf")
+
+
+@app.get("/api/capcut/styles")
+def capcut_styles():
+    """Katalog template teks CapCut yang sudah diimpor (auto-scan saat pertama)."""
+    if not capcut.STYLE_DIR.is_dir() or not any(capcut.STYLE_DIR.iterdir()):
+        capcut.scan_and_import()
+    return {"styles": capcut.list_styles()}
+
+
+@app.get("/api/capcut/cover/{sid}")
+def capcut_cover(sid: str):
+    p = (capcut.STYLE_DIR / sid / "cover.png").resolve()
+    if capcut.STYLE_DIR.resolve() not in p.parents or not p.is_file():
+        raise HTTPException(404, "cover tidak ada")
+    return FileResponse(p, media_type="image/png")
+
+
+@app.post("/api/capcut/import")
+def capcut_import():
+    """Pindai ulang cache CapCut PC (font & gaya teks terbaru)."""
+    return capcut.scan_and_import()
 
 
 @app.get("/sessions/{sid}/source")

@@ -3525,7 +3525,11 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   box-shadow: 0 18px 60px rgba(0,0,0,.6);
 }
 .ez-fxpop-title { color: #fff; font-weight: 700; font-size: 15px; margin-bottom: 12px; text-align: center; }
-.ez-fxpop-grid { max-height: 62vh; grid-template-columns: repeat(4, 1fr); }
+.ez-fxpop-title2 { margin-top: 16px; }
+.ez-fxpop-grid { max-height: 46vh; grid-template-columns: repeat(4, 1fr); }
+.ez-fxpop-grid .fx-card img { width: 100%; aspect-ratio: 16/10; object-fit: cover; border-radius: 6px; display: block; }
+.ez-fxpop-grid .fx-card .fx-thumb { font-size: 15px; }
+.ez-fxpop-empty { color: var(--faint); font-size: 11px; text-align: center; padding: 10px; }
 .ez-mid {
   flex: none; margin-top: 16px; padding: 10px 12px 10px;
   border: 1px solid rgba(255,255,255,0.07); border-radius: 12px;

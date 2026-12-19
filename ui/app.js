@@ -2018,6 +2018,7 @@ const EDT = {
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
   genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal',
+  ccStyles: [], ccLoaded: false,
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
   chanOff: {},
@@ -2448,7 +2449,15 @@ async function edtLoadPreviewVideo() {
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!off.length) delete fo[fmt].channels_off;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
-    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
+    {
+      const _fxv = String(EDT.titleFx || 'normal');
+      if (_fxv !== 'normal' && !_fxv.startsWith('cc:')) { fo[fmt].fx = _fxv; delete fo[fmt].capcut; }
+      else {
+        delete fo[fmt].fx;
+        const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
+        if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
+      }
+    }
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     const cdur = edtClipDurS(c);
     const pvStyleId = await edtResolveStyleId().catch(() => null);
@@ -2568,14 +2577,33 @@ $('edt-gameswap').addEventListener('change', () => { EDT.gameSwap = $('edt-games
     edtPreviewSync();
     scheduleEditSave();
   }); }
-// Template judul: 17 preset (normal + 16 fx) — sinkron dgn backend _fx_title_items.
-// Popup berisi preview visual tiap gaya (markup .tf sama dgn editor Template Universal).
+// Template judul: 17 preset (normal + 16 fx) + template CapCut — sinkron dgn
+// backend _fx_title_items / capcut.py. Popup berisi preview visual tiap gaya.
+function edtCcParams(sid) {
+  const s = (EDT.ccStyles || []).find((x) => x.id === sid);
+  return s ? s.params : null;
+}
 function edtFxName(id) {
+  if (typeof id === 'string' && id.startsWith('cc:')) {
+    const s = (EDT.ccStyles || []).find((x) => `cc:${x.id}` === id);
+    return s ? s.name : 'CapCut';
+  }
   const f = (typeof UNI_FX !== 'undefined') ? UNI_FX.find(([k]) => k === id) : null;
   return f ? f[1] : 'Normal';
 }
+async function edtCcLoad() {
+  if (EDT.ccLoaded) return;
+  EDT.ccLoaded = true;
+  try {
+    const r = await api('/api/capcut/styles');
+    EDT.ccStyles = r.styles || [];
+  } catch { EDT.ccStyles = []; }
+  edtFxSync();
+  edtThDraw();
+}
 function edtFxSync() {
   const grid = $('edt-fx-grid');
+  const cc = $('edt-cc-grid');
   const btn = $('edt-title-fx-btn');
   if (grid && typeof UNI_FX !== 'undefined' && !grid.children.length) {
     for (const [id, name, sample] of UNI_FX) {
@@ -2595,17 +2623,69 @@ function edtFxSync() {
       grid.append(b);
     }
   }
+  // section CapCut: kartu berisi cover_icon.png asli dari CapCut
+  if (cc && !cc.dataset.built) {
+    cc.dataset.built = '1';
+    if (!EDT.ccStyles.length) {
+      cc.append(el('div', { class: 'ez-fxpop-empty' },
+        'Belum ada template CapCut — install CapCut PC & pakai text style, lalu klik ⟳'));
+    }
+    const rescan = el('button', { class: 'ghost sm', type: 'button',
+      title: 'Pindai ulang cache CapCut PC' }, '⟳ Impor ulang');
+    rescan.onclick = async () => {
+      rescan.disabled = true;
+      try { await api('/api/capcut/import', { method: 'POST' }); } catch { /* abaikan */ }
+      EDT.ccLoaded = false;
+      await edtCcLoad();
+      rescan.disabled = false;
+    };
+    cc.append(rescan);
+  }
+  if (cc && EDT.ccStyles.length) {
+    // render ulang hanya bila jumlah berubah (cover sudah ada)
+    const want = EDT.ccStyles.length;
+    const cards = cc.querySelectorAll('.fx-card');
+    if (cards.length !== want) {
+      cc.querySelectorAll('.fx-card,.ez-fxpop-empty').forEach((n) => n.remove());
+      for (const s of EDT.ccStyles) {
+        const fid = `cc:${s.id}`;
+        const b = el('button', { class: 'fx-card', type: 'button', role: 'radio',
+          'aria-checked': 'false', title: s.name, 'data-fx': fid },
+          el('span', { class: 'fx-thumb' },
+            s.cover ? el('img', { src: media(s.cover), alt: s.name }) : s.name),
+          el('span', {}, s.name));
+        b.onclick = () => {
+          EDT.titleFx = fid;
+          edtThDraw();
+          edtPreviewSync();
+          scheduleEditSave();
+          edtFxSync();
+          edtFxPop(false);
+        };
+        cc.append(b);
+      }
+    }
+  }
+  const cur = EDT.titleFx || 'normal';
   if (grid) [...grid.children].forEach((c) => {
-    const on = c.dataset.fx === (EDT.titleFx || 'normal');
+    if (!c.dataset.fx) return;
+    const on = c.dataset.fx === cur && !cur.startsWith('cc:');
     c.classList.toggle('on', on);
     c.setAttribute('aria-checked', String(on));
   });
-  if (btn) btn.textContent = `${edtFxName(EDT.titleFx)} ▾`;
+  if (cc) [...cc.children].forEach((c) => {
+    if (!c.dataset.fx) return;
+    const on = c.dataset.fx === cur;
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-checked', String(on));
+  });
+  if (btn) btn.textContent = `${edtFxName(cur)} ▾`;
 }
 function edtFxPop(open) {
   const p = $('edt-fx-pop');
   if (!p) return;
   p.classList.toggle('hidden', !open);
+  if (open) edtCcLoad();
 }
 { const fx = $('edt-title-fx-btn');
   if (fx) fx.addEventListener('click', () => { edtFxSync(); edtFxPop(true); }); }
@@ -3111,6 +3191,7 @@ function edtControlsSync() {
   const ton = $('edt-title-on');
   if (ton) ton.checked = EDT.titleOn !== false;
   edtFxSync();
+  edtCcLoad();
   const pp = $('edt-people');
   if (pp) [...pp.children].forEach((x) => {
     const on = +x.dataset.v === EDT.people;
@@ -3223,7 +3304,53 @@ function edtThTitle() {
 // Gaya template judul kanvas — padanan visual dari _fx_title_items (backend/render.py).
 // fx 'normal' mempertahankan gaya gradasi bawaan thumbnail.
 const EDT_FX_COL = { yel: '#FACC15', red: '#E51914', gold: '#FFD700', gray: '#808080' };
+// Gaya CapCut (effectStyle.json): fill + stroke + shadow — padanan _capcut_title_item.
+function edtThTitleCc(ctx, lines, size, cx, cy, cp) {
+  ensureFont('Poppins');
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  const fs = size;
+  const lh = fs * 1.15;
+  ctx.font = `800 ${Math.round(fs)}px "Poppins", sans-serif`;
+  const H = lines.length * lh;
+  const y0 = cy - H / 2 + lh / 2;
+  // shadow (angle derajat, dist relatif — skala sama dgn backend *0.04)
+  const sh = cp.shadow;
+  if (sh && sh.color && (sh.dist || 0) > 0) {
+    const px = Math.max(1, Math.round(fs * sh.dist * 0.04));
+    const a = (sh.angle || 0) * Math.PI / 180;
+    ctx.shadowColor = sh.color;
+    ctx.shadowBlur = px * 0.6;
+    ctx.shadowOffsetX = Math.round(px * Math.sin(a));
+    ctx.shadowOffsetY = Math.round(-px * Math.cos(a));
+  }
+  // fill: gradasi fill→fill2 vertikal bila ada, else solid
+  const fill = cp.fill || '#FFFFFF';
+  let fstyle = fill;
+  if (cp.fill2) {
+    const g = ctx.createLinearGradient(0, cy - H / 2, 0, cy + H / 2);
+    g.addColorStop(0, fill); g.addColorStop(1, cp.fill2);
+    fstyle = g;
+  }
+  const sw = parseFloat(cp.stroke_w || 0);
+  const stroke = sw > 0 ? (cp.stroke || null) : null;
+  const lw = stroke ? Math.max(1, Math.min(fs * 0.4, Math.round(fs * sw * 0.5))) : 0;
+  lines.forEach((l, i) => {
+    const y = y0 + i * lh;
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeText(l, cx, y); }
+    ctx.fillStyle = fstyle;
+    ctx.fillText(l, cx, y);
+  });
+  ctx.restore();
+}
 function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
+  if (typeof fx === 'string' && fx.startsWith('cc:')) {
+    const cp = edtCcParams(fx.slice(3));
+    if (cp) { edtThTitleCc(ctx, lines, size, cx, cy, cp); return; }
+    fx = 'normal';
+  }
   const valid = (typeof UNI_FX !== 'undefined') && UNI_FX.some(([id]) => id === fx);
   fx = valid ? fx : 'normal';
   const { yel, red, gray } = EDT_FX_COL;
@@ -4249,7 +4376,15 @@ async function edtRenderCombined() {
     if (!Object.keys(ch).length) delete fo[fmt].channels;
     if (!choff.length) delete fo[fmt].channels_off;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
-    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
+    {
+      const _fxv = String(EDT.titleFx || 'normal');
+      if (_fxv !== 'normal' && !_fxv.startsWith('cc:')) { fo[fmt].fx = _fxv; delete fo[fmt].capcut; }
+      else {
+        delete fo[fmt].fx;
+        const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
+        if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
+      }
+    }
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
     const hookSec = hasThumb ? (Number(EDT.hookSec) > 0 ? Number(EDT.hookSec) : 1.5) : 0;
@@ -4538,7 +4673,15 @@ async function edtSave(render) {
     edtFoApplyLogo(cur);
     fo[fmt] = cur;
     if (EDT.titleOn === false) fo[fmt].title_off = true; else delete fo[fmt].title_off;
-    if (EDT.titleFx && EDT.titleFx !== 'normal') fo[fmt].fx = EDT.titleFx; else delete fo[fmt].fx;
+    {
+      const _fxv = String(EDT.titleFx || 'normal');
+      if (_fxv !== 'normal' && !_fxv.startsWith('cc:')) { fo[fmt].fx = _fxv; delete fo[fmt].capcut; }
+      else {
+        delete fo[fmt].fx;
+        const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
+        if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
+      }
+    }
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
     if (fmt === 'gaming916') {
