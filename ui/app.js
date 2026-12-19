@@ -2771,10 +2771,32 @@ function edtFxPop(open) {
   const p = $('edt-fx-pop');
   if (!p) return;
   p.classList.toggle('hidden', !open);
-  if (open) edtCcLoad();
+  if (open) {
+    edtCcLoad();
+    // buka di tab sesuai pilihan aktif: gaya CapCut -> tab CapCut
+    edtFxTab(String(EDT.titleFx || '').startsWith('cc:') ? 'cc' : 'fx');
+  }
 }
 { const fx = $('edt-title-fx-btn');
   if (fx) fx.addEventListener('click', () => { edtFxSync(); edtFxPop(true); }); }
+function edtFxTab(name) {
+  const p = $('edt-fx-pop');
+  if (!p) return;
+  p.querySelectorAll('.ez-fxpop-tab').forEach((t) => {
+    const on = t.dataset.tab === name;
+    t.classList.toggle('on', on);
+    t.setAttribute('aria-selected', String(on));
+  });
+  const show = { fx: 'edt-fx-grid', cc: 'edt-cc-grid', anim: 'edt-anim-grid' }[name] || 'edt-fx-grid';
+  ['edt-fx-grid', 'edt-cc-grid', 'edt-anim-grid'].forEach((id) => {
+    const g = $(id);
+    if (g) g.classList.toggle('hidden', id !== show);
+  });
+}
+{ const tp = $('edt-fx-pop');
+  if (tp) tp.querySelectorAll('.ez-fxpop-tab').forEach((t) => {
+    t.addEventListener('click', () => edtFxTab(t.dataset.tab));
+  }); }
 { const px = $('edt-fx-pop-x');
   if (px) px.addEventListener('click', () => edtFxPop(false)); }
 { const pp = $('edt-fx-pop');
