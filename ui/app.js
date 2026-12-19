@@ -1488,8 +1488,10 @@ cutSyncChip();
 // Embed via youtube-nocookie + postMessage API — youtube.com/embed dari
 // Electron sering kena dinding "auth" (Sign in to confirm you're not a bot),
 // sedangkan domain nocookie umumnya tetap bisa memutar tanpa login.
-let CUT_PLAYER = null;
+let CUT_PLAYER = null;      // ctrl slot yang sedang dipilih
 let CUT_TEMP_START = null;
+let CUT_SLOTS = [];         // semua slot video (persist antar buka modal)
+let CUT_SEL = -1;
 let _ytMsgBound = false;
 
 const YT_ORIGIN = 'https://www.youtube-nocookie.com';
@@ -1498,8 +1500,9 @@ function ytBindMsg() {
   if (_ytMsgBound) return;
   _ytMsgBound = true;
   window.addEventListener('message', (ev) => {
-    const p = CUT_PLAYER;
-    if (!p || !p._win || ev.source !== p._win) return;
+    const slot = CUT_SLOTS.find((s) => s.ctrl && s.ctrl._win && ev.source === s.ctrl._win);
+    if (!slot) return;
+    const p = slot.ctrl;
     let d;
     try { d = JSON.parse(ev.data); } catch { return; }
     if (d.event !== 'infoDelivery' || !d.info) return;
@@ -1508,19 +1511,19 @@ function ytBindMsg() {
     if (typeof i.playerState === 'number') p._st = i.playerState;
     if (typeof i.duration === 'number' && i.duration > 0) {
       p._dur = i.duration;
-      clearTimeout(p._fbT);
+      clearTimeout(slot.fbT);
     }
-    if (typeof i.playbackQuality === 'undefined' && i.errorCode != null) {
-      const codes = { 2: 'Video tidak ditemukan / dihapus', 5: 'Error player',
-        100: 'Video tidak ditemukan atau dihapus', 101: 'Pemilik video melarang embed',
-        150: 'Pemilik video melarang embed' };
-      cutMarkStatus(codes[i.errorCode] || `Video error (kode ${i.errorCode}) — coba video YouTube lain atau isi manual.`);
+    if (i.errorCode != null) {
+      const codes = { 2: 'tidak ditemukan', 5: 'error player',
+        100: 'tidak ditemukan', 101: 'embed dilarang', 150: 'embed dilarang' };
+      slot.dead = true;
+      slot.label.textContent = `Video ${slot.idx + 1} — ${codes[i.errorCode] || `error ${i.errorCode}`}`;
+      if (CUT_PLAYER === p) cutMarkStatus(`Video ${slot.idx + 1}: ${codes[i.errorCode] || `error ${i.errorCode}`} — coba video lain atau preview lokal.`);
     }
   });
 }
 
-function ytCmd(func, args) {
-  const p = CUT_PLAYER;
+function ytPost(p, func, args) {
   if (!p || !p._win) return;
   try {
     p._win.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), YT_ORIGIN);
@@ -1532,106 +1535,149 @@ function cutMarkStatus(t) {
   if (el) el.textContent = t || '';
 }
 
+function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }
+
+function cutSelectSlot(slot) {
+  CUT_SEL = CUT_SLOTS.indexOf(slot);
+  CUT_PLAYER = slot.ctrl;
+  CUT_SLOTS.forEach((s) => {
+    s.frame.style.borderColor = s === slot ? 'var(--accent)' : 'transparent';
+  });
+  slot.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  cutMarkStatus(`Video ${slot.idx + 1} dipilih — Tandai Awal (Q) / Akhir (W).`);
+  if (slot.dead && !slot._fbusy) cutSlotFallback(slot);
+}
+
+function cutIframeCtrl(slot, f) {
+  return {
+    _vid: slot.vid, _win: f.contentWindow, _t: 0, _st: -1, _dur: 0,
+    getCurrentTime() { return this._t; },
+    getPlayerState() { return this._st; },
+    getDuration() { return this._dur; },
+    playVideo() { ytPost(this, 'playVideo'); },
+    pauseVideo() { ytPost(this, 'pauseVideo'); },
+    loadVideoById() { /* slot terikat per-video — tidak dipakai */ },
+  };
+}
+
+function cutVideoCtrl(slot, v) {
+  return {
+    _vid: slot.vid, _win: null, _t: 0, _st: -1, _dur: 0,
+    getCurrentTime() { return v.currentTime || 0; },
+    getPlayerState() { return v.ended ? 0 : (v.paused ? 2 : 1); },
+    getDuration() { return v.duration || 0; },
+    playVideo() { v.play().catch(() => {}); },
+    pauseVideo() { v.pause(); },
+    loadVideoById() { /* abaikan */ },
+  };
+}
+
+function cutMakeSlot(link, vid, idx) {
+  const elx = el('div', { class: 'cut-slot', style: 'flex:0 0 300px;min-width:300px;cursor:pointer' });
+  const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent' });
+  const label = el('div', { class: 'hint', style: 'margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
+    `Video ${idx + 1}`);
+  elx.append(frame, label);
+  const slot = { vid, link, el: elx, frame, label, ctrl: null, fbT: null, dead: false, _fbusy: false, idx };
+  elx.onclick = () => cutSelectSlot(slot);
+  const f = document.createElement('iframe');
+  f.style.cssText = 'width:100%;height:100%;border:0;display:block';
+  f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+  f.setAttribute('allowfullscreen', '');
+  f.src = `${YT_ORIGIN}/embed/${vid}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
+    + '&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0';
+  frame.appendChild(f);
+  slot.ctrl = cutIframeCtrl(slot, f);
+  // Embed sering diblokir YouTube — 10 dtk tanpa durasi -> tandai dead;
+  // preview lokal diunduh saat slot dipilih (hemat bandwidth).
+  slot.fbT = setTimeout(() => {
+    if (slot.ctrl._dur <= 0 && !slot._fbusy) {
+      slot.dead = true;
+      slot.label.textContent = `Video ${idx + 1} — embed diblokir`;
+      const sel = cutSelSlot();
+      if (sel === slot) cutSlotFallback(slot);
+    }
+  }, 10000);
+  return slot;
+}
+
+// Fallback per-slot: ganti iframe dengan <video> mp4 lokal (<=360p, cache
+// backend per video). Antarmuka ctrl tetap sama sehingga marker In/Out jalan.
+async function cutSlotFallback(slot) {
+  if (!slot || slot.ctrl._dur > 0 || slot._fbusy) return;
+  slot._fbusy = true;
+  clearTimeout(slot.fbT);
+  slot.label.textContent = `Video ${slot.idx + 1} — mengunduh preview…`;
+  try {
+    const r = await api(`/yt-preview?url=${encodeURIComponent(slot.link)}`);
+    if (!CUT_SLOTS.includes(slot)) { slot._fbusy = false; return; }
+    slot.frame.innerHTML = '';
+    const v = document.createElement('video');
+    v.controls = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.style.cssText = 'width:100%;height:100%;background:#000;display:block';
+    v.src = media(r.url);
+    slot.frame.appendChild(v);
+    slot.ctrl = cutVideoCtrl(slot, v);
+    const wasSel = cutSelSlot() === slot;
+    if (wasSel) CUT_PLAYER = slot.ctrl;
+    v.addEventListener('loadedmetadata', () => {
+      slot.ctrl._dur = v.duration || 0;
+      slot.label.textContent = `Video ${slot.idx + 1} · ${fmtTc(v.duration || 0)} · lokal`;
+    });
+    if (wasSel) cutMarkStatus('Preview lokal siap — Tandai Awal (Q) / Akhir (W) aktif.');
+  } catch (e) {
+    slot.dead = true;
+    slot.label.textContent = `Video ${slot.idx + 1} — preview gagal`;
+    if (cutSelSlot() === slot) {
+      cutMarkStatus(`Preview lokal gagal: ${e.message || e} — isi kolom manual seperti biasa.`);
+    }
+  }
+  slot._fbusy = false;
+}
+
 function cutPlayerSetup() {
   const wrap = $('cut-player-wrap');
   const np = $('cut-noplayer');
-  const box = $('cut-player');
-  if (!wrap || !box) return;
-  const link = (parseUrlLines()[0] || '');
-  const vid = ytVideoId(link);
-  if (!vid) {
+  const strip = $('cut-player-strip');
+  if (!wrap || !strip) return;
+  const links = parseUrlLines()
+    .map((l) => ({ link: l, vid: ytVideoId(l) }))
+    .filter((x) => x.vid)
+    .slice(0, 10);
+  if (!links.length) {
     wrap.classList.add('hidden');
+    CUT_SLOTS = [];
+    CUT_SEL = -1;
+    CUT_PLAYER = null;
     if (np) {
       np.classList.remove('hidden');
-      np.textContent = link
+      np.textContent = parseUrlLines().length
         ? 'Marker streaming hanya untuk link YouTube — isi kolom manual seperti biasa.'
-        : 'Tempel link YouTube untuk memakai marker In/Out streaming.';
+        : 'Tempel link YouTube (bisa lebih dari satu) untuk memakai marker In/Out streaming.';
     }
     return;
   }
   if (np) np.classList.add('hidden');
   wrap.classList.remove('hidden');
   ytBindMsg();
-  const src = `${YT_ORIGIN}/embed/${vid}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
-    + '&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0';
-  if (!CUT_PLAYER || CUT_PLAYER._vid !== vid) {
-    box.innerHTML = '';
-    const f = document.createElement('iframe');
-    f.id = 'cut-player-frame';
-    f.style.cssText = 'width:100%;aspect-ratio:16/9;border:0;background:#000;display:block';
-    f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-    f.setAttribute('allowfullscreen', '');
-    f.src = src;
-    box.appendChild(f);
-    CUT_PLAYER = {
-      _vid: vid, _win: f.contentWindow, _t: 0, _st: -1, _dur: 0,
-      getCurrentTime() { return this._t; },
-      getPlayerState() { return this._st; },
-      getDuration() { return this._dur; },
-      playVideo() { ytCmd('playVideo'); },
-      pauseVideo() { ytCmd('pauseVideo'); },
-      loadVideoById(v) {
-        if (v === this._vid) return;
-        this._vid = v; this._t = 0; this._st = -1; this._dur = 0;
-        const nf = document.createElement('iframe');
-        nf.id = 'cut-player-frame';
-        nf.style.cssText = f.style.cssText;
-        nf.setAttribute('allow', f.getAttribute('allow'));
-        nf.setAttribute('allowfullscreen', '');
-        nf.src = `${YT_ORIGIN}/embed/${v}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&rel=0&modestbranding=1&playsinline=1`;
-        box.innerHTML = '';
-        box.appendChild(nf);
-        this._win = nf.contentWindow;
-        clearTimeout(this._fbT);
-        this._fbT = setTimeout(() => { if (CUT_PLAYER === this) cutYtFallback(); }, 10000);
-      },
-    };
-    // Embed YouTube kerap diblokir (dinding auth bot) — setelah 10 dtk tanpa
-    // durasi, fallback ke preview mp4 lokal hasil yt-dlp.
-    CUT_PLAYER._fbT = setTimeout(() => {
-      if (CUT_PLAYER && CUT_PLAYER._dur <= 0) cutYtFallback();
-    }, 10000);
-  }
-}
-
-// Fallback: ganti iframe embed dengan <video> mp4 lokal (<=360p, di-cache
-// backend). Antarmuka CUT_PLAYER tetap sama sehingga marker In/Out jalan.
-async function cutYtFallback() {
-  const p = CUT_PLAYER;
-  if (!p || p._dur > 0) return;
-  const link = parseUrlLines()[0] || '';
-  const box = $('cut-player');
-  if (!box) return;
-  cutMarkStatus('Embed diblokir YouTube — mengunduh preview ringan…');
-  try {
-    const r = await api(`/yt-preview?url=${encodeURIComponent(link)}`);
-    if (CUT_PLAYER !== p) return; // pengguna sudah ganti video
-    box.innerHTML = '';
-    const v = document.createElement('video');
-    v.id = 'cut-player-frame';
-    v.controls = true;
-    v.playsInline = true;
-    v.preload = 'auto';
-    v.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;display:block';
-    v.src = media(r.url);
-    box.appendChild(v);
-    CUT_PLAYER = {
-      _vid: p._vid, _win: null, _t: 0, _st: -1, _dur: 0,
-      getCurrentTime() { return v.currentTime || 0; },
-      getPlayerState() {
-        if (v.ended) return 0;
-        return v.paused ? 2 : 1;
-      },
-      getDuration() { return v.duration || 0; },
-      playVideo() { v.play().catch(() => {}); },
-      pauseVideo() { v.pause(); },
-      loadVideoById() { /* abaikan — buka ulang modal untuk video lain */ },
-    };
-    v.addEventListener('loadedmetadata', () => { CUT_PLAYER._dur = v.duration || 0; });
-    cutMarkStatus('Preview lokal siap — Tandai Awal (Q) / Akhir (W) aktif.');
-  } catch (e) {
-    cutMarkStatus(`Preview lokal gagal: ${e.message || e} — isi kolom manual seperti biasa.`);
-  }
+  // Buang slot yang link-nya sudah tidak ada; sisanya dipakai ulang
+  // (memindah node iframe tidak me-reload player).
+  const wanted = new Set(links.map((x) => x.vid));
+  CUT_SLOTS = CUT_SLOTS.filter((s) => wanted.has(s.vid));
+  strip.innerHTML = '';
+  links.forEach((x, i) => {
+    let s = CUT_SLOTS.find((sl) => sl.vid === x.vid);
+    if (!s) s = cutMakeSlot(x.link, x.vid, i);
+    s.idx = i;
+    if (!s.dead) s.label.textContent = s.ctrl._win ? `Video ${i + 1}` : `Video ${i + 1} · lokal`;
+    strip.append(s.el);
+  });
+  // Pertahankan pilihan sebelumnya bila masih ada; default video pertama.
+  const prevVid = CUT_PLAYER && CUT_PLAYER._vid;
+  const target = CUT_SLOTS.find((s) => s.vid === prevVid) || CUT_SLOTS[0];
+  if (target) cutSelectSlot(target);
 }
 
 function cutMarkIn() {
