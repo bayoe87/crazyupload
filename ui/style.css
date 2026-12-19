@@ -1309,6 +1309,11 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-mk[data-k="A"] { background:#f87171; }
 #cut-modal .cut-mk.pend { box-shadow:0 0 0 2px #fff,0 0 8px rgba(255,255,255,.6); }
 #cut-modal .cut-mk:not(.pend) { opacity:.55; }
+/* Tombol zoom −/+ di ujung jalur timeline. */
+#cut-modal .cut-z { position:absolute;top:50%;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;background:#1b2436;color:#cbd5e1;border:1px solid #3b4a6b;font-size:11px;font-weight:700;line-height:1;cursor:pointer;z-index:3;padding:0;display:flex;align-items:center;justify-content:center; }
+#cut-modal .cut-z:hover { background:#31405e;color:#fff; }
+#cut-modal .cut-z[data-z="out"] { left:2px; }
+#cut-modal .cut-z[data-z="in"] { right:2px; }
 #cut-modal .cut-slot-del { background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;cursor:pointer; }
 #cut-modal .cut-slot-del:hover { background:#c0392b;border-color:#c0392b; }
 /* Cover flow: semua slot lebar tetap; posisi diatur transform 3D di JS. */

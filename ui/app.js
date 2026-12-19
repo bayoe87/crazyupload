@@ -1795,6 +1795,12 @@ function cutMakeSlot(link, vid, idx) {
     playVideo() {}, pauseVideo() {}, seek() {}, loadVideoById() {},
   };
   tl.title = 'Klik = seek • scroll = zoom • double-klik = reset zoom • geser M/A = atur posisi • klik M/A = putar';
+  // Tombol zoom di kedua ujung jalur: − kiri (perkecil), + kanan (perbesar).
+  const zl = el('button', { class: 'cut-z', 'data-z': 'out', type: 'button', title: 'Perkecil zoom (lihat lebih banyak)' }, '−');
+  const zr = el('button', { class: 'cut-z', 'data-z': 'in', type: 'button', title: 'Perbesar zoom (lebih detail)' }, '+');
+  zl.onclick = (ev) => { ev.stopPropagation(); const r = tl.getBoundingClientRect(); cutTlZoom(slot, r.left + r.width / 2, 1.55); };
+  zr.onclick = (ev) => { ev.stopPropagation(); const r = tl.getBoundingClientRect(); cutTlZoom(slot, r.left + r.width / 2, 0.65); };
+  tl.append(zl, zr);
   // Klik di area kosong timeline = seek video ke posisi itu.
   tl.addEventListener('click', (ev) => {
     if (ev.target !== tl || !slot.ctrl || typeof slot.ctrl.getDuration !== 'function') return;
