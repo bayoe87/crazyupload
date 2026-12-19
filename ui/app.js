@@ -1764,7 +1764,7 @@ function cutPlayerSetup() {
   strip.innerHTML = '';
   links.forEach((x, i) => {
     let s = CUT_SLOTS.find((sl) => sl.vid === x.vid);
-    if (!s) s = cutMakeSlot(x.link, x.vid, i);
+    if (!s) { s = cutMakeSlot(x.link, x.vid, i); CUT_SLOTS.push(s); }
     s.idx = i;
     if (!s.dead) s.label.textContent = s.ctrl._win ? `Video ${i + 1}` : `Video ${i + 1} · lokal`;
     strip.append(s.el);
