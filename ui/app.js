@@ -1420,7 +1420,12 @@ function cutRowset(key) {
       class: 'cut-rowset' + (CUT_CUR_URL === key ? ' active' : ''), 'data-key': key,
     });
     wrap.append(cutRowsHead());
-    for (let i = 0; i < CUT_ROWS; i++) wrap.append(cutNewCutRow(i));
+    // Dua kolom eksplisit: baris 1-5 kiri, 6-10 kanan — deterministic,
+    // tidak bergantung pada auto-placement grid.
+    const colL = el('div', { class: 'cut-col' });
+    const colR = el('div', { class: 'cut-col' });
+    for (let i = 0; i < CUT_ROWS; i++) (i < 5 ? colL : colR).append(cutNewCutRow(i));
+    wrap.append(colL, colR);
     $('cut-rows').append(wrap);
     rs = CUT_ROWSETS[key] = { el: wrap };
     cutRowsetFill(wrap, CUT_BY_URL[key] || []);

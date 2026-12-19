@@ -1296,11 +1296,10 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-card #cut-rows { max-width: 780px; padding-right: 4px; }
 #cut-modal .cut-rowset:not(.active) { display: none; }
 /* 10 baris potong dalam 2 kolom (1-5 kiri, 6-10 kanan) — lebih ringkas. */
-#cut-modal .cut-rowset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: dense; gap: 12px 24px; align-items: start; }
+#cut-modal .cut-rowset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 24px; align-items: start; }
 #cut-modal .cut-rowset > .row:not(.cut-row) { grid-column: 1 / -1; }
-#cut-modal .cut-rowset > .cut-row:nth-child(-n+6) { grid-column: 1; }
-#cut-modal .cut-rowset > .cut-row:nth-child(n+7) { grid-column: 2; }
-#cut-modal .cut-row { break-inside: avoid; flex-wrap: nowrap; gap: 6px; }
+#cut-modal .cut-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+#cut-modal .cut-row { flex: none; flex-wrap: nowrap; gap: 6px; }
 #cut-modal .cut-tab.on { border-color: var(--accent); color: var(--accent); }
 #cut-modal .cut-step { flex:none;width:24px;padding:2px 0;line-height:1;font-weight:700; }
 #cut-modal .cut-tl { position:relative;height:20px;margin-top:5px;background:#0b0f16;border:1px solid #26314a;border-radius:6px;cursor:pointer;touch-action:none; }
