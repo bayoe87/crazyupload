@@ -3535,7 +3535,7 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07);
   color: #fff; font-size: 13px;
 }
-.ez-fxpop-font select option { color: #111; }
+.ez-fxpop-font select option { color: #111; background: #fff; }
 .ez-fxpop-tabs {
   display: flex; gap: 6px; justify-content: center; margin-bottom: 12px;
 }
