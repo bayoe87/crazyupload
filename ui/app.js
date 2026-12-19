@@ -895,6 +895,21 @@ function toolStatusNode(st) {
   const headLabel = { download: 'Download Video', transcribe: 'Transkrip', moments: 'Deteksi Momen', full: 'Download Momen' }[st.kind] || st.kind;
   box.append(el('div', { class: 'tool-head' },
     `${headLabel} — ${st.status}${st.pct ? ` ${Math.round(st.pct)}%` : ''}`));
+  if (st.status === 'running' || st.status === 'queued') {
+    box.append(el('button', {
+      class: 'danger sm', type: 'button', style: 'margin:6px 0',
+      onclick: async (ev) => {
+        ev.target.disabled = true;
+        ev.target.textContent = 'Menghentikan…';
+        try { await api(`/api/tools/${st.id}/cancel`, { method: 'POST' }); }
+        catch (e) { toast(e.message, true); }
+        // Hentikan juga antrean link berikutnya + aktifkan kembali tombol.
+        TOOL_QUEUE = [];
+        TOOL_ALL_URLS = [];
+        document.querySelectorAll('#tool-btns button').forEach((b) => { b.disabled = false; });
+      },
+    }, '⏹ Stop'));
+  }
   const log = (st.log || []).slice(-40);
   if (log.length) box.append(el('pre', { class: 'tool-log' }, log.join('\n')));
   box.append(toolResultNode(st));
