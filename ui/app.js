@@ -1614,7 +1614,7 @@ async function cutYtFallback() {
       loadVideoById() { /* abaikan — buka ulang modal untuk video lain */ },
     };
     v.addEventListener('loadedmetadata', () => { CUT_PLAYER._dur = v.duration || 0; });
-    cutMarkStatus('Preview lokal siap — Tandai Awal (I) / Akhir (O) aktif.');
+    cutMarkStatus('Preview lokal siap — Tandai Awal (Q) / Akhir (W) aktif.');
   } catch (e) {
     cutMarkStatus(`Preview lokal gagal: ${e.message || e} — isi kolom manual seperti biasa.`);
   }
@@ -1628,13 +1628,13 @@ function cutMarkIn() {
     return cutMarkStatus('Video belum termuat / tidak bisa diputar — coba video YouTube lain atau isi manual.');
   }
   CUT_TEMP_START = CUT_PLAYER.getCurrentTime();
-  cutMarkStatus(`Awal ditandai: ${fmtTc(CUT_TEMP_START)} — tekan O / Tandai Akhir`);
+  cutMarkStatus(`Awal ditandai: ${fmtTc(CUT_TEMP_START)} — tekan W / Tandai Akhir`);
 }
 
 function cutMarkOut() {
   if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') return;
   if (CUT_TEMP_START == null) {
-    cutMarkStatus('Tandai Awal (I) dulu.');
+    cutMarkStatus('Tandai Awal (Q) dulu.');
     return;
   }
   const e = CUT_PLAYER.getCurrentTime();
@@ -1681,8 +1681,8 @@ document.addEventListener('keydown', (ev) => {
   const t = ev.target;
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   const k = ev.key.toLowerCase();
-  if (k === 'i') { ev.preventDefault(); cutMarkIn(); }
-  else if (k === 'o') { ev.preventDefault(); cutMarkOut(); }
+  if (k === 'q') { ev.preventDefault(); cutMarkIn(); }
+  else if (k === 'w') { ev.preventDefault(); cutMarkOut(); }
 });
 
 // ---------- Edit: section aktif -> label sticky + nav sidebar ----------
