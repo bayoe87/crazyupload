@@ -1372,6 +1372,31 @@ function cutCollectLenient() {
   cuts.sort((a, b) => a.s - b.s);
   return cuts;
 }
+// Isi baris kosong pertama dengan pasangan waktu; null bila slot penuh.
+function cutFillFirstRow(s, e) {
+  const row = cutRows().find((r) => {
+    const sv = r.querySelector('.cut-s').value.trim();
+    const ev = r.querySelector('.cut-e').value.trim();
+    return !sv && !ev;
+  });
+  if (!row) return null;
+  const si = row.querySelector('.cut-s');
+  const ei = row.querySelector('.cut-e');
+  si.value = fmtTc(s);
+  ei.value = fmtTc(e);
+  delete si.dataset.digits;
+  delete ei.dataset.digits;
+  cutInfoText();
+  return row;
+}
+// Tombol −/+ di samping input waktu: geser nilai 1 detik.
+function cutStep(inp, d) {
+  const cur = parseTimecode(inp.value);
+  const nv = Math.max(0, (cur == null ? 0 : cur) + d);
+  inp.value = fmtTc(nv);
+  delete inp.dataset.digits;
+  cutInfoText();
+}
 function cutRowsFill(cuts) {
   cutRows().forEach((row, i) => {
     const c = cuts[i];
@@ -1469,12 +1494,22 @@ function cutInfoText() {
   const head = el('div', { class: 'row gap-s', style: 'margin:2px 0 6px;align-items:center' });
   head.append(
     el('span', { class: 'hint', style: 'width:20px;flex:none' }, ''),
-    el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Mulai'),
+    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Mulai'),
     el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
-    el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Selesai'),
+    el('span', { class: 'hint', style: 'width:170px;flex:none;font-weight:600' }, 'Selesai'),
     el('span', { style: 'width:34px;flex:none' }, ''),
   );
   box.append(head);
+  const mkField = (cls, ph) => {
+    const w = el('span', { style: 'display:inline-flex;align-items:center;gap:3px;flex:none' });
+    const mn = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Kurangi 1 detik' }, '−');
+    const inp = el('input', { class: cls, inputmode: 'numeric', placeholder: ph, autocomplete: 'off', style: 'width:104px' });
+    const pl = el('button', { class: 'ghost sm cut-step', type: 'button', title: 'Tambah 1 detik' }, '+');
+    mn.onclick = () => cutStep(inp, -1);
+    pl.onclick = () => cutStep(inp, 1);
+    w.append(mn, inp, pl);
+    return { w, inp };
+  };
   for (let i = 0; i < CUT_ROWS; i++) {
     const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
     const del = el('button', { class: 'ghost sm cut-del', type: 'button', title: 'Hapus baris ini',
@@ -1485,11 +1520,13 @@ function cutInfoText() {
       delete si.dataset.digits; delete ei.dataset.digits;
       cutInfoText();
     };
+    const fs = mkField('cut-s', '1230');
+    const fe = mkField('cut-e', '1545');
     row.append(
       el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
-      el('input', { class: 'cut-s', inputmode: 'numeric', placeholder: '1230', autocomplete: 'off', style: 'width:120px' }),
+      fs.w,
       el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
-      el('input', { class: 'cut-e', inputmode: 'numeric', placeholder: '1545', autocomplete: 'off', style: 'width:120px' }),
+      fe.w,
       del,
     );
     box.append(row);
@@ -1577,7 +1614,6 @@ cutSyncChip();
 // Electron sering kena dinding "auth" (Sign in to confirm you're not a bot),
 // sedangkan domain nocookie umumnya tetap bisa memutar tanpa login.
 let CUT_PLAYER = null;      // ctrl slot yang sedang dipilih
-let CUT_TEMP_START = null;
 let CUT_SLOTS = [];         // semua slot video (persist antar buka modal)
 let CUT_SEL = -1;
 let _ytMsgBound = false;
@@ -1600,6 +1636,7 @@ function ytBindMsg() {
     if (typeof i.duration === 'number' && i.duration > 0) {
       p._dur = i.duration;
       clearTimeout(slot.fbT);
+      cutTlRender(slot);
     }
     if (i.errorCode != null) {
       const codes = { 2: 'tidak ditemukan', 5: 'error player',
@@ -1642,6 +1679,7 @@ function cutSelectSlot(slot) {
   slot.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   cutSyncToUrl(slot.vid);
   cutTabsRender();
+  cutTlRender(slot);
   cutMarkStatus(`Video ${slot.idx + 1} dipilih — Tandai Awal (Q) / Akhir (W).`);
   if (slot.dead && !slot._fbusy) cutSlotFallback(slot);
 }
@@ -1654,6 +1692,7 @@ function cutIframeCtrl(slot, f) {
     getDuration() { return this._dur; },
     playVideo() { ytPost(this, 'playVideo'); },
     pauseVideo() { ytPost(this, 'pauseVideo'); },
+    seek(t) { ytPost(this, 'seekTo', [t, true]); },
     loadVideoById() { /* slot terikat per-video — tidak dipakai */ },
   };
 }
@@ -1666,6 +1705,7 @@ function cutVideoCtrl(slot, v) {
     getDuration() { return v.duration || 0; },
     playVideo() { v.play().catch(() => {}); },
     pauseVideo() { v.pause(); },
+    seek(t) { try { v.currentTime = t; } catch { /* abaikan */ } },
     loadVideoById() { /* abaikan */ },
   };
 }
@@ -1675,8 +1715,10 @@ function cutMakeSlot(link, vid, idx) {
   const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent' });
   const label = el('div', { class: 'hint', style: 'margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
     `Video ${idx + 1}`);
-  elx.append(frame, label);
-  const slot = { vid, link, el: elx, frame, label, ctrl: null, fbT: null, dead: false, _fbusy: false, idx };
+  const tl = el('div', { class: 'cut-tl' });
+  elx.append(frame, label, tl);
+  const slot = { vid, link, el: elx, frame, label, tl, ctrl: null, fbT: null, dead: false, _fbusy: false, idx,
+    _pendS: null, _pendE: null, _doneS: null, _doneE: null };
   elx.onclick = () => cutSelectSlot(slot);
   const f = document.createElement('iframe');
   f.style.cssText = 'width:100%;height:100%;border:0;display:block';
@@ -1696,7 +1738,95 @@ function cutMakeSlot(link, vid, idx) {
       if (sel === slot) cutSlotFallback(slot);
     }
   }, 10000);
+  // Klik di area kosong timeline = seek video ke posisi itu.
+  tl.addEventListener('click', (ev) => {
+    if (ev.target !== tl || !slot.ctrl || typeof slot.ctrl.getDuration !== 'function') return;
+    const dur = slot.ctrl.getDuration();
+    if (!(dur > 0) || typeof slot.ctrl.seek !== 'function') return;
+    const r = tl.getBoundingClientRect();
+    slot.ctrl.seek(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur);
+  });
   return slot;
+}
+
+// ---------- penanda Mulai/Akhir di timeline tiap player ----------
+function cutActiveSlot() {
+  return CUT_SLOTS.find((s) => s.ctrl === CUT_PLAYER) || null;
+}
+
+function cutTlRender(slot) {
+  const tl = slot.tl;
+  if (!tl) return;
+  tl.querySelectorAll('.cut-mk').forEach((n) => n.remove());
+  const dur = slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0;
+  if (!(dur > 0)) return;
+  // Penanda pending (sedang ditandai) menutupi penanda pair terakhir.
+  const pend = [];
+  if (slot._pendS != null) pend.push({ t: slot._pendS, k: 'M', pend: true });
+  if (slot._pendE != null) pend.push({ t: slot._pendE, k: 'A', pend: true });
+  const done = [];
+  if (slot._doneS != null) done.push({ t: slot._doneS, k: 'M' });
+  if (slot._doneE != null) done.push({ t: slot._doneE, k: 'A' });
+  const show = pend.length ? pend : done;
+  show.forEach((p) => {
+    const pct = Math.min(100, Math.max(0, (p.t / dur) * 100));
+    const h = el('div', {
+      class: 'cut-mk' + (p.pend ? ' pend' : ''), 'data-k': p.k,
+      style: `left:${pct}%`, title: `${p.k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(p.t)}`,
+    }, p.k);
+    h.onpointerdown = (ev) => cutMkDrag(ev, slot, p.k);
+    tl.append(h);
+  });
+}
+
+function cutMkDrag(ev, slot, kind) {
+  ev.preventDefault();
+  ev.stopPropagation();
+  cutSelectSlot(slot);
+  const durNow = () => (slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0);
+  if (!(durNow() > 0)) {
+    cutMarkStatus('Video belum termuat — tidak bisa geser penanda.');
+    return;
+  }
+  const tl = slot.tl;
+  const move = (e) => {
+    const r = tl.getBoundingClientRect();
+    const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * durNow();
+    if (kind === 'M') slot._pendS = t; else slot._pendE = t;
+    cutTlRender(slot);
+    cutMarkStatus(`${kind === 'M' ? 'Mulai' : 'Akhir'} digeser: ${fmtTc(t)} — lepas untuk simpan`);
+  };
+  const up = () => {
+    window.removeEventListener('pointermove', move);
+    window.removeEventListener('pointerup', up);
+    cutTryCommit(slot);
+  };
+  window.addEventListener('pointermove', move);
+  window.addEventListener('pointerup', up);
+  move(ev);
+}
+
+// Simpan pasangan pending ke baris kosong bila valid.
+function cutTryCommit(slot) {
+  const s = slot._pendS, e = slot._pendE;
+  if (s == null) return;
+  if (e == null) {
+    cutMarkStatus(`Mulai: ${fmtTc(s)} — geser/tekan W untuk Akhir`);
+    return;
+  }
+  if (!(e > s) || e - s < 5) {
+    cutMarkStatus('Akhir harus lebih besar dari Mulai (min 5 detik) — geser penanda dulu.');
+    return;
+  }
+  const row = cutFillFirstRow(s, e);
+  if (!row) {
+    cutMarkStatus('');
+    return toast('Slot potong manual (10/10) sudah penuh', true);
+  }
+  slot._doneS = s; slot._doneE = e;
+  slot._pendS = null; slot._pendE = null;
+  cutTlRender(slot);
+  cutMarkStatus(`Tersimpan ke baris ${row.dataset.i}: ${fmtTc(s)}–${fmtTc(e)} — siap tandai berikutnya`);
 }
 
 // Fallback per-slot: ganti iframe dengan <video> mp4 lokal (<=360p, cache
@@ -1723,6 +1853,7 @@ async function cutSlotFallback(slot) {
     v.addEventListener('loadedmetadata', () => {
       slot.ctrl._dur = v.duration || 0;
       slot.label.textContent = `Video ${slot.idx + 1} · ${fmtTc(v.duration || 0)} · lokal`;
+      cutTlRender(slot);
     });
     if (wasSel) cutMarkStatus('Preview lokal siap — Tandai Awal (Q) / Akhir (W) aktif.');
   } catch (e) {
@@ -1787,46 +1918,29 @@ function cutPlayerSetup() {
 }
 
 function cutMarkIn() {
-  if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') {
-    return toast('Player belum siap — tunggu video tampil.', true);
+  const slot = cutActiveSlot();
+  if (!slot || !slot.ctrl || typeof slot.ctrl.getCurrentTime !== 'function') {
+    return toast('Pilih video di strip player dulu.', true);
   }
-  if (!(CUT_PLAYER.getDuration() > 0)) {
+  if (!(slot.ctrl.getDuration() > 0)) {
     return cutMarkStatus('Video belum termuat / tidak bisa diputar — coba video YouTube lain atau isi manual.');
   }
-  CUT_TEMP_START = CUT_PLAYER.getCurrentTime();
-  cutMarkStatus(`Awal ditandai: ${fmtTc(CUT_TEMP_START)} — tekan W / Tandai Akhir`);
+  slot._pendS = slot.ctrl.getCurrentTime();
+  slot._pendE = null;
+  cutTlRender(slot);
+  cutMarkStatus(`Video ${slot.idx + 1} — Mulai: ${fmtTc(slot._pendS)} — tekan W / geser penanda`);
 }
 
 function cutMarkOut() {
-  if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') return;
-  if (CUT_TEMP_START == null) {
+  const slot = cutActiveSlot();
+  if (!slot || !slot.ctrl || typeof slot.ctrl.getCurrentTime !== 'function') return;
+  if (slot._pendS == null) {
     cutMarkStatus('Tandai Awal (Q) dulu.');
     return;
   }
-  const e = CUT_PLAYER.getCurrentTime();
-  if (!(e > CUT_TEMP_START)) {
-    cutMarkStatus('Waktu akhir harus lebih besar dari awal — geser video lalu ulangi.');
-    return;
-  }
-  const row = cutRows().find((r) => {
-    const sv = r.querySelector('.cut-s').value.trim();
-    const ev = r.querySelector('.cut-e').value.trim();
-    return !sv && !ev;
-  });
-  if (!row) {
-    cutMarkStatus('');
-    return toast('Slot potong manual (10/10) sudah penuh', true);
-  }
-  const si = row.querySelector('.cut-s');
-  const ei = row.querySelector('.cut-e');
-  si.value = fmtTc(CUT_TEMP_START);
-  ei.value = fmtTc(e);
-  delete si.dataset.digits;
-  delete ei.dataset.digits;
-  const info = `${fmtTc(CUT_TEMP_START)}–${fmtTc(e)}`;
-  CUT_TEMP_START = null;
-  cutInfoText();
-  cutMarkStatus(`Tersimpan ke baris ${row.dataset.i}: ${info} — siap tandai berikutnya`);
+  slot._pendE = slot.ctrl.getCurrentTime();
+  cutTlRender(slot);
+  cutTryCommit(slot);
 }
 
 { const mi = $('cut-mark-in');
@@ -1845,7 +1959,10 @@ document.addEventListener('keydown', (ev) => {
   const modal = $('cut-modal');
   if (!modal || modal.classList.contains('hidden')) return;
   const t = ev.target;
-  if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+  // Input potong hanya menerima angka — Q/W tidak mungkin diketik di sana,
+  // jadi shortcut tetap boleh jalan walau kursor ada di kolom waktu.
+  const inCutInput = t && t.classList && (t.classList.contains('cut-s') || t.classList.contains('cut-e'));
+  if (t && !inCutInput && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
   const k = ev.key.toLowerCase();
   if (k === 'q') { ev.preventDefault(); cutMarkIn(); }
   else if (k === 'w') { ev.preventDefault(); cutMarkOut(); }
