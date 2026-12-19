@@ -1515,6 +1515,18 @@ async function cutPlayerSetup() {
     CUT_PLAYER = new YT.Player('cut-player', {
       videoId: vid, width: '100%', height: '100%',
       playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
+      events: {
+        onError: (ev) => {
+          const codes = {
+            2: 'Video tidak ditemukan / dihapus',
+            5: 'Error HTML5 player',
+            100: 'Video tidak ditemukan atau dihapus',
+            101: 'Pemilik video melarang embed',
+            150: 'Pemilik video melarang embed',
+          };
+          cutMarkStatus(codes[ev.data] || `Video error (kode ${ev.data}) — coba video YouTube lain atau isi manual.`);
+        },
+      },
     });
   } else {
     try { CUT_PLAYER.loadVideoById(vid); } catch { /* abaikan */ }
