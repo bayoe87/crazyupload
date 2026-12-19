@@ -1532,11 +1532,13 @@ $('cut-open') && ($('cut-open').onclick = () => {
 });
 $('cut-cancel') && ($('cut-cancel').onclick = () => {
   if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+  cutStopAll();
   $('cut-modal').classList.add('hidden');
 });
 $('cut-modal') && $('cut-modal').addEventListener('click', (ev) => {
   if (ev.target === $('cut-modal')) {
     if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+    cutStopAll();
     $('cut-modal').classList.add('hidden');
   }
 });
@@ -1546,6 +1548,7 @@ $('cut-apply') && ($('cut-apply').onclick = () => {
   const total = cutTotalCuts();
   if (!total) return toast('Isi minimal satu potongan (mulai & selesai).', true);
   cutSyncChip();
+  cutStopAll();
   $('cut-modal').classList.add('hidden');
   // langsung proses — tanpa harus klik Download Momen lagi
   const links = parseUrlLines();
@@ -1618,6 +1621,14 @@ function ytPost(p, func, args) {
 function cutMarkStatus(t) {
   const el = $('cut-mark-status');
   if (el) el.textContent = t || '';
+}
+
+// Hentikan semua player saat modal ditutup — iframe YouTube tetap
+// berbunyi walau modal disembunyikan.
+function cutStopAll() {
+  CUT_SLOTS.forEach((s) => {
+    try { if (s.ctrl && s.ctrl.pauseVideo) s.ctrl.pauseVideo(); } catch { /* abaikan */ }
+  });
 }
 
 function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }

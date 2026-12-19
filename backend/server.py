@@ -2696,8 +2696,17 @@ def yt_preview(url: str):
             "concurrent_fragment_downloads": 4,
             "continuedl": True,
         }
-        if config.COOKIES_FILE.is_file():
-            opts["cookiefile"] = str(config.COOKIES_FILE)
+        # Pakai mode cookies yang sama dengan download utama — tanpa cookies
+        # YouTube sering menjawab 403 (bot check) untuk preview juga.
+        st = db.get_settings()
+        cmode = st.get("cookies_mode") or "off"
+        cbrowser = st.get("cookies_browser") or "firefox"
+        if cmode == "file" and COOKIES_FILE.is_file():
+            opts["cookiefile"] = str(COOKIES_FILE)
+        elif cmode == "browser":
+            opts["cookiesfrombrowser"] = (cbrowser,)
+        elif COOKIES_FILE.is_file():
+            opts["cookiefile"] = str(COOKIES_FILE)
         try:
             with yt_dlp.YoutubeDL(opts) as ydl:
                 ydl.download([f"https://www.youtube.com/watch?v={vid}"])
