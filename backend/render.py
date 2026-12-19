@@ -694,7 +694,7 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, vbottom=None):
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
         if isinstance(cs, dict) and cs:
-            titems = [_capcut_title_item(base, cs)]
+            titems = _capcut_title_item(base, cs)
         else:
             titems = _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
                                      light_bg=True)
@@ -853,41 +853,82 @@ def _apply_title_anim(items: list, anim) -> list:
     return items
 
 
-def _capcut_title_item(item: dict, cs: dict) -> dict:
-    """Item judul bergaya CapCut (effectStyle.json): fill solid, stroke tebal,
-    shadow berwarna — dipetakan ke tag ASS. cs = params dari capcut.list_styles.
+def _capcut_title_item(item: dict, cs: dict) -> list[dict]:
+    """Item judul bergaya CapCut (effectStyle.json) → list layer ASS:
+
+    1. shadow layers — tekst solid warna shadow digeser per layer (glow/neon
+       bertumpuk seperti di CapCut; ASS cuma punya 1 shadow native)
+    2. stroke rings — tiap stroke = layer teks transparan ber-outline
+       (outline majemuk CapCut → ring konsentris)
+    3. fill utama — paling atas
+
+    Urutan list = urutan gambar (bawah → atas). cs = params capcut.list_styles.
     """
     tags = item.get("tags") or ""
     mf = re.search(r"\\fn([^&]+)", tags)
     ms = re.search(r"\\fs(\d+)", tags)
     fs = int(ms.group(1)) if ms else 60
     font = (cs.get("font") or (mf.group(1).strip() if mf else "")).strip()[:60]
-    t = (f"\\fn{font}" if font else "") + f"&\\fs{fs}"
-    t += f"\\1c{ass_color(cs.get('fill') or '#FFFFFF')}"
-    try:
-        sw = float(cs.get("stroke_w") or 0)
-    except (TypeError, ValueError):
-        sw = 0.0
-    if sw > 0 and cs.get("stroke"):
-        bord = max(1, min(int(fs * 0.4), int(round(fs * sw * 0.5))))
-        t += f"&\\3c{ass_color(cs['stroke'])}&\\bord{bord}&\\shad0"
-    else:
-        t += "&\\bord0&\\shad0"
-    sh = cs.get("shadow") or {}
-    try:
-        dist = float(sh.get("dist") or 0)
-    except (TypeError, ValueError):
-        dist = 0.0
-    if sh.get("color") and dist > 0:
+    base_tags = (f"\\fn{font}" if font else "") + f"&\\fs{fs}"
+    x0, y0 = item.get("x", 0), item.get("y", 0)
+    an, style, text = item.get("an", 5), item.get("style", "BrandTitle"), item.get("text")
+    items = []
+
+    def _mk(x, y, t):
+        return {"text": text, "x": x, "y": y, "an": an, "style": style, "tags": t}
+
+    def _ah(alpha):
+        try:
+            a = float(alpha if alpha is not None else 1.0)
+        except (TypeError, ValueError):
+            a = 1.0
+        return f"{round((1.0 - max(0.0, min(1.0, a))) * 255):02X}"
+
+    # 1) shadow layers (paling bawah)
+    shadows = cs.get("shadows") or ([cs["shadow"]] if cs.get("shadow") else [])
+    for sh in shadows[:6]:
+        color = sh.get("color")
+        try:
+            dist = float(sh.get("dist") or 0)
+        except (TypeError, ValueError):
+            dist = 0.0
+        if not color or dist <= 0:
+            continue
         px = max(1, int(round(fs * dist * 0.04)))
         ang = math.radians(float(sh.get("angle") or 0))
-        xsh = int(round(px * math.sin(ang)))
-        ysh = int(round(-px * math.cos(ang)))
-        t += (f"&\\4c{ass_color(sh['color'])}&\\shad{px}"
-              f"&\\xshad{xsh}&\\yshad{ysh}")
-    return {"text": item.get("text"), "x": item.get("x"), "y": item.get("y"),
-            "an": item.get("an", 5),
-            "style": item.get("style", "BrandTitle"), "tags": t}
+        dx = int(round(px * math.sin(ang)))
+        dy = int(round(-px * math.cos(ang)))
+        bl = ""
+        try:
+            fe = float(sh.get("feather") or 0)
+        except (TypeError, ValueError):
+            fe = 0.0
+        if fe > 0:
+            bl = f"&\\blur{max(0.5, min(8.0, fe * fs * 0.5)):.1f}"
+        items.append(_mk(x0 + dx, y0 + dy,
+                         base_tags + f"&\\1c{ass_color(color)}&\\1a&H{_ah(sh.get('alpha'))}&"
+                         f"\\bord0&\\shad0{bl}"))
+
+    # 2) stroke rings — terluas di bawah, tersempit di atas (params baru & lama)
+    strokes = cs.get("strokes")
+    if not strokes and cs.get("stroke") and float(cs.get("stroke_w") or 0) > 0:
+        strokes = [{"color": cs["stroke"], "w": float(cs["stroke_w"]), "alpha": 1.0}]
+    for st in strokes or []:
+        try:
+            w = float(st.get("w") or 0)
+        except (TypeError, ValueError):
+            w = 0.0
+        if w <= 0 or not st.get("color"):
+            continue
+        bord = max(1, min(int(fs * 0.4), int(round(fs * w * 0.5))))
+        items.append(_mk(x0, y0,
+                         base_tags + f"&\\1a&HFF&\\3a&H{_ah(st.get('alpha'))}&"
+                         f"\\3c{ass_color(st['color'])}&\\bord{bord}&\\shad0"))
+
+    # 3) fill utama — paling atas
+    items.append(_mk(x0, y0,
+                     base_tags + f"\\1c{ass_color(cs.get('fill') or '#FFFFFF')}&\\bord0&\\shad0"))
+    return items
 
 
 def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = None,
@@ -1323,7 +1364,7 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                         f"&\\shad{max(2, int(3 * fy))}&\\fs{tsize}"}
         cs = opts.get("capcut")
         if isinstance(cs, dict) and cs:
-            titems = [_capcut_title_item(base, cs)]
+            titems = _capcut_title_item(base, cs)
         else:
             titems = _fx_title_items(base, opts.get("fx"), s, max_w=bw)
         items += _apply_title_anim(titems, opts.get("title_anim"))

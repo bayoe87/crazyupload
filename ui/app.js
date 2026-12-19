@@ -2613,38 +2613,63 @@ function edtCcHexRgba(hex, a) {
   return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a == null ? 1 : a})`;
 }
 function edtCcPreviewEl(p) {
-  const sp = el('span', { class: 'cc-prev' }, 'CONTOH');
-  const st = sp.style;
-  st.font = '800 22px "Poppins", sans-serif';
-  st.display = 'block';
-  st.textAlign = 'center';
-  st.lineHeight = '1.15';
-  st.paintOrder = 'stroke fill';
-  st.webkitTextStrokeJoin = 'round';
-  // fill solid / gradasi vertikal fill→fill2
-  if (p.fill2 && p.fill2 !== p.fill) {
-    st.background = `linear-gradient(180deg, ${p.fill || '#fff'}, ${p.fill2})`;
-    st.webkitBackgroundClip = 'text';
-    st.backgroundClip = 'text';
-    st.color = 'transparent';
-  } else {
-    st.color = p.fill || '#FFFFFF';
-  }
-  // stroke: sw relatif font — skala sama dgn renderer ASS (fs*sw*0.5)
-  const sw = parseFloat(p.stroke_w || 0);
-  if (sw > 0 && p.stroke) {
-    st.webkitTextStroke = `${(sw * 0.5).toFixed(3)}em ${p.stroke}`;
-  }
-  // shadow: dist relatif — px preview = dist * 22 * 0.04 (sama dgn ASS)
-  const sh = p.shadow;
-  if (sh && sh.color && (sh.dist || 0) > 0) {
-    const px = Math.max(1, Math.round(22 * sh.dist * 0.04));
-    const a = (sh.angle || 0) * Math.PI / 180;
+  // Layered preview meniru renderer ASS: shadow glow (bawah) → ring stroke
+  // (terluas→tersempit) → fill utama. Semua layer absolute di atas sizer.
+  const wrap = el('span', { class: 'cc-prev-wrap' });
+  wrap.style.cssText = 'position:relative;display:block;text-align:center;padding:6px 2px';
+  const FS = 22;
+  const L = 'position:absolute;left:0;right:0;top:0;display:block;text-align:center;' +
+    `font:800 ${FS}px "Poppins", sans-serif;line-height:1.15;` +
+    'paint-order:stroke fill;-webkit-text-stroke-join:round;';
+  const mk = () => { const s = el('span', {}, 'CONTOH'); s.style.cssText = L; return s; };
+  // shadow layers → text-shadow majemuk (CSS mendukung list)
+  const shadows = (Array.isArray(p.shadows) && p.shadows.length ? p.shadows
+    : (p.shadow && p.shadow.color ? [p.shadow] : [])).slice(0, 6);
+  const shCss = shadows.filter((s) => s.color && (s.dist || 0) > 0).map((s) => {
+    const px = Math.max(1, Math.round(FS * s.dist * 0.04));
+    const a = (s.angle || 0) * Math.PI / 180;
     const dx = Math.round(px * Math.sin(a));
     const dy = Math.round(-px * Math.cos(a));
-    st.textShadow = `${dx}px ${dy}px ${Math.round(px * 0.6)}px ${edtCcHexRgba(sh.color, sh.alpha)}`;
+    const blur = (s.feather || 0) > 0 ? Math.max(1, Math.round(FS * s.feather * 0.5))
+      : Math.round(px * 0.6);
+    return `${dx}px ${dy}px ${blur}px ${edtCcHexRgba(s.color, s.alpha)}`;
+  });
+  if (shCss.length) {
+    const sh = mk();
+    sh.style.color = 'transparent';
+    sh.style.textShadow = shCss.join(', ');
+    wrap.append(sh);
   }
-  return sp;
+  // stroke rings — semua kecuali tersempit jadi underlay; tersempit di fill utama
+  const strokes = (Array.isArray(p.strokes) && p.strokes.length ? p.strokes
+    : (p.stroke && parseFloat(p.stroke_w || 0) > 0
+      ? [{ color: p.stroke, w: parseFloat(p.stroke_w), alpha: 1 }] : []))
+    .filter((s) => s.color && (parseFloat(s.w) || 0) > 0);
+  strokes.slice(0, -1).forEach((st) => {
+    const r = mk();
+    r.style.color = 'transparent';
+    r.style.webkitTextStroke = `${(parseFloat(st.w) * 0.5).toFixed(3)}em ${st.color}`;
+    if ((st.alpha == null ? 1 : st.alpha) < 1) r.style.opacity = st.alpha;
+    wrap.append(r);
+  });
+  // fill utama + stroke tersempit
+  const sp = mk();
+  if (p.fill2 && p.fill2 !== p.fill) {
+    sp.style.background = `linear-gradient(180deg, ${p.fill || '#fff'}, ${p.fill2})`;
+    sp.style.webkitBackgroundClip = 'text';
+    sp.style.backgroundClip = 'text';
+    sp.style.color = 'transparent';
+  } else {
+    sp.style.color = p.fill || '#FFFFFF';
+  }
+  const last = strokes[strokes.length - 1];
+  if (last) sp.style.webkitTextStroke = `${(parseFloat(last.w) * 0.5).toFixed(3)}em ${last.color}`;
+  wrap.append(sp);
+  // sizer (in-flow) supaya wrap punya tinggi
+  const sz = el('span', {}, 'CONTOH');
+  sz.style.cssText = `visibility:hidden;font:800 ${FS}px "Poppins", sans-serif;line-height:1.15;`;
+  wrap.append(sz);
+  return wrap;
 }
 // Daftar animasi judul — id harus sama dgn _TITLE_ANIMS di backend render.py
 // (_title_anim_tags). Preview CSS di style.css (.anim-prev.ax-*).
@@ -3424,17 +3449,44 @@ function edtThTitleCc(ctx, lines, size, cx, cy, cp) {
   ctx.font = `800 ${Math.round(fs)}px "Poppins", sans-serif`;
   const H = lines.length * lh;
   const y0 = cy - H / 2 + lh / 2;
-  // shadow (angle derajat, dist relatif — skala sama dgn backend *0.04)
-  const sh = cp.shadow;
-  if (sh && sh.color && (sh.dist || 0) > 0) {
+  // 1) shadow layers — copy teks warna shadow digeser + blur feather
+  //    (padanan layer ASS di _capcut_title_item)
+  const shadows = (Array.isArray(cp.shadows) && cp.shadows.length ? cp.shadows
+    : (cp.shadow && cp.shadow.color ? [cp.shadow] : [])).slice(0, 6);
+  for (const sh of shadows) {
+    if (!sh.color || !(sh.dist > 0)) continue;
     const px = Math.max(1, Math.round(fs * sh.dist * 0.04));
     const a = (sh.angle || 0) * Math.PI / 180;
+    const dx = Math.round(px * Math.sin(a));
+    const dy = Math.round(-px * Math.cos(a));
+    const fe = (sh.feather || 0) > 0 ? Math.max(0.5, Math.min(8, sh.feather * fs * 0.5))
+      : px * 0.6;
+    ctx.save();
+    ctx.globalAlpha = sh.alpha == null ? 1 : Math.max(0, Math.min(1, sh.alpha));
     ctx.shadowColor = sh.color;
-    ctx.shadowBlur = px * 0.6;
-    ctx.shadowOffsetX = Math.round(px * Math.sin(a));
-    ctx.shadowOffsetY = Math.round(-px * Math.cos(a));
+    ctx.shadowBlur = fe;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.fillStyle = sh.color;
+    lines.forEach((l, i) => ctx.fillText(l, cx + dx, y0 + i * lh));
+    ctx.restore();
   }
-  // fill: gradasi fill→fill2 vertikal bila ada, else solid
+  // 2) stroke rings — tiap stroke = ring outline (terluas dulu)
+  const strokes = (Array.isArray(cp.strokes) && cp.strokes.length ? cp.strokes
+    : (cp.stroke && parseFloat(cp.stroke_w || 0) > 0
+      ? [{ color: cp.stroke, w: parseFloat(cp.stroke_w), alpha: 1 }] : []))
+    .filter((s) => s.color && (parseFloat(s.w) || 0) > 0);
+  for (const st of strokes) {
+    const w = parseFloat(st.w) || 0;
+    const lw = Math.max(1, Math.min(fs * 0.4, Math.round(fs * w * 0.5)));
+    ctx.save();
+    ctx.globalAlpha = st.alpha == null ? 1 : Math.max(0, Math.min(1, st.alpha));
+    ctx.strokeStyle = st.color;
+    ctx.lineWidth = lw;
+    lines.forEach((l, i) => ctx.strokeText(l, cx, y0 + i * lh));
+    ctx.restore();
+  }
+  // 3) fill: gradasi fill→fill2 vertikal bila ada, else solid
   const fill = cp.fill || '#FFFFFF';
   let fstyle = fill;
   if (cp.fill2) {
@@ -3442,15 +3494,8 @@ function edtThTitleCc(ctx, lines, size, cx, cy, cp) {
     g.addColorStop(0, fill); g.addColorStop(1, cp.fill2);
     fstyle = g;
   }
-  const sw = parseFloat(cp.stroke_w || 0);
-  const stroke = sw > 0 ? (cp.stroke || null) : null;
-  const lw = stroke ? Math.max(1, Math.min(fs * 0.4, Math.round(fs * sw * 0.5))) : 0;
-  lines.forEach((l, i) => {
-    const y = y0 + i * lh;
-    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.strokeText(l, cx, y); }
-    ctx.fillStyle = fstyle;
-    ctx.fillText(l, cx, y);
-  });
+  ctx.fillStyle = fstyle;
+  lines.forEach((l, i) => ctx.fillText(l, cx, y0 + i * lh));
   ctx.restore();
 }
 function edtThTitleFx(ctx, lines, size, cx, cy, fx) {

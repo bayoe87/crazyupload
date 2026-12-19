@@ -45,49 +45,73 @@ def _content_style(content: dict) -> dict:
     return {"color": col, "color2": col2}
 
 
+def _enabled_layers(raw: dict, key: str, cap: int) -> list[dict]:
+    """Semua layer (strokes/shadows/inner_shadows) yang enable → list params.
+    Diurut dari paling dominan; dibatasi cap supaya ASS tidak kebanyakan event.
+    """
+    out = []
+    for it in raw.get(key) or []:
+        if not it.get("enable"):
+            continue
+        sc = _content_style(it.get("content") or {})
+        if not sc.get("color"):
+            continue
+        try:
+            alpha = float(it.get("alpha") or 1.0)
+        except (TypeError, ValueError):
+            alpha = 1.0
+        ent = {"color": sc["color"], "alpha": max(0.0, min(1.0, alpha))}
+        if key == "strokes":
+            try:
+                ent["w"] = float(it.get("width") or 0)
+            except (TypeError, ValueError):
+                ent["w"] = 0.0
+        else:
+            try:
+                ent["dist"] = float(it.get("distance") or 0)
+            except (TypeError, ValueError):
+                ent["dist"] = 0.0
+            ent["angle"] = float(it.get("angle") or 0)
+            try:
+                ent["feather"] = float(it.get("feather") or 0)
+            except (TypeError, ValueError):
+                ent["feather"] = 0.0
+        out.append(ent)
+    if key == "strokes":
+        out.sort(key=lambda e: -e["w"])
+    else:
+        out.sort(key=lambda e: -(e["alpha"] * max(e["dist"], 0.001)))
+    return out[:cap]
+
+
 def normalize_style(raw: dict) -> dict:
-    """effectStyle.json → params ringkas untuk renderer ASS & kanvas."""
+    """effectStyle.json → params untuk renderer ASS & kanvas.
+
+    Selain key ringkas lama (fill/stroke/shadow — kompatibel preview lama),
+    diekspor juga strokes[] & shadows[] multi-layer supaya efek glow/neon
+    CapCut tidak hilang.
+    """
     out = {}
     fill = _content_style((raw.get("fill") or {}).get("content") or {})
     if fill.get("color"):
         out["fill"] = fill["color"]
         if fill.get("color2") and fill["color2"] != fill["color"]:
             out["fill2"] = fill["color2"]
-    for st in raw.get("strokes") or []:
-        if not st.get("enable"):
-            continue
-        sc = _content_style(st.get("content") or {})
-        if sc.get("color"):
-            out["stroke"] = sc["color"]
-            try:
-                out["stroke_w"] = float(st.get("width") or 0)
-            except (TypeError, ValueError):
-                out["stroke_w"] = 0.0
-            break
-    # shadow terkuat (alpha × distance)
-    best, bs = None, -1.0
-    for sh in raw.get("shadows") or []:
-        if not sh.get("enable"):
-            continue
-        try:
-            d = float(sh.get("distance") or 0)
-        except (TypeError, ValueError):
-            d = 0.0
-        a = float(sh.get("alpha") or 0)
-        score = a * max(d, 0.001)
-        if score <= bs:
-            continue
-        sc = _content_style(sh.get("content") or {})
-        if not sc.get("color"):
-            continue
-        best, bs = {
-            "color": sc["color"],
-            "dist": d,
-            "angle": float(sh.get("angle") or 0),
-            "alpha": a,
-        }, score
-    if best:
-        out["shadow"] = best
+    strokes = _enabled_layers(raw, "strokes", 4)
+    if strokes:
+        out["strokes"] = strokes
+        # key lama = stroke terluas
+        out["stroke"] = strokes[0]["color"]
+        out["stroke_w"] = strokes[0]["w"]
+    shadows = _enabled_layers(raw, "shadows", 8)
+    if shadows:
+        out["shadows"] = shadows
+        s0 = shadows[0]
+        out["shadow"] = {"color": s0["color"], "dist": s0["dist"],
+                         "angle": s0["angle"], "alpha": s0["alpha"]}
+    inner = _enabled_layers(raw, "inner_shadows", 2)
+    if inner:
+        out["inner"] = inner
     return out
 
 
