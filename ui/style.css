@@ -1307,8 +1307,11 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-slot-del { background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;cursor:pointer; }
 #cut-modal .cut-slot-del:hover { background:#c0392b;border-color:#c0392b; }
 /* Video terpilih membesar memenuhi lebar strip; lainnya tetap thumbnail kecil. */
-#cut-modal .cut-slot { flex:0 0 150px;min-width:150px;cursor:pointer;transition:flex .15s ease; }
-#cut-modal .cut-slot.sel { flex:1 1 auto;min-width:320px; }
+#cut-modal #cut-player-strip { perspective:1200px; justify-content:safe center; }
+#cut-modal .cut-slot { flex:0 0 150px;min-width:150px;cursor:pointer;transition:flex .18s ease,transform .18s ease;transform-origin:center center; }
+#cut-modal .cut-slot.sel { flex:0 0 clamp(380px,58%,720px); }
+#cut-modal .cut-slot:not(.sel) { transform:scale(.92);opacity:.75; }
+#cut-modal .cut-slot:not(.sel):hover { transform:scale(.97);opacity:1; }
 @keyframes modalPop {
   from { opacity: 0; transform: translateY(12px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }

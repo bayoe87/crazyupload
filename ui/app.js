@@ -1709,7 +1709,15 @@ function cutSelectSlot(slot) {
     s.frame.style.borderColor = s === slot ? 'var(--accent)' : 'transparent';
     s.el.classList.toggle('sel', s === slot); // video terpilih membesar, lainnya mengecil
   });
-  slot.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  // Cover flow: urutkan ulang DOM supaya slot terpilih di TENGAH strip,
+  // lalu scroll horizontal agar tepat di tengah viewport.
+  const strip = $('cut-player-strip');
+  if (strip) {
+    const others = CUT_SLOTS.filter((s) => s !== slot);
+    const mid = Math.floor(others.length / 2);
+    strip.append(...others.slice(0, mid), slot.el, ...others.slice(mid));
+  }
+  slot.el.scrollIntoView({ block: 'nearest', inline: 'center' });
   cutSyncToUrl(slot.vid);
   cutTabsRender();
   cutTlRender(slot);
