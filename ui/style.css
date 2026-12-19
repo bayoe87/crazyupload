@@ -1299,7 +1299,7 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-step { flex:none;width:24px;padding:2px 0;line-height:1;font-weight:700; }
 #cut-modal .cut-tl { position:relative;height:20px;margin-top:5px;background:#0b0f16;border:1px solid #26314a;border-radius:6px;cursor:pointer;touch-action:none; }
 #cut-modal .cut-tl-ov { position:absolute;left:6px;right:6px;bottom:6px;height:22px;margin-top:0;z-index:6;background:rgba(5,8,14,.62);backdrop-filter:blur(2px); }
-#cut-modal .cut-mk { position:absolute;top:-1px;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:7px;font-weight:800;color:#0b0f16;cursor:grab;z-index:2;user-select:none;touch-action:none; }
+#cut-modal .cut-mk { position:absolute;top:-1px;margin-left:-7px;width:14px;height:14px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:800;color:#0b0f16;cursor:grab;z-index:2;user-select:none;touch-action:none; }
 #cut-modal .cut-mk[data-k="M"] { background:#34d399; }
 #cut-modal .cut-mk[data-k="A"] { background:#f87171; }
 #cut-modal .cut-mk.pend { box-shadow:0 0 0 2px #fff,0 0 8px rgba(255,255,255,.6); }

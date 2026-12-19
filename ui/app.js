@@ -1731,11 +1731,14 @@ function cutSelectSlot(slot) {
         k.style.transform = 'scale(2.1)';
         k.style.zIndex = '6';
         k.style.opacity = '1';
+        if (s) s._cf = 2.1;
       } else {
         const a = Math.min(Math.abs(d), 3);
-        k.style.transform = `scale(${Math.max(.5, 1 - a * .16)}) rotateY(${-Math.sign(d) * Math.min(Math.abs(d), 2) * 15}deg)`;
+        const sc = Math.max(.5, 1 - a * .16);
+        k.style.transform = `scale(${sc}) rotateY(${-Math.sign(d) * Math.min(Math.abs(d), 2) * 15}deg)`;
         k.style.zIndex = String(5 - a);
         k.style.opacity = a >= 3 ? '.45' : '.7';
+        if (s) s._cf = sc;
       }
     });
   }
@@ -1891,9 +1894,13 @@ function cutTlRender(slot) {
   });
   const mk = (t, k, pend, pi) => {
     const pct = Math.min(100, Math.max(0, (t / dur) * 100));
+    // Balik-scale mengikuti transform cover flow slot — ukuran penanda
+    // di layar selalu konstan berapa pun slot sedang di-scale.
+    const inv = 1 / (slot._cf || 1);
     const h = el('div', {
       class: 'cut-mk' + (pend ? ' pend' : ''), 'data-k': k, 'data-pi': pi,
-      style: `left:${pct}%`, title: `${k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(t)}`,
+      style: `left:${pct}%;transform:scale(${inv.toFixed(3)})`,
+      title: `${k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(t)}`,
     }, k);
     h.onpointerdown = (ev) => cutMkDrag(ev, slot, k, pi);
     tl.append(h);
