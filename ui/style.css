@@ -1320,13 +1320,9 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal #cut-player-strip .cut-slot { flex:0 0 148px; min-width:148px; cursor:pointer; }
 #cut-modal #cut-player-strip .cut-tl { display:none; }
 #cut-modal .cut-slot { transition:opacity .15s ease; }
-/* Perkecil kontrol native <video> — panel control di-scale dari pojok kanan-bawah. */
+/* Kontrol native <video> proporsional dengan frame 660px — tanpa override ukuran. */
 #cut-modal .cut-slot video::-webkit-media-controls-panel {
-  transform: scale(.72);
-  transform-origin: right bottom;
-}
-#cut-modal .cut-slot video::-webkit-media-controls-timeline {
-  border-radius: 4px;
+  /* dibiarkan default agar ikon pas dengan lebar video */
 }
 @keyframes modalPop {
   from { opacity: 0; transform: translateY(12px) scale(0.97); }
