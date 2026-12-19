@@ -1292,6 +1292,8 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 32px 84px rgba(0, 0, 0, 0.62);
   animation: modalPop 0.26s cubic-bezier(0.22, 1, 0.36, 1);
 }
+#cut-modal .cut-card { max-width: 860px; }
+#cut-modal .cut-card #cut-rows { max-width: 560px; }
 @keyframes modalPop {
   from { opacity: 0; transform: translateY(12px) scale(0.97); }
   to { opacity: 1; transform: translateY(0) scale(1); }

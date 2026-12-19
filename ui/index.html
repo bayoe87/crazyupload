@@ -2,7 +2,7 @@
 <html lang="id" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:*; media-src http://127.0.0.1:*; font-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src http://127.0.0.1:*; img-src 'self' data: blob: http://127.0.0.1:*; media-src http://127.0.0.1:*; font-src 'self' http://127.0.0.1:*; style-src 'self' 'unsafe-inline'; script-src 'self' https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com">
 <title>Crazy Upload</title>
 <link rel="stylesheet" href="style.css?v=20261212">
 </head>
@@ -1657,7 +1657,7 @@
 
 <!-- Popup potong manual: tentukan detik awal & akhir sendiri -->
 <div id="cut-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cut-title">
-  <div class="modal-card">
+  <div class="modal-card cut-card">
     <h2 id="cut-title">Potong Manual</h2>
     <p class="hint">Tentukan sendiri bagian video yang dipotong — AI tidak memilih momen. Maksimal <b>10 potongan</b> per video.</p>
     <p class="hint" style="margin-top:6px">Cukup ketik <b>angkanya saja</b> — titik dua <b>otomatis muncul</b>:</p>
@@ -1668,7 +1668,7 @@
       <li><code>7545</code> → 01:15:45</li>
     </ul>
     <p class="hint">Aturan: <b>2 angka terakhir = detik, sisanya = menit</b>. Baris yang kosong diabaikan.</p>
-    <div id="cut-player-wrap" class="hidden" style="margin-top:10px;max-width:520px">
+    <div id="cut-player-wrap" class="hidden" style="margin-top:10px;max-width:680px">
       <div id="cut-player" style="width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden"></div>
       <div class="row gap-s" style="margin-top:8px;align-items:center;flex-wrap:wrap">
         <button class="ghost sm" id="cut-mark-in" type="button" title="Shortcut: I">⏮ Tandai Awal (I)</button>
