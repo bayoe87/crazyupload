@@ -1381,15 +1381,25 @@ function cutInfoText() {
     el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Mulai'),
     el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
     el('span', { class: 'hint', style: 'width:120px;flex:none;font-weight:600' }, 'Selesai'),
+    el('span', { style: 'width:34px;flex:none' }, ''),
   );
   box.append(head);
   for (let i = 0; i < CUT_ROWS; i++) {
     const row = el('div', { class: 'row gap-s cut-row', 'data-i': i + 1, style: 'margin:4px 0;align-items:center' });
+    const del = el('button', { class: 'ghost sm cut-del', type: 'button', title: 'Hapus baris ini',
+      style: 'flex:none;width:34px;padding:2px 0;line-height:1' }, '×');
+    del.onclick = () => {
+      const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+      si.value = ''; ei.value = '';
+      delete si.dataset.digits; delete ei.dataset.digits;
+      cutInfoText();
+    };
     row.append(
       el('span', { class: 'hint', style: 'width:20px;flex:none' }, `${i + 1}.`),
       el('input', { class: 'cut-s', inputmode: 'numeric', placeholder: '1230', autocomplete: 'off', style: 'width:120px' }),
       el('span', { class: 'hint', style: 'width:16px;flex:none;text-align:center' }, '→'),
       el('input', { class: 'cut-e', inputmode: 'numeric', placeholder: '1545', autocomplete: 'off', style: 'width:120px' }),
+      del,
     );
     box.append(row);
   }
@@ -1431,6 +1441,10 @@ $('cut-open') && ($('cut-open').onclick = () => {
   });
   cutInfoText();
   $('cut-modal').classList.remove('hidden');
+  // Pindahkan fokus ke modal — kalau fokus masih di input URL, shortcut
+  // Q/W tertelan sebagai ketikan dan marker terasa "tidak bereaksi".
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  $('cut-modal').focus();
   cutPlayerSetup();
 });
 $('cut-cancel') && ($('cut-cancel').onclick = () => $('cut-modal').classList.add('hidden'));
