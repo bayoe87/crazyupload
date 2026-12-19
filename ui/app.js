@@ -1672,7 +1672,8 @@ function ytBindMsg() {
         100: 'tidak ditemukan', 101: 'embed dilarang', 150: 'embed dilarang' };
       slot.dead = true;
       slot.label.textContent = `Video ${slot.idx + 1} — ${codes[i.errorCode] || `error ${i.errorCode}`}`;
-      if (CUT_PLAYER === p) cutMarkStatus(`Video ${slot.idx + 1}: ${codes[i.errorCode] || `error ${i.errorCode}`} — coba video lain atau preview lokal.`);
+      cutSlotFallback(slot);
+      if (CUT_PLAYER === p) cutMarkStatus(`Video ${slot.idx + 1}: ${codes[i.errorCode] || `error ${i.errorCode}`} — mencoba preview lokal…`);
     }
   });
 }
@@ -1772,8 +1773,7 @@ function cutMakeSlot(link, vid, idx) {
     if (slot.ctrl._dur <= 0 && !slot._fbusy) {
       slot.dead = true;
       slot.label.textContent = `Video ${idx + 1} — embed diblokir`;
-      const sel = cutSelSlot();
-      if (sel === slot) cutSlotFallback(slot);
+      cutSlotFallback(slot); // preview lokal untuk semua slot, bukan hanya yang dipilih
     }
   }, 10000);
   // Klik di area kosong timeline = seek video ke posisi itu.
@@ -2008,6 +2008,10 @@ function cutPlayerSetup() {
   const prevVid = CUT_PLAYER && CUT_PLAYER._vid;
   const target = CUT_SLOTS.find((s) => s.vid === prevVid) || CUT_SLOTS[0];
   if (target) cutSelectSlot(target);
+  // Embed diblokir YouTube -> langsung siapkan preview lokal untuk SEMUA
+  // slot di background, supaya marker Q/W langsung bisa dipakai di video
+  // mana pun tanpa menunggu unduhan satu per satu.
+  CUT_SLOTS.forEach((s) => { if (s.dead && !s._fbusy && !(s.ctrl && s.ctrl._dur > 0)) cutSlotFallback(s); });
 }
 
 function cutMarkIn() {
@@ -2068,6 +2072,15 @@ document.addEventListener('keydown', (ev) => {
   if (k === 'q') { ev.preventDefault(); cutMarkIn(); }
   else if (k === 'w') { ev.preventDefault(); cutMarkOut(); }
 });
+// Klik di dalam iframe YouTube memindahkan fokus keyboard KE iframe —
+// keydown Q/W lalu tidak sampai ke halaman. Saat modal Potong Manual
+// terbuka, kembalikan fokus begitu ada iframe yang mengambilnya.
+setInterval(() => {
+  const modal = $('cut-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  const ae = document.activeElement;
+  if (ae && ae.tagName === 'IFRAME') { try { ae.blur(); } catch { /* abaikan */ } }
+}, 300);
 
 // ---------- Edit: section aktif -> label sticky + nav sidebar ----------
 (function initEditSectSpy() {
