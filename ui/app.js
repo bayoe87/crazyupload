@@ -1471,19 +1471,43 @@ cutSyncChip();
 // ---------- potong manual: marker In/Out dari YouTube IFrame Player ----------
 // Streaming langsung — tidak perlu download dulu. Waktu diambil dari
 // player.getCurrentTime() lalu diisi ke baris potong manual pertama yang kosong.
+// Embed via youtube-nocookie + postMessage API — youtube.com/embed dari
+// Electron sering kena dinding "auth" (Sign in to confirm you're not a bot),
+// sedangkan domain nocookie umumnya tetap bisa memutar tanpa login.
 let CUT_PLAYER = null;
 let CUT_TEMP_START = null;
-let _ytApiP = null;
+let _ytMsgBound = false;
 
-function ytApiReady() {
-  if (window.YT && YT.Player) return Promise.resolve();
-  if (!_ytApiP) {
-    _ytApiP = new Promise((res) => { window.onYouTubeIframeAPIReady = res; });
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    document.head.append(s);
-  }
-  return _ytApiP;
+const YT_ORIGIN = 'https://www.youtube-nocookie.com';
+
+function ytBindMsg() {
+  if (_ytMsgBound) return;
+  _ytMsgBound = true;
+  window.addEventListener('message', (ev) => {
+    const p = CUT_PLAYER;
+    if (!p || !p._win || ev.source !== p._win) return;
+    let d;
+    try { d = JSON.parse(ev.data); } catch { return; }
+    if (d.event !== 'infoDelivery' || !d.info) return;
+    const i = d.info;
+    if (typeof i.currentTime === 'number') p._t = i.currentTime;
+    if (typeof i.playerState === 'number') p._st = i.playerState;
+    if (typeof i.duration === 'number' && i.duration > 0) p._dur = i.duration;
+    if (typeof i.playbackQuality === 'undefined' && i.errorCode != null) {
+      const codes = { 2: 'Video tidak ditemukan / dihapus', 5: 'Error player',
+        100: 'Video tidak ditemukan atau dihapus', 101: 'Pemilik video melarang embed',
+        150: 'Pemilik video melarang embed' };
+      cutMarkStatus(codes[i.errorCode] || `Video error (kode ${i.errorCode}) — coba video YouTube lain atau isi manual.`);
+    }
+  });
+}
+
+function ytCmd(func, args) {
+  const p = CUT_PLAYER;
+  if (!p || !p._win) return;
+  try {
+    p._win.postMessage(JSON.stringify({ event: 'command', func, args: args || [] }), YT_ORIGIN);
+  } catch { /* abaikan */ }
 }
 
 function cutMarkStatus(t) {
@@ -1491,10 +1515,11 @@ function cutMarkStatus(t) {
   if (el) el.textContent = t || '';
 }
 
-async function cutPlayerSetup() {
+function cutPlayerSetup() {
   const wrap = $('cut-player-wrap');
   const np = $('cut-noplayer');
-  if (!wrap) return;
+  const box = $('cut-player');
+  if (!wrap || !box) return;
   const link = (parseUrlLines()[0] || '');
   const vid = ytVideoId(link);
   if (!vid) {
@@ -1509,33 +1534,51 @@ async function cutPlayerSetup() {
   }
   if (np) np.classList.add('hidden');
   wrap.classList.remove('hidden');
-  try { await ytApiReady(); } catch { return; }
-  if (!window.YT || !YT.Player) return;
-  if (!CUT_PLAYER) {
-    CUT_PLAYER = new YT.Player('cut-player', {
-      videoId: vid, width: '100%', height: '100%',
-      playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
-      events: {
-        onError: (ev) => {
-          const codes = {
-            2: 'Video tidak ditemukan / dihapus',
-            5: 'Error HTML5 player',
-            100: 'Video tidak ditemukan atau dihapus',
-            101: 'Pemilik video melarang embed',
-            150: 'Pemilik video melarang embed',
-          };
-          cutMarkStatus(codes[ev.data] || `Video error (kode ${ev.data}) — coba video YouTube lain atau isi manual.`);
-        },
+  ytBindMsg();
+  const src = `${YT_ORIGIN}/embed/${vid}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
+    + '&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0';
+  if (!CUT_PLAYER || CUT_PLAYER._vid !== vid) {
+    box.innerHTML = '';
+    const f = document.createElement('iframe');
+    f.id = 'cut-player-frame';
+    f.style.cssText = 'width:100%;aspect-ratio:16/9;border:0;background:#000;display:block';
+    f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
+    f.setAttribute('allowfullscreen', '');
+    f.src = src;
+    box.appendChild(f);
+    CUT_PLAYER = {
+      _vid: vid, _win: f.contentWindow, _t: 0, _st: -1, _dur: 0,
+      getCurrentTime() { return this._t; },
+      getPlayerState() { return this._st; },
+      getDuration() { return this._dur; },
+      playVideo() { ytCmd('playVideo'); },
+      pauseVideo() { ytCmd('pauseVideo'); },
+      loadVideoById(v) {
+        if (v === this._vid) return;
+        this._vid = v; this._t = 0; this._st = -1; this._dur = 0;
+        const nf = document.createElement('iframe');
+        nf.id = 'cut-player-frame';
+        nf.style.cssText = f.style.cssText;
+        nf.setAttribute('allow', f.getAttribute('allow'));
+        nf.setAttribute('allowfullscreen', '');
+        nf.src = `${YT_ORIGIN}/embed/${v}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}&rel=0&modestbranding=1&playsinline=1`;
+        box.innerHTML = '';
+        box.appendChild(nf);
+        this._win = nf.contentWindow;
       },
-    });
-  } else {
-    try { CUT_PLAYER.loadVideoById(vid); } catch { /* abaikan */ }
+    };
+    // player nocookie tidak selalu mengirim infoDelivery saat idle —
+    // jadwalkan poll ringan untuk status/durasi lewat command seek? tidak perlu:
+    // cukup andalkan infoDelivery; tombol tetap pakai nilai terakhir.
   }
 }
 
 function cutMarkIn() {
   if (!CUT_PLAYER || typeof CUT_PLAYER.getCurrentTime !== 'function') {
     return toast('Player belum siap — tunggu video tampil.', true);
+  }
+  if (!(CUT_PLAYER.getDuration() > 0)) {
+    return cutMarkStatus('Video belum termuat / tidak bisa diputar — coba video YouTube lain atau isi manual.');
   }
   CUT_TEMP_START = CUT_PLAYER.getCurrentTime();
   cutMarkStatus(`Awal ditandai: ${fmtTc(CUT_TEMP_START)} — tekan O / Tandai Akhir`);
