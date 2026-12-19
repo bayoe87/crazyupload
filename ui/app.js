@@ -1708,29 +1708,8 @@ function cutStopAll() {
 
 function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }
 
-// Video terpilih selalu terkunci di tengah strip — scroll horizontal
-// dikoreksi otomatis supaya tidak ada yang geser keluar dari tengah.
-let _cutScrollBound = false;
-function cutBindScrollCenter() {
-  if (_cutScrollBound) return;
-  const strip = $('cut-player-strip');
-  if (!strip) return;
-  _cutScrollBound = true;
-  let fixing = false;
-  strip.addEventListener('scroll', () => {
-    if (fixing) return;
-    const slot = cutSelSlot();
-    if (!slot) return;
-    const sr = strip.getBoundingClientRect();
-    const kr = slot.el.getBoundingClientRect();
-    const diff = (kr.left + kr.width / 2) - (sr.left + sr.width / 2);
-    if (Math.abs(diff) > 2) {
-      fixing = true;
-      strip.scrollLeft += diff;
-      requestAnimationFrame(() => { fixing = false; });
-    }
-  }, { passive: true });
-}
+// Video terpilih jadi player utama besar di #cut-player-main;
+// slot lain jadi thumbnail di #cut-player-strip (lihat cutSelectSlot).
 
 function cutSelectSlot(slot) {
   // Penanda pending TIDAK di-finalkan saat pindah video — barisnya milik
@@ -1741,46 +1720,21 @@ function cutSelectSlot(slot) {
     s.frame.style.borderColor = s === slot ? 'var(--accent)' : 'transparent';
     s.el.classList.toggle('sel', s === slot); // video terpilih membesar, lainnya mengecil
   });
-  // Cover flow: urutkan ulang DOM supaya slot terpilih di TENGAH strip,
-  // lalu beri transform 3D per posisi — tengah besar di depan, tetangga
-  // mengecil + miring seperti cover flow.
+  // Layout sederhana: slot terpilih jadi player UTAMA besar di atas,
+  // sisanya thumbnail kecil rapi di strip bawah. Tanpa transform 3D.
+  const main = $('cut-player-main');
   const strip = $('cut-player-strip');
-  if (strip) {
-    const others = CUT_SLOTS.filter((s) => s !== slot);
-    const mid = Math.floor(others.length / 2);
-    strip.append(
-      ...others.slice(0, mid).map((s) => s.el),
-      slot.el,
-      ...others.slice(mid).map((s) => s.el),
-    );
-    const kids = [...strip.children];
-    const ci = kids.indexOf(slot.el);
-    // Hanya video TENGAH yang besar; skala menyesuaikan tinggi jendela.
-    const big = window.innerHeight < 720 ? 1.8 : (window.innerHeight < 1000 ? 2.3 : 2.7);
-    kids.forEach((k, i) => {
-      const s = CUT_SLOTS.find((x) => x.el === k);
-      if (!s) return;
-      const d = i - ci;
-      if (d === 0) {
-        k.style.transform = `translateZ(140px) scale(${big})`;
-        k.style.zIndex = '9';
-        k.style.opacity = '1';
-        s._cf = big;
-      } else {
-        // Cover flow ala Apple: gradasi per jarak dari tengah.
-        const a = Math.min(Math.abs(d), 4);
-        const sc = Math.max(.4, .92 - a * .13);
-        const ang = Math.min(Math.abs(d), 3) * 24;
-        k.style.transform =
-          `translateZ(${-a * 70}px) scale(${sc.toFixed(3)}) rotateY(${-Math.sign(d) * ang}deg)`;
-        k.style.zIndex = String(8 - a);
-        k.style.opacity = String(Math.max(.28, .9 - a * .18));
-        s._cf = sc;
-      }
-    });
+  if (main && strip) {
+    main.append(slot.el);
+    CUT_SLOTS.filter((s) => s !== slot).forEach((s) => strip.append(s.el));
   }
+  CUT_SLOTS.forEach((s) => {
+    s.el.style.transform = '';
+    s.el.style.zIndex = '';
+    s.el.style.opacity = '';
+    s._cf = 1; // tanpa scale cover flow — penanda tidak perlu counter-scale
+  });
   slot.el.scrollIntoView({ block: 'nearest', inline: 'center' });
-  cutBindScrollCenter();
   cutSyncToUrl(slot.vid);
   cutTabsRender();
   cutTlRender(slot);
