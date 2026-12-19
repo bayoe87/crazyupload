@@ -1338,9 +1338,11 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
     hook = ("" if opts.get("title_off")
             else (clip.get("hook_title") or "")).strip()
     if hook:
-        # judul viral: font & warna dipaksa putih — selaras mockup, abaikan title_font/title_color tersimpan
+        # judul viral: warna putih; font default per mode, bisa dioverride title_font
         tcolor = "#FFFFFF"
-        tfont = "Montserrat ExtraBold" if mode == "blur" else "Anton"
+        tfont = str(opts.get("title_font") or "").strip()[:60]
+        if not tfont:
+            tfont = "Montserrat ExtraBold" if mode == "blur" else "Anton"
         try:
             usz = int(opts.get("title_size") or opts.get("size") or 0)
         except (TypeError, ValueError):

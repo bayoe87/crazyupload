@@ -3525,6 +3525,16 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   box-shadow: 0 18px 60px rgba(0,0,0,.6);
 }
 .ez-fxpop-title { color: #fff; font-weight: 700; font-size: 15px; margin-bottom: 12px; text-align: center; }
+.ez-fxpop-font {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 12px;
+}
+.ez-fxpop-font-lbl { color: #9aa0ad; font-size: 12px; font-weight: 600; flex: none; }
+.ez-fxpop-font select {
+  flex: 1; min-width: 0; padding: 7px 10px; border-radius: 8px;
+  border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.07);
+  color: #fff; font-size: 13px;
+}
+.ez-fxpop-font select option { color: #111; }
 .ez-fxpop-tabs {
   display: flex; gap: 6px; justify-content: center; margin-bottom: 12px;
 }

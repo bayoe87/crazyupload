@@ -2018,6 +2018,7 @@ const EDT = {
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
   genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal', titleAnim: 'normal',
+  titleFont: '',
   ccStyles: [], ccLoaded: false,
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
@@ -2166,6 +2167,7 @@ async function openEdit(sid, clipId) {
       EDT.titleFx = fopts.fx;
     }
     if (fopts.title_anim) EDT.titleAnim = fopts.title_anim;
+    if (fopts.title_font) EDT.titleFont = fopts.title_font;
     const _p = String(fopts.people || '').toLowerCase();
     EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
@@ -2460,6 +2462,7 @@ async function edtLoadPreviewVideo() {
       }
       if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
       else delete fo[fmt].title_anim;
+      if (EDT.titleFont) fo[fmt].title_font = EDT.titleFont; else delete fo[fmt].title_font;
     }
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     const cdur = edtClipDurS(c);
@@ -2617,9 +2620,11 @@ function edtCcPreviewEl(p) {
   // (terluas→tersempit) → fill utama. Semua layer absolute di atas sizer.
   const wrap = el('span', { class: 'cc-prev-wrap' });
   wrap.style.cssText = 'position:relative;display:block;text-align:center;padding:6px 2px';
+  const FF = (EDT.titleFont || 'Poppins').replace(/["\\]/g, '');
+  if (EDT.titleFont) ensureFont(EDT.titleFont);
   const FS = 22;
   const L = 'position:absolute;left:0;right:0;top:0;display:block;text-align:center;' +
-    `font:800 ${FS}px "Poppins", sans-serif;line-height:1.15;` +
+    `font:800 ${FS}px "${FF}", sans-serif;line-height:1.15;` +
     'paint-order:stroke fill;-webkit-text-stroke-join:round;';
   const mk = () => { const s = el('span', {}, 'CONTOH'); s.style.cssText = L; return s; };
   // shadow layers → text-shadow majemuk (CSS mendukung list)
@@ -2667,7 +2672,7 @@ function edtCcPreviewEl(p) {
   wrap.append(sp);
   // sizer (in-flow) supaya wrap punya tinggi
   const sz = el('span', {}, 'CONTOH');
-  sz.style.cssText = `visibility:hidden;font:800 ${FS}px "Poppins", sans-serif;line-height:1.15;`;
+  sz.style.cssText = `visibility:hidden;font:800 ${FS}px "${FF}", sans-serif;line-height:1.15;`;
   wrap.append(sz);
   return wrap;
 }
@@ -2684,18 +2689,50 @@ const EDT_ANIMS = [
   ['putar', 'Putar', 'ax-spin'],
   ['zoom', 'Zoom', 'ax-zoom'],
 ];
+// Sinkron select font judul — opsi = semua family font yang dikenal backend
+// (bawaan + custom + CapCut). '' = default per format.
+function edtFontSelectSync() {
+  const sel = $('edt-title-font');
+  if (!sel || !FONTS.length) return;
+  const cur = sel.value || EDT.titleFont || '';
+  sel.innerHTML = '';
+  sel.append(el('option', { value: '' }, '— Default —'));
+  FONTS.forEach((n) => sel.append(el('option', { value: n }, n)));
+  sel.value = FONTS.includes(cur) ? cur : (EDT.titleFont && FONTS.includes(EDT.titleFont) ? EDT.titleFont : '');
+  EDT.titleFont = sel.value;
+}
+{ const fsel = $('edt-title-font');
+  if (fsel) fsel.addEventListener('change', () => {
+    EDT.titleFont = fsel.value;
+    if (EDT.titleFont) {
+      ensureFont(EDT.titleFont);
+      // font load async — gambar ulang kanvas & kartu saat font siap
+      document.fonts && document.fonts.load(`800 20px "${EDT.titleFont}"`)
+        .then(() => { edtThDraw(); edtFxSync(); }).catch(() => {});
+    }
+    // render ulang kartu CapCut & Animasi supaya preview langsung pakai font baru
+    const cc = $('edt-cc-grid'), ag = $('edt-anim-grid');
+    if (cc) cc.querySelectorAll('.fx-card').forEach((n) => n.remove());
+    if (ag) ag.querySelectorAll('.fx-card').forEach((n) => n.remove());
+    edtFxSync();
+    edtThDraw();
+    edtPreviewSync();
+    scheduleEditSave();
+  }); }
 function edtFxSync() {
   const grid = $('edt-fx-grid');
   const cc = $('edt-cc-grid');
   const ag = $('edt-anim-grid');
   const btn = $('edt-title-fx-btn');
+  edtFontSelectSync();
   // section Animasi: kartu dengan preview gerak CSS (loop)
   if (ag && !ag.children.length) {
     for (const [id, name, css] of EDT_ANIMS) {
+      const pv = el('span', { class: `anim-prev ${css}`.trim() }, 'CONTOH');
+      if (EDT.titleFont) { pv.style.fontFamily = `"${EDT.titleFont.replace(/["\\]/g, '')}", sans-serif`; ensureFont(EDT.titleFont); }
       const b = el('button', { class: 'fx-card', type: 'button', role: 'radio',
         'aria-checked': 'false', title: name, 'data-anim': id },
-        el('span', { class: 'fx-thumb' },
-          el('span', { class: `anim-prev ${css}`.trim() }, 'CONTOH')),
+        el('span', { class: 'fx-thumb' }, pv),
         el('span', {}, name));
       b.onclick = () => {
         EDT.titleAnim = id;
@@ -3439,14 +3476,15 @@ function edtThTitle() {
 const EDT_FX_COL = { yel: '#FACC15', red: '#E51914', gold: '#FFD700', gray: '#808080' };
 // Gaya CapCut (effectStyle.json): fill + stroke + shadow — padanan _capcut_title_item.
 function edtThTitleCc(ctx, lines, size, cx, cy, cp) {
-  ensureFont('Poppins');
+  const ffam = (EDT.titleFont || 'Poppins').replace(/["\\]/g, '');
+  if (EDT.titleFont) ensureFont(EDT.titleFont);
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const fs = size;
   const lh = fs * 1.15;
-  ctx.font = `800 ${Math.round(fs)}px "Poppins", sans-serif`;
+  ctx.font = `800 ${Math.round(fs)}px "${ffam}", sans-serif`;
   const H = lines.length * lh;
   const y0 = cy - H / 2 + lh / 2;
   // 1) shadow layers — copy teks warna shadow digeser + blur feather
@@ -3508,7 +3546,8 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
   fx = valid ? fx : 'normal';
   const { yel, red, gray } = EDT_FX_COL;
   const W_ = '#FFFFFF', K_ = '#000000';
-  ensureFont('Poppins');
+  const ffam = (EDT.titleFont || 'Poppins').replace(/["\\]/g, '');
+  if (EDT.titleFont) ensureFont(EDT.titleFont); else ensureFont('Poppins');
   ctx.save();
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -3516,7 +3555,7 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
   const fs = size;
   const lh = fs * 1.15;
   const pad = fs * 0.3;
-  const setF = (sz, it) => { ctx.font = `${it ? 'italic ' : ''}800 ${Math.round(sz)}px "Poppins", sans-serif`; };
+  const setF = (sz, it) => { ctx.font = `${it ? 'italic ' : ''}800 ${Math.round(sz)}px "${ffam}", sans-serif`; };
   setF(fs);
   // kelompok baris untuk gaya 2-baris (split seperti _split_two backend)
   const half = Math.ceil(lines.length / 2);
@@ -4307,6 +4346,7 @@ function edtCollectState() {
     gen_title: EDT.genTitle || '', title_on: EDT.titleOn !== false,
     title_fx: EDT.titleFx || 'normal',
     title_anim: EDT.titleAnim || 'normal',
+    title_font: EDT.titleFont || '',
     th: {
       top: edtSerializeFace(EDT.th.top),
       bottom: edtSerializeFace(EDT.th.bottom),
@@ -4409,6 +4449,7 @@ async function edtMaybeRestore() {
     if (typeof d.title_on === 'boolean') EDT.titleOn = d.title_on;
     if (d.title_fx) EDT.titleFx = d.title_fx;
     if (d.title_anim) EDT.titleAnim = d.title_anim;
+    if (typeof d.title_font === 'string') EDT.titleFont = d.title_font;
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
@@ -4541,6 +4582,7 @@ async function edtRenderCombined() {
       }
       if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
       else delete fo[fmt].title_anim;
+      if (EDT.titleFont) fo[fmt].title_font = EDT.titleFont; else delete fo[fmt].title_font;
     }
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
@@ -4840,6 +4882,7 @@ async function edtSave(render) {
       }
       if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
       else delete fo[fmt].title_anim;
+      if (EDT.titleFont) fo[fmt].title_font = EDT.titleFont; else delete fo[fmt].title_font;
     }
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };
