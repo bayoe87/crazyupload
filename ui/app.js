@@ -2017,7 +2017,7 @@ const EDT = {
   th: { top: null, bottom: null },
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
-  genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal',
+  genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal', titleAnim: 'normal',
   ccStyles: [], ccLoaded: false,
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
@@ -2165,6 +2165,7 @@ async function openEdit(sid, clipId) {
     if (fopts.fx && typeof UNI_FX !== 'undefined' && UNI_FX.some(([id]) => id === fopts.fx)) {
       EDT.titleFx = fopts.fx;
     }
+    if (fopts.title_anim) EDT.titleAnim = fopts.title_anim;
     const _p = String(fopts.people || '').toLowerCase();
     EDT.people = _p === 'auto' ? 'auto' : ([2, 3, 4].includes(+fopts.people) ? +fopts.people : 2);
     EDT.blurLv = +fopts.blur > 0 ? +fopts.blur : 20;
@@ -2457,6 +2458,8 @@ async function edtLoadPreviewVideo() {
         const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
         if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
       }
+      if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
+      else delete fo[fmt].title_anim;
     }
     // durasi preview = seluruh durasi klip yang sudah dipotong (maks 30 dtk)
     const cdur = edtClipDurS(c);
@@ -2643,10 +2646,42 @@ function edtCcPreviewEl(p) {
   }
   return sp;
 }
+// Daftar animasi judul — id harus sama dgn _TITLE_ANIMS di backend render.py
+// (_title_anim_tags). Preview CSS di style.css (.anim-prev.ax-*).
+const EDT_ANIMS = [
+  ['normal', 'Normal', ''],
+  ['fade', 'Fade', 'ax-fade'],
+  ['pop', 'Pop', 'ax-pop'],
+  ['bounce', 'Memantul', 'ax-bounce'],
+  ['naik', 'Naik', 'ax-slideup'],
+  ['kiri', 'Geser Kiri', 'ax-slideleft'],
+  ['kanan', 'Geser Kanan', 'ax-slideright'],
+  ['putar', 'Putar', 'ax-spin'],
+  ['zoom', 'Zoom', 'ax-zoom'],
+];
 function edtFxSync() {
   const grid = $('edt-fx-grid');
   const cc = $('edt-cc-grid');
+  const ag = $('edt-anim-grid');
   const btn = $('edt-title-fx-btn');
+  // section Animasi: kartu dengan preview gerak CSS (loop)
+  if (ag && !ag.children.length) {
+    for (const [id, name, css] of EDT_ANIMS) {
+      const b = el('button', { class: 'fx-card', type: 'button', role: 'radio',
+        'aria-checked': 'false', title: name, 'data-anim': id },
+        el('span', { class: 'fx-thumb' },
+          el('span', { class: `anim-prev ${css}`.trim() }, 'CONTOH')),
+        el('span', {}, name));
+      b.onclick = () => {
+        EDT.titleAnim = id;
+        edtPreviewSync();
+        scheduleEditSave();
+        edtFxSync();
+        edtFxPop(false);
+      };
+      ag.append(b);
+    }
+  }
   if (grid && typeof UNI_FX !== 'undefined' && !grid.children.length) {
     for (const [id, name, sample] of UNI_FX) {
       const b = el('button', { class: `fx-card fx-${id}`, type: 'button', role: 'radio',
@@ -2720,7 +2755,17 @@ function edtFxSync() {
     c.classList.toggle('on', on);
     c.setAttribute('aria-checked', String(on));
   });
-  if (btn) btn.textContent = `${edtFxName(cur)} ▾`;
+  const curA = EDT.titleAnim || 'normal';
+  if (ag) [...ag.children].forEach((c) => {
+    if (!c.dataset.anim) return;
+    const on = c.dataset.anim === curA;
+    c.classList.toggle('on', on);
+    c.setAttribute('aria-checked', String(on));
+  });
+  if (btn) {
+    const an = (EDT_ANIMS.find(([id]) => id === curA) || [])[1];
+    btn.textContent = `${edtFxName(cur)}${an && an !== 'Normal' ? ` · ${an}` : ''} ▾`;
+  }
 }
 function edtFxPop(open) {
   const p = $('edt-fx-pop');
@@ -4194,6 +4239,7 @@ function edtCollectState() {
     manual_title: ($('edt-manual-title') && $('edt-manual-title').value) || '',
     gen_title: EDT.genTitle || '', title_on: EDT.titleOn !== false,
     title_fx: EDT.titleFx || 'normal',
+    title_anim: EDT.titleAnim || 'normal',
     th: {
       top: edtSerializeFace(EDT.th.top),
       bottom: edtSerializeFace(EDT.th.bottom),
@@ -4295,6 +4341,7 @@ async function edtMaybeRestore() {
     if (typeof d.single_screen === 'boolean') EDT.singleScreen = d.single_screen;
     if (typeof d.title_on === 'boolean') EDT.titleOn = d.title_on;
     if (d.title_fx) EDT.titleFx = d.title_fx;
+    if (d.title_anim) EDT.titleAnim = d.title_anim;
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;
@@ -4425,6 +4472,8 @@ async function edtRenderCombined() {
         const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
         if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
       }
+      if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
+      else delete fo[fmt].title_anim;
     }
     // hook: ikut dropdown; Nonaktif tapi kanvas berisi -> default 1.5 dtk
     const hasThumb = !!((EDT.th.top && EDT.th.top.img) || (EDT.th.bottom && EDT.th.bottom.img) || edtThTitle());
@@ -4722,6 +4771,8 @@ async function edtSave(render) {
         const _cc = _fxv.startsWith('cc:') ? edtCcParams(_fxv.slice(3)) : null;
         if (_cc) fo[fmt].capcut = _cc; else delete fo[fmt].capcut;
       }
+      if (EDT.titleAnim && EDT.titleAnim !== 'normal') fo[fmt].title_anim = EDT.titleAnim;
+      else delete fo[fmt].title_anim;
     }
     const body = { format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face, subtitle_on: EDT.subs,
                    caption_style_id: styleId, format_options: fo };

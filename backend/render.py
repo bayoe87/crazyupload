@@ -694,10 +694,11 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, vbottom=None):
                 "style": "BrandTitle",
                 "tags": f"\\fn{tfont}\\1c{ass_color(tcolor)}&\\bord0\\shad0\\fs{tsize}"}
         if isinstance(cs, dict) and cs:
-            items.append(_capcut_title_item(base, cs))
+            titems = [_capcut_title_item(base, cs)]
         else:
-            items += _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
+            titems = _fx_title_items(base, fx, min(sx, sy), max_w=(box.get("box_w") or W) * 0.9,
                                      light_bg=True)
+        items += _apply_title_anim(titems, opts.get("title_anim"))
     # semua nama channel: putih semibold di dalam kartu gelap
     # (kartu + logo = overlay PNG, lihat _chan_card_filters di overlay_graph)
     for cd in _chan_cards(opts, W, H, 1080, 1920, mode="uni", vbottom=vbottom):
@@ -810,6 +811,46 @@ def _split_two(txt: str) -> tuple[str, str]:
         return txt or "", ""
     half = (len(words) + 1) // 2
     return " ".join(words[:half]), " ".join(words[half:])
+
+
+# Animasi judul (in-animation) — tag ASS \t/\move/\fad per item.
+# x,y = posisi center item (an5) dalam piksel output.
+def _title_anim_tags(anim, x, y):
+    a = str(anim or "normal").lower()
+    x, y = int(x), int(y)
+    if a == "fade":
+        return "\\fad(400,0)"
+    if a == "pop":
+        return ("\\fad(60,0)\\t(0,400,\\fscx0\\fscy0)\\t(400,620,\\fscx118\\fscy118)"
+                "\\t(620,800,\\fscx97\\fscy97)\\t(800,980,\\fscx100\\fscy100)")
+    if a == "bounce":
+        return (f"\\fad(80,0)\\move({x},{y + 140},{x},{y - 34},0,320)"
+                f"\\move({x},{y - 34},{x},{y},320,560)")
+    if a == "naik":
+        return f"\\fad(120,0)\\move({x},{y + 110},{x},{y},0,450)"
+    if a == "kiri":
+        return f"\\fad(120,0)\\move({x + 120},{y},{x},{y},0,450)"
+    if a == "kanan":
+        return f"\\fad(120,0)\\move({x - 120},{y},{x},{y},0,450)"
+    if a == "putar":
+        return ("\\fad(80,0)\\t(0,550,\\fscx0\\fscy0\\frz-540)"
+                "\\t(550,720,\\fscx105\\fscy105\\frz-360)"
+                "\\t(720,900,\\fscx100\\fscy100\\frz0)")
+    if a == "zoom":
+        return ("\\fad(60,0)\\t(0,480,\\fscx0\\fscy0)\\t(480,760,\\fscx108\\fscy108)"
+                "\\t(760,920,\\fscx100\\fscy100)")
+    return ""
+
+
+def _apply_title_anim(items: list, anim) -> list:
+    """Tempelkan tag animasi ke tiap item judul (masing pakai x,y sendiri)."""
+    if not items or str(anim or "normal").lower() == "normal":
+        return items
+    for it in items:
+        t = _title_anim_tags(anim, it.get("x", 0), it.get("y", 0))
+        if t:
+            it["tags"] = (it.get("tags") or "") + "&" + t
+    return items
 
 
 def _capcut_title_item(item: dict, cs: dict) -> dict:
@@ -1282,9 +1323,10 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
                         f"&\\shad{max(2, int(3 * fy))}&\\fs{tsize}"}
         cs = opts.get("capcut")
         if isinstance(cs, dict) and cs:
-            items.append(_capcut_title_item(base, cs))
+            titems = [_capcut_title_item(base, cs)]
         else:
-            items += _fx_title_items(base, opts.get("fx"), s, max_w=bw)
+            titems = _fx_title_items(base, opts.get("fx"), s, max_w=bw)
+        items += _apply_title_anim(titems, opts.get("title_anim"))
     # semua nama channel: putih solid di atas strip gelap tipis (BorderStyle 3)
     # agar tetap terbaca di atas background terang; kartu + logo = overlay PNG
     strip_def = ("Style: BrandStrip,Poppins ExtraBold,40,&H00FFFFFF,&H00FFFFFF,"

@@ -3531,6 +3531,49 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
 .ez-fxpop-grid .fx-card .fx-thumb { font-size: 15px; }
 .ez-fxpop-grid .cc-prev { padding: 0 4px; }
 .ez-fxpop-empty { color: var(--faint); font-size: 11px; text-align: center; padding: 10px; }
+
+/* Preview animasi judul (CSS) — kira-kira sama dgn tag ASS di backend */
+.anim-prev {
+  display: block; text-align: center; padding: 6px 2px;
+  font: 800 20px "Poppins", sans-serif; color: #fff; line-height: 1.15;
+  -webkit-text-stroke: .045em #000; paint-order: stroke fill;
+  -webkit-text-stroke-join: round;
+}
+@keyframes ax-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ax-pop {
+  0% { transform: scale(0); opacity: 0; } 40% { transform: scale(1.15); opacity: 1; }
+  65% { transform: scale(.96); } 82% { transform: scale(1.02); } 100% { transform: scale(1); }
+}
+@keyframes ax-bounce {
+  0% { transform: translateY(55%); opacity: 0; } 45% { transform: translateY(-14%); opacity: 1; }
+  68% { transform: translateY(5%); } 85% { transform: translateY(-2%); } 100% { transform: translateY(0); }
+}
+@keyframes ax-slideup {
+  from { transform: translateY(70%); opacity: 0; } to { transform: translateY(0); opacity: 1; }
+}
+@keyframes ax-slideleft {
+  from { transform: translateX(70%); opacity: 0; } to { transform: translateX(0); opacity: 1; }
+}
+@keyframes ax-slideright {
+  from { transform: translateX(-70%); opacity: 0; } to { transform: translateX(0); opacity: 1; }
+}
+@keyframes ax-spin {
+  from { transform: rotate(-160deg) scale(.5); opacity: 0; }
+  70% { transform: rotate(8deg) scale(1.04); opacity: 1; }
+  to { transform: rotate(0) scale(1); }
+}
+@keyframes ax-zoom {
+  from { transform: scale(0); opacity: 0; } 75% { transform: scale(1.08); opacity: 1; }
+  to { transform: scale(1); }
+}
+.anim-prev.ax-fade { animation: ax-fade 1.4s ease-in-out infinite alternate; }
+.anim-prev.ax-pop { animation: ax-pop 1.6s cubic-bezier(.2,.9,.3,1.2) infinite; }
+.anim-prev.ax-bounce { animation: ax-bounce 1.6s cubic-bezier(.3,.7,.4,1) infinite; }
+.anim-prev.ax-slideup { animation: ax-slideup 1.5s ease-out infinite; }
+.anim-prev.ax-slideleft { animation: ax-slideleft 1.5s ease-out infinite; }
+.anim-prev.ax-slideright { animation: ax-slideright 1.5s ease-out infinite; }
+.anim-prev.ax-spin { animation: ax-spin 1.7s ease-out infinite; }
+.anim-prev.ax-zoom { animation: ax-zoom 1.5s ease-out infinite; }
 .ez-mid {
   flex: none; margin-top: 16px; padding: 10px 12px 10px;
   border: 1px solid rgba(255,255,255,0.07); border-radius: 12px;
