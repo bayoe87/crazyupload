@@ -1794,14 +1794,23 @@ function cutMakeSlot(link, vid, idx) {
     getDuration() { return this._dur; },
     playVideo() {}, pauseVideo() {}, seek() {}, loadVideoById() {},
   };
+  tl.title = 'Klik = seek • scroll = zoom • double-klik = reset zoom • geser M/A = atur posisi • klik M/A = putar';
   // Klik di area kosong timeline = seek video ke posisi itu.
   tl.addEventListener('click', (ev) => {
     if (ev.target !== tl || !slot.ctrl || typeof slot.ctrl.getDuration !== 'function') return;
-    const dur = slot.ctrl.getDuration();
-    if (!(dur > 0) || typeof slot.ctrl.seek !== 'function') return;
+    const vv = cutView(slot);
+    const span = vv.b - vv.a;
+    if (!(span > 0) || typeof slot.ctrl.seek !== 'function') return;
     const r = tl.getBoundingClientRect();
-    slot.ctrl.seek(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * dur);
+    slot.ctrl.seek(vv.a + Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * span);
   });
+  // Scroll wheel di timeline = zoom ke posisi kursor; double-click = reset.
+  tl.addEventListener('wheel', (ev) => {
+    if (!slot.ctrl || !(slot.ctrl.getDuration() > 0)) return;
+    ev.preventDefault();
+    cutTlZoom(slot, ev.clientX, ev.deltaY < 0 ? 0.65 : 1.55);
+  }, { passive: false });
+  tl.addEventListener('dblclick', () => { slot._view = null; cutTlRender(slot); });
   return slot;
 }
 
@@ -1861,12 +1870,52 @@ function cutRowSetTime(row, which, t) {
   cutInfoText();
 }
 
+// Jendela waktu yang terlihat di timeline — null = full durasi.
+function cutView(slot) {
+  const dur = slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0;
+  if (!(dur > 0)) return { a: 0, b: 1 };
+  if (!slot._view) slot._view = { a: 0, b: dur };
+  const v = slot._view;
+  v.b = Math.min(dur, Math.max(v.b, v.a + 5));
+  v.a = Math.max(0, Math.min(v.a, v.b - 5));
+  return v;
+}
+// Zoom timeline ke arah kursor (f<1 = zoom in).
+function cutTlZoom(slot, clientX, f) {
+  const v = cutView(slot);
+  const dur = slot.ctrl.getDuration();
+  const tl = slot.tl;
+  const r = tl.getBoundingClientRect();
+  const frac = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+  const tc = v.a + frac * (v.b - v.a);
+  const span = v.b - v.a;
+  const ns = Math.max(5, Math.min(dur, span * f));
+  const k = ns / span;
+  let na = tc - (tc - v.a) * k;
+  let nb = na + ns;
+  if (na < 0) { nb -= na; na = 0; }
+  if (nb > dur) { na -= nb - dur; nb = dur; na = Math.max(0, na); }
+  slot._view = { a: na, b: nb };
+  cutTlRender(slot);
+}
+// Pastikan waktu t terlihat di jendela zoom — auto-scroll view ke arahnya.
+function cutViewEnsure(slot, t) {
+  const v = cutView(slot);
+  if (t >= v.a && t <= v.b) return;
+  const span = v.b - v.a;
+  let na = t - span / 2;
+  const dur = slot.ctrl.getDuration();
+  na = Math.max(0, Math.min(dur - span, na));
+  slot._view = { a: na, b: na + span };
+}
+
 function cutTlRender(slot) {
   const tl = slot.tl;
   if (!tl) return;
   tl.querySelectorAll('.cut-mk').forEach((n) => n.remove());
-  const dur = slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0;
-  if (!(dur > 0)) return;
+  const v = cutView(slot);
+  const span = v.b - v.a;
+  if (!(span > 0)) return;
   // Pair tersimpan: posisi diturunkan LANGSUNG dari isi baris — edit manual
   // di kolom juga menggeser penandanya (sinkron dua arah). Baris yang sudah
   // dihapus/dikosongkan menghapus penandanya.
@@ -1877,7 +1926,8 @@ function cutTlRender(slot) {
     return s != null && e != null && e > s;
   });
   const mk = (t, k, pend, pi) => {
-    const pct = Math.min(100, Math.max(0, (t / dur) * 100));
+    if (t < v.a || t > v.b) return; // di luar jendela zoom — tidak digambar
+    const pct = Math.min(100, Math.max(0, ((t - v.a) / span) * 100));
     // Balik-scale mengikuti transform cover flow slot — ukuran penanda
     // di layar selalu konstan berapa pun slot sedang di-scale.
     const inv = 1 / (slot._cf || 1);
@@ -1905,9 +1955,15 @@ function cutMkDrag(ev, slot, kind, pi) {
   }
   const pend = pi < 0; // penanda pending (sedang ditandai) vs pair tersimpan
   const tl = slot.tl;
+  let moved = false, lastT = null;
+  const sx = ev.clientX, sy = ev.clientY;
   const move = (e) => {
+    if (Math.abs(e.clientX - sx) > 4 || Math.abs(e.clientY - sy) > 4) moved = true;
     const r = tl.getBoundingClientRect();
-    const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * durNow();
+    const vv = cutView(slot);
+    const t = Math.min(vv.b, Math.max(vv.a,
+      vv.a + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (vv.b - vv.a)));
+    lastT = t;
     const which = kind === 'M' ? 's' : 'e';
     if (pend) {
       if (kind === 'M') slot._pendS = t; else slot._pendE = t;
@@ -1922,6 +1978,14 @@ function cutMkDrag(ev, slot, kind, pi) {
   const up = () => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    // Klik tanpa geser = putar dari posisi penanda untuk cek adegan.
+    if (!moved && lastT != null && slot.ctrl && typeof slot.ctrl.seek === 'function') {
+      try {
+        slot.ctrl.seek(lastT);
+        if (typeof slot.ctrl.playVideo === 'function') slot.ctrl.playVideo();
+        cutMarkStatus(`Memutar dari ${fmtTc(lastT)} — klik lagi / geser untuk menandai.`);
+      } catch { /* abaikan */ }
+    }
     cutTryCommit(slot);
   };
   window.addEventListener('pointermove', move);
@@ -2059,6 +2123,7 @@ function cutMarkIn() {
   slot._pendRow = row;
   slot._pendS = slot.ctrl.getCurrentTime();
   slot._pendE = null;
+  cutViewEnsure(slot, slot._pendS);
   cutRowSetTime(row, 's', slot._pendS);
   cutTlRender(slot);
   cutMarkStatus(`Video ${slot.idx + 1} — Mulai: ${fmtTc(slot._pendS)} → baris ${row.dataset.i} — tekan W / geser penanda`);
@@ -2072,6 +2137,7 @@ function cutMarkOut() {
     return;
   }
   slot._pendE = slot.ctrl.getCurrentTime();
+  cutViewEnsure(slot, slot._pendE);
   cutRowSetTime(slot._pendRow, 'e', slot._pendE);
   cutTlRender(slot);
   cutTryCommit(slot);
