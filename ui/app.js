@@ -1710,12 +1710,30 @@ function cutSelectSlot(slot) {
     s.el.classList.toggle('sel', s === slot); // video terpilih membesar, lainnya mengecil
   });
   // Cover flow: urutkan ulang DOM supaya slot terpilih di TENGAH strip,
-  // lalu scroll horizontal agar tepat di tengah viewport.
+  // lalu beri transform 3D per posisi — tengah besar di depan, tetangga
+  // mengecil + miring seperti cover flow.
   const strip = $('cut-player-strip');
   if (strip) {
     const others = CUT_SLOTS.filter((s) => s !== slot);
     const mid = Math.floor(others.length / 2);
     strip.append(...others.slice(0, mid), slot.el, ...others.slice(mid));
+    const kids = [...strip.children];
+    const ci = kids.indexOf(slot.el);
+    kids.forEach((k, i) => {
+      const s = CUT_SLOTS.find((x) => x.el === k);
+      if (!s) return;
+      const d = i - ci;
+      if (d === 0) {
+        k.style.transform = 'scale(2.1)';
+        k.style.zIndex = '6';
+        k.style.opacity = '1';
+      } else {
+        const a = Math.min(Math.abs(d), 3);
+        k.style.transform = `scale(${Math.max(.5, 1 - a * .16)}) rotateY(${-Math.sign(d) * Math.min(Math.abs(d), 2) * 15}deg)`;
+        k.style.zIndex = String(5 - a);
+        k.style.opacity = a >= 3 ? '.45' : '.7';
+      }
+    });
   }
   slot.el.scrollIntoView({ block: 'nearest', inline: 'center' });
   cutSyncToUrl(slot.vid);
