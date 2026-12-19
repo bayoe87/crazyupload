@@ -963,14 +963,17 @@ async function pollTool(jid) {
         try {
           const body = urls.length > 1 ? { urls } : { url: urls[0] };
           Object.assign(body, {
-            clip_count: MANUAL_CUT.length || Math.max(1, Math.min(20, parseInt($('count')?.value || 5, 10) || 5)),
+            clip_count: (urls.length > 1)
+              ? Math.max(1, Math.min(20, parseInt($('count')?.value || 5, 10) || 5))
+              : (cutTotalCuts() || Math.max(1, Math.min(20, parseInt($('count')?.value || 5, 10) || 5))),
             clip_duration: durChoice.get() || '30-60',
             format: 'original', resolution: $('res')?.value || '1080p',
             subtitle_on: false, language: $('lang')?.value || null,
-            manual_cuts: (urls.length === 1 && MANUAL_CUT.length) ? MANUAL_CUT.map((c) => [c.s, c.e]) : null,
+            manual_cuts: (urls.length === 1) ? cutManualFlat(urls[0]) : null,
+            manual_cuts_map: (urls.length > 1) ? cutManualMapFor(urls) : null,
           });
           const s = await api('/sessions', { method: 'POST', body });
-          if (urls.length === 1 && MANUAL_CUT.length) { MANUAL_CUT = []; cutSyncChip(); }
+          if (cutTotalCuts()) { CUT_BY_URL = {}; cutSyncChip(); }
           TOOL_SUMMARY.push('⚙ Membuat klip potongan asli…');
           renderToolOut({ kind: 'full', status: 'done', pct: 100, log: [], result: null });
           toast(`${urls.length > 1 ? urls.length + ' sesi' : 'Sesi'} klip dibuat — diproses di halaman Proses.`);
@@ -1121,7 +1124,6 @@ $('run').onclick = async () => {
   if (dupInfo && dupInfo.url === url) { openDupModal(); return; }
   if (!links.length && !filePath) return toast('Tempel link video atau pilih file dulu.', true);
   if (links.length > 10) return toast('Maksimal 10 link video dalam satu sesi multi-link.', true);
-  if (MANUAL_CUT.length && links.length > 1) return toast('Potong manual hanya untuk 1 video — hapus potongan atau pakai 1 link.', true);
   submitting = true;
   $('run').disabled = true;
   try {
@@ -1131,7 +1133,9 @@ $('run').onclick = async () => {
       url: url || null,
       urls: multi ? links : null,
       file_path: url || isWeb ? null : filePath,
-      clip_count: MANUAL_CUT.length || (compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5))),
+      clip_count: multi
+        ? Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5))
+        : (cutTotalCuts() || (compile ? 1 : Math.max(1, Math.min(20, parseInt($('count').value, 10) || 5)))),
 
       clip_duration: durChoice.get(),
       format: fmtChoice.get(),
@@ -1152,7 +1156,8 @@ $('run').onclick = async () => {
       hook_clip_on: $('hook-clip').checked,
       prompt: focusPrompt(),
       compile_mode: compile,
-      manual_cuts: MANUAL_CUT.length ? MANUAL_CUT.map((c) => [c.s, c.e]) : null,
+      manual_cuts: multi ? null : cutManualFlat(url),
+      manual_cuts_map: multi ? cutManualMapFor(links) : null,
       auto_full: $('auto-full') ? $('auto-full').checked : false,
       transcribe_mode: trChoice.get() || 'groq',
       ...titleStyleOpts(),
@@ -1297,7 +1302,10 @@ $('dup-modal') && $('dup-modal').addEventListener('click', (ev) => {
 });
 
 // ---------- potong manual: user menentukan start/end sendiri (maks 10) ----------
-let MANUAL_CUT = []; // [{s, e}] dalam detik, terurut
+// Potongan disimpan PER VIDEO: kunci = YouTube video ID ('' untuk file lokal).
+// Baris input selalu mewakili video yang sedang dipilih di strip player.
+let CUT_BY_URL = {};
+let CUT_CUR_URL = null;
 const CUT_ROWS = 10;
 
 function parseTimecode(v) {
@@ -1350,13 +1358,96 @@ function cutCollect() {
   cuts.sort((a, b) => a.s - b.s);
   return { cuts, error: '' };
 }
+// Versi longgar untuk penyimpanan antar-tab: baris setengah jadi diabaikan.
+function cutCollectLenient() {
+  const cuts = [];
+  for (const row of cutRows()) {
+    const sv = row.querySelector('.cut-s').value.trim();
+    const ev = row.querySelector('.cut-e').value.trim();
+    if (!sv && !ev) continue;
+    const s = parseTimecode(sv), e = parseTimecode(ev);
+    if (s == null || e == null || !(s < e) || e - s < 5) continue;
+    cuts.push({ s, e });
+  }
+  cuts.sort((a, b) => a.s - b.s);
+  return cuts;
+}
+function cutRowsFill(cuts) {
+  cutRows().forEach((row, i) => {
+    const c = cuts[i];
+    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
+    si.value = c ? fmtTc(c.s) : '';
+    ei.value = c ? fmtTc(c.e) : '';
+    delete si.dataset.digits;
+    delete ei.dataset.digits;
+  });
+  cutInfoText();
+}
+function cutSaveRowsTo(url) {
+  if (url == null) return;
+  const cuts = cutCollectLenient();
+  const hasAny = cutRows().some((r) =>
+    r.querySelector('.cut-s').value.trim() || r.querySelector('.cut-e').value.trim());
+  if (cuts.length || hasAny) CUT_BY_URL[url] = cuts; else delete CUT_BY_URL[url];
+}
+// Pindah editor ke video lain: simpan baris lama, muat baris video baru.
+function cutSyncToUrl(url) {
+  if (CUT_CUR_URL !== url) {
+    if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+    CUT_CUR_URL = url;
+  }
+  cutRowsFill(CUT_BY_URL[url] || []);
+}
+// Semua potongan manual saat ini: {url: [{s,e}]} + sinkronkan baris aktif.
+function cutAllMap() {
+  if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+  const m = {};
+  for (const [u, c] of Object.entries(CUT_BY_URL)) if (c.length) m[u] = c;
+  return m;
+}
+function cutManualMapFor(urls) {
+  const m = cutAllMap();
+  const o = {};
+  for (const u of urls) {
+    const c = m[ytVideoId(u)];
+    if (c && c.length) o[u] = c.map((x) => [x.s, x.e]);
+  }
+  return Object.keys(o).length ? o : null;
+}
+function cutManualFlat(url) {
+  const m = cutAllMap();
+  const c = m[ytVideoId(url)] || m[''];
+  return c && c.length ? c.map((x) => [x.s, x.e]) : null;
+}
+function cutTotalCuts() {
+  return Object.values(cutAllMap()).reduce((a, c) => a + c.length, 0);
+}
+function cutTabsRender() {
+  const box = $('cut-tabs');
+  if (!box) return;
+  if (CUT_SLOTS.length < 2) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+  box.classList.remove('hidden');
+  box.innerHTML = '';
+  const sel = cutSelSlot();
+  CUT_SLOTS.forEach((s, i) => {
+    const b = el('button', {
+      class: 'ghost sm cut-tab' + (s === sel ? ' on' : ''), type: 'button',
+      title: `Potongan untuk video ${i + 1}`,
+    }, `Video ${i + 1}`);
+    b.onclick = () => cutSelectSlot(s);
+    box.append(b);
+  });
+}
 function cutSyncChip() {
   const chip = $('cut-chip');
   if (!chip) return;
-  if (MANUAL_CUT.length) {
-    const total = MANUAL_CUT.reduce((a, c) => a + (c.e - c.s), 0);
+  const map = cutAllMap();
+  const vids = Object.keys(map).length;
+  const n = Object.values(map).reduce((a, c) => a + c.length, 0);
+  if (n) {
+    const total = Object.values(map).flat().reduce((a, c) => a + (c.e - c.s), 0);
     chip.classList.remove('hidden');
-    chip.textContent = `Potongan manual: ${MANUAL_CUT.length} rentang · total ${fmtDur(total)}`;
+    chip.textContent = `Potongan manual: ${n} rentang${vids > 1 ? ` · ${vids} video` : ''} · total ${fmtDur(total)}`;
   } else {
     chip.classList.add('hidden');
     chip.textContent = '';
@@ -1431,14 +1522,6 @@ function cutInfoText() {
   });
 })();
 $('cut-open') && ($('cut-open').onclick = () => {
-  cutRows().forEach((row, i) => {
-    const c = MANUAL_CUT[i];
-    const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
-    si.value = c ? fmtTc(c.s) : '';
-    ei.value = c ? fmtTc(c.e) : '';
-    delete si.dataset.digits;
-    delete ei.dataset.digits;
-  });
   cutInfoText();
   $('cut-modal').classList.remove('hidden');
   // Pindahkan fokus ke modal — kalau fokus masih di input URL, shortcut
@@ -1447,29 +1530,31 @@ $('cut-open') && ($('cut-open').onclick = () => {
   $('cut-modal').focus();
   cutPlayerSetup();
 });
-$('cut-cancel') && ($('cut-cancel').onclick = () => $('cut-modal').classList.add('hidden'));
+$('cut-cancel') && ($('cut-cancel').onclick = () => {
+  if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+  $('cut-modal').classList.add('hidden');
+});
 $('cut-modal') && $('cut-modal').addEventListener('click', (ev) => {
-  if (ev.target === $('cut-modal')) $('cut-modal').classList.add('hidden');
+  if (ev.target === $('cut-modal')) {
+    if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+    $('cut-modal').classList.add('hidden');
+  }
 });
 $('cut-apply') && ($('cut-apply').onclick = () => {
-  const { cuts, error } = cutCollect();
+  const { error } = cutCollect();
   if (error) return toast(error, true);
-  if (!cuts.length) return toast('Isi minimal satu potongan (mulai & selesai).', true);
-  MANUAL_CUT = cuts.map((c) => ({ s: Math.round(c.s * 1000) / 1000, e: Math.round(c.e * 1000) / 1000 }));
+  const total = cutTotalCuts();
+  if (!total) return toast('Isi minimal satu potongan (mulai & selesai).', true);
   cutSyncChip();
   $('cut-modal').classList.add('hidden');
   // langsung proses — tanpa harus klik Download Momen lagi
   const links = parseUrlLines();
-  if (links.length > 1) {
-    toast('Potong manual hanya untuk 1 video — tempel 1 link lalu klik Terapkan lagi.', true);
-    return;
-  }
-  if (links.length === 1) { $('tool-full').click(); return; }
+  if (links.length >= 1) { $('tool-full').click(); return; }
   if (filePath) { $('run').click(); return; }
   toast('Potongan manual tersimpan — tempel link video lalu klik Download Momen.');
 });
 $('cut-clear') && ($('cut-clear').onclick = () => {
-  MANUAL_CUT = [];
+  CUT_BY_URL = {};
   cutSyncChip();
   cutRows().forEach((row) => {
     const si = row.querySelector('.cut-s'), ei = row.querySelector('.cut-e');
@@ -1544,6 +1629,8 @@ function cutSelectSlot(slot) {
     s.frame.style.borderColor = s === slot ? 'var(--accent)' : 'transparent';
   });
   slot.el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  cutSyncToUrl(slot.vid);
+  cutTabsRender();
   cutMarkStatus(`Video ${slot.idx + 1} dipilih — Tandai Awal (Q) / Akhir (W).`);
   if (slot.dead && !slot._fbusy) cutSlotFallback(slot);
 }
@@ -1642,15 +1729,23 @@ function cutPlayerSetup() {
   const np = $('cut-noplayer');
   const strip = $('cut-player-strip');
   if (!wrap || !strip) return;
+  const seenV = new Set();
   const links = parseUrlLines()
     .map((l) => ({ link: l, vid: ytVideoId(l) }))
-    .filter((x) => x.vid)
+    .filter((x) => x.vid && !seenV.has(x.vid) && seenV.add(x.vid))
     .slice(0, 10);
   if (!links.length) {
     wrap.classList.add('hidden');
     CUT_SLOTS = [];
     CUT_SEL = -1;
     CUT_PLAYER = null;
+    cutTabsRender();
+    // Tanpa link YouTube: baris potong berlaku untuk file/tanpa video tertentu.
+    if (CUT_CUR_URL !== '') {
+      if (CUT_CUR_URL != null) cutSaveRowsTo(CUT_CUR_URL);
+      CUT_CUR_URL = '';
+    }
+    cutRowsFill(CUT_BY_URL[''] || []);
     if (np) {
       np.classList.remove('hidden');
       np.textContent = parseUrlLines().length

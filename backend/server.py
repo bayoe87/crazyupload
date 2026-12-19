@@ -595,6 +595,7 @@ class SessionIn(BaseModel):
     manual_start_s: float | None = None
     manual_end_s: float | None = None
     manual_cuts: list[list[float]] | None = None
+    manual_cuts_map: dict[str, list[list[float]]] | None = None
 
 
 FORMATS = {"face916", "blurbg916", "square", "landscape", "gaming916", "template916", "original"}
@@ -655,27 +656,38 @@ def create_session(body: SessionIn):
             body.transcribe_mode = "groq"
         if body.transcribe_mode not in ("offline", "groq"):
             raise HTTPException(400, "mode transkrip tidak dikenal")
-    manual_cut = None
-    raw_cuts = body.manual_cuts or []
-    if body.manual_start_s is not None or body.manual_end_s is not None:
-        raw_cuts = [[body.manual_start_s, body.manual_end_s]]
-    if raw_cuts:
-        if len(raw_cuts) > 10:
+    def _validate_manual_cuts(raw):
+        if len(raw) > 10:
             raise HTTPException(400, "Maksimal 10 potongan manual")
-        if len(clean_urls) > 1:
-            raise HTTPException(400, "Potong manual hanya untuk 1 video — bukan multi-link")
-        manual_cut = []
-        for pair in raw_cuts:
+        out = []
+        for pair in raw:
             if not isinstance(pair, (list, tuple)) or len(pair) != 2:
                 raise HTTPException(400, "Format potongan manual tidak valid")
             s0, e0 = float(pair[0]), float(pair[1])
             if not (0 <= s0 < e0) or e0 - s0 < 5:
                 raise HTTPException(400, "Rentang potong manual tidak valid (min 5 detik)")
-            manual_cut.append([round(s0, 3), round(e0, 3)])
-        manual_cut.sort(key=lambda p: p[0])
+            out.append([round(s0, 3), round(e0, 3)])
+        out.sort(key=lambda p: p[0])
+        return out
+
+    manual_cut = None
+    raw_cuts = body.manual_cuts or []
+    if body.manual_start_s is not None or body.manual_end_s is not None:
+        raw_cuts = [[body.manual_start_s, body.manual_end_s]]
+    if raw_cuts:
+        if len(clean_urls) > 1:
+            raise HTTPException(400, "Potong manual hanya untuk 1 video — bukan multi-link")
+        manual_cut = _validate_manual_cuts(raw_cuts)
+    # Potongan manual per video (multi-link): kunci = URL persis seperti di urls.
+    manual_map = {}
+    for u, pairs in (body.manual_cuts_map or {}).items():
+        if u not in clean_urls or not pairs:
+            continue
+        manual_map[u] = _validate_manual_cuts(list(pairs))
     payload = body.model_dump()
     if manual_cut:
         payload["manual_cut"] = manual_cut
+    payload.pop("manual_cuts_map", None)
     if clean_urls:
         payload["url"] = clean_urls[0]
         payload["urls"] = clean_urls if len(clean_urls) > 1 else []
@@ -689,10 +701,16 @@ def create_session(body: SessionIn):
                 p = dict(payload)
                 p["url"] = u
                 p["urls"] = []
+                p.pop("manual_cut", None)
+                if u in manual_map:
+                    p["manual_cut"] = manual_map[u]
+                    p["clip_count"] = len(manual_map[u])
                 sessions.append(pipeline.create_session(p))
             first = sessions[0]
             first["siblings"] = [s["id"] for s in sessions[1:]]
             return first
+        if clean_urls and clean_urls[0] in manual_map:
+            payload["manual_cut"] = manual_map[clean_urls[0]]
         return pipeline.create_session(payload)
     except (ValueError, OSError) as e:
         raise HTTPException(400, str(e)) from None
