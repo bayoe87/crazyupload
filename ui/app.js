@@ -1781,8 +1781,8 @@ function cutMakeSlot(link, vid, idx) {
   const frame = el('div', { style: 'width:100%;aspect-ratio:16/9;background:#000;border-radius:8px;overflow:hidden;border:2px solid transparent;position:relative' });
   const label = el('div', { class: 'hint', style: 'margin-top:4px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' },
     `Video ${idx + 1}`);
-  const tl = el('div', { class: 'cut-tl cut-tl-ov' });
-  elx.append(frame, label);
+  const tl = el('div', { class: 'cut-tl' });
+  elx.append(frame, tl, label); // timeline di bawah bingkai — tidak menutupi video
   const fdel = el('button', {
     class: 'ghost sm cut-slot-del', type: 'button', title: 'Hapus video ini dari daftar',
     style: 'position:absolute;top:4px;right:4px;z-index:5;padding:1px 7px;line-height:1.4;font-weight:700',
@@ -1799,7 +1799,6 @@ function cutMakeSlot(link, vid, idx) {
   f.src = `${YT_ORIGIN}/embed/${vid}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
     + '&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0';
   frame.appendChild(f);
-  frame.appendChild(tl); // overlay di ATAS video — penanda terlihat di dalam player
   slot.ctrl = cutIframeCtrl(slot, f);
   // Embed sering diblokir YouTube — 10 dtk tanpa durasi -> tandai dead;
   // preview lokal diunduh saat slot dipilih (hemat bandwidth).
@@ -1981,7 +1980,6 @@ async function cutSlotFallback(slot) {
     v.style.cssText = 'width:100%;height:100%;background:#000;display:block';
     v.src = media(r.url);
     slot.frame.appendChild(v);
-    slot.frame.appendChild(slot.tl); // kembalikan overlay penanda di atas video
     slot.ctrl = cutVideoCtrl(slot, v);
     const wasSel = cutSelSlot() === slot;
     if (wasSel) CUT_PLAYER = slot.ctrl;
