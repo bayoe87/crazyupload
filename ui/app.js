@@ -1739,7 +1739,7 @@ function cutSelectSlot(slot) {
   cutTabsRender();
   cutTlRender(slot);
   cutMarkStatus(`Video ${slot.idx + 1} dipilih — Tandai Awal (Q) / Akhir (W).`);
-  if (slot.dead && !slot._fbusy) cutSlotFallback(slot);
+  if (slot.dead && !slot._fbusy && !slot._fbFail) cutSlotFallback(slot);
 }
 
 function cutIframeCtrl(slot, f) {
@@ -1784,23 +1784,16 @@ function cutMakeSlot(link, vid, idx) {
   const slot = { vid, link, el: elx, frame, label, tl, ctrl: null, fbT: null, dead: false, _fbusy: false, idx,
     _pendS: null, _pendE: null, _pendRow: null, _pairs: [] };
   elx.onclick = () => cutSelectSlot(slot);
-  const f = document.createElement('iframe');
-  f.style.cssText = 'width:100%;height:100%;border:0;display:block';
-  f.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
-  f.setAttribute('allowfullscreen', '');
-  f.src = `${YT_ORIGIN}/embed/${vid}?enablejsapi=1&origin=${encodeURIComponent(location.origin)}`
-    + '&rel=0&modestbranding=1&playsinline=1&iv_load_policy=3&cc_load_policy=0';
-  frame.appendChild(f);
-  slot.ctrl = cutIframeCtrl(slot, f);
-  // Embed sering diblokir YouTube — 10 dtk tanpa durasi -> tandai dead;
-  // preview lokal diunduh saat slot dipilih (hemat bandwidth).
-  slot.fbT = setTimeout(() => {
-    if (slot.ctrl._dur <= 0 && !slot._fbusy) {
-      slot.dead = true;
-      slot.label.textContent = `Video ${idx + 1} — embed diblokir`;
-      cutSlotFallback(slot); // preview lokal untuk semua slot, bukan hanya yang dipilih
-    }
-  }, 10000);
+  // Embed YouTube di Electron SELALU diblokir bot-check — jangan buat
+  // iframe sama sekali (iframe juga merebut fokus keyboard sehingga
+  // shortcut Q/W mati). Langsung ke preview video lokal via cutSlotFallback.
+  slot.ctrl = {
+    _vid: vid, _win: null, _t: 0, _st: -1, _dur: 0,
+    getCurrentTime() { return this._t; },
+    getPlayerState() { return this._st; },
+    getDuration() { return this._dur; },
+    playVideo() {}, pauseVideo() {}, seek() {}, loadVideoById() {},
+  };
   // Klik di area kosong timeline = seek video ke posisi itu.
   tl.addEventListener('click', (ev) => {
     if (ev.target !== tl || !slot.ctrl || typeof slot.ctrl.getDuration !== 'function') return;
@@ -1964,7 +1957,9 @@ async function cutSlotFallback(slot) {
   try {
     const r = await api(`/yt-preview?url=${encodeURIComponent(slot.link)}`);
     if (!CUT_SLOTS.includes(slot)) { slot._fbusy = false; return; }
-    slot.frame.innerHTML = '';
+    // Hanya buang media lama — JANGAN innerHTML='' karena ikut menghapus
+    // tombol × hapus video yang menempel di frame.
+    slot.frame.querySelectorAll('iframe,video').forEach((n) => n.remove());
     const v = document.createElement('video');
     v.controls = true;
     v.playsInline = true;
@@ -1983,6 +1978,7 @@ async function cutSlotFallback(slot) {
     if (wasSel) cutMarkStatus('Preview lokal siap — Tandai Awal (Q) / Akhir (W) aktif.');
   } catch (e) {
     slot.dead = true;
+    slot._fbFail = true; // jangan retry otomatis — klik × lalu paste ulang kalau mau coba lagi
     slot.label.textContent = `Video ${slot.idx + 1} — preview gagal`;
     if (cutSelSlot() === slot) {
       cutMarkStatus(`Preview lokal gagal: ${e.message || e} — isi kolom manual seperti biasa.`);
@@ -2027,19 +2023,24 @@ function cutPlayerSetup() {
   strip.innerHTML = '';
   links.forEach((x, i) => {
     let s = CUT_SLOTS.find((sl) => sl.vid === x.vid);
-    if (!s) { s = cutMakeSlot(x.link, x.vid, i); CUT_SLOTS.push(s); }
+    if (!s) {
+      s = cutMakeSlot(x.link, x.vid, i);
+      CUT_SLOTS.push(s);
+      cutSlotFallback(s); // langsung unduh preview lokal — tanpa iframe
+    }
     s.idx = i;
-    if (!s.dead) s.label.textContent = s.ctrl._win ? `Video ${i + 1}` : `Video ${i + 1} · lokal`;
+    if (!s._fbusy && !s.dead) {
+      const d = s.ctrl.getDuration();
+      s.label.textContent = d > 0
+        ? `Video ${i + 1} · ${fmtTc(d)} · lokal`
+        : `Video ${i + 1} — memuat preview…`;
+    }
     strip.append(s.el);
   });
   // Pertahankan pilihan sebelumnya bila masih ada; default video pertama.
   const prevVid = CUT_PLAYER && CUT_PLAYER._vid;
   const target = CUT_SLOTS.find((s) => s.vid === prevVid) || CUT_SLOTS[0];
   if (target) cutSelectSlot(target);
-  // Embed diblokir YouTube -> langsung siapkan preview lokal untuk SEMUA
-  // slot di background, supaya marker Q/W langsung bisa dipakai di video
-  // mana pun tanpa menunggu unduhan satu per satu.
-  CUT_SLOTS.forEach((s) => { if (s.dead && !s._fbusy && !(s.ctrl && s.ctrl._dur > 0)) cutSlotFallback(s); });
 }
 
 function cutMarkIn() {
