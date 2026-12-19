@@ -2601,6 +2601,48 @@ async function edtCcLoad() {
   edtFxSync();
   edtThDraw();
 }
+// Preview live gaya CapCut: teks contoh di-style langsung dari params
+// (fill/gradient, stroke, shadow) — lebih informatif daripada cover_icon.
+function edtCcHexRgba(hex, a) {
+  const h = String(hex || '').replace('#', '');
+  if (h.length !== 6) return hex || '#000';
+  const n = parseInt(h, 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${a == null ? 1 : a})`;
+}
+function edtCcPreviewEl(p) {
+  const sp = el('span', { class: 'cc-prev' }, 'CONTOH');
+  const st = sp.style;
+  st.font = '800 22px "Poppins", sans-serif';
+  st.display = 'block';
+  st.textAlign = 'center';
+  st.lineHeight = '1.15';
+  st.paintOrder = 'stroke fill';
+  st.webkitTextStrokeJoin = 'round';
+  // fill solid / gradasi vertikal fill→fill2
+  if (p.fill2 && p.fill2 !== p.fill) {
+    st.background = `linear-gradient(180deg, ${p.fill || '#fff'}, ${p.fill2})`;
+    st.webkitBackgroundClip = 'text';
+    st.backgroundClip = 'text';
+    st.color = 'transparent';
+  } else {
+    st.color = p.fill || '#FFFFFF';
+  }
+  // stroke: sw relatif font — skala sama dgn renderer ASS (fs*sw*0.5)
+  const sw = parseFloat(p.stroke_w || 0);
+  if (sw > 0 && p.stroke) {
+    st.webkitTextStroke = `${(sw * 0.5).toFixed(3)}em ${p.stroke}`;
+  }
+  // shadow: dist relatif — px preview = dist * 22 * 0.04 (sama dgn ASS)
+  const sh = p.shadow;
+  if (sh && sh.color && (sh.dist || 0) > 0) {
+    const px = Math.max(1, Math.round(22 * sh.dist * 0.04));
+    const a = (sh.angle || 0) * Math.PI / 180;
+    const dx = Math.round(px * Math.sin(a));
+    const dy = Math.round(-px * Math.cos(a));
+    st.textShadow = `${dx}px ${dy}px ${Math.round(px * 0.6)}px ${edtCcHexRgba(sh.color, sh.alpha)}`;
+  }
+  return sp;
+}
 function edtFxSync() {
   const grid = $('edt-fx-grid');
   const cc = $('edt-cc-grid');
@@ -2651,8 +2693,7 @@ function edtFxSync() {
         const fid = `cc:${s.id}`;
         const b = el('button', { class: 'fx-card', type: 'button', role: 'radio',
           'aria-checked': 'false', title: s.name, 'data-fx': fid },
-          el('span', { class: 'fx-thumb' },
-            s.cover ? el('img', { src: media(s.cover), alt: s.name }) : s.name),
+          el('span', { class: 'fx-thumb' }, edtCcPreviewEl(s.params || {})),
           el('span', {}, s.name));
         b.onclick = () => {
           EDT.titleFx = fid;
