@@ -1708,6 +1708,30 @@ function cutStopAll() {
 
 function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }
 
+// Video terpilih selalu terkunci di tengah strip — scroll horizontal
+// dikoreksi otomatis supaya tidak ada yang geser keluar dari tengah.
+let _cutScrollBound = false;
+function cutBindScrollCenter() {
+  if (_cutScrollBound) return;
+  const strip = $('cut-player-strip');
+  if (!strip) return;
+  _cutScrollBound = true;
+  let fixing = false;
+  strip.addEventListener('scroll', () => {
+    if (fixing) return;
+    const slot = cutSelSlot();
+    if (!slot) return;
+    const sr = strip.getBoundingClientRect();
+    const kr = slot.el.getBoundingClientRect();
+    const diff = (kr.left + kr.width / 2) - (sr.left + sr.width / 2);
+    if (Math.abs(diff) > 2) {
+      fixing = true;
+      strip.scrollLeft += diff;
+      requestAnimationFrame(() => { fixing = false; });
+    }
+  }, { passive: true });
+}
+
 function cutSelectSlot(slot) {
   // Penanda pending TIDAK di-finalkan saat pindah video — barisnya milik
   // rowset video itu sendiri, jadi bisa dilanjutkan kapan saja.
@@ -1752,6 +1776,7 @@ function cutSelectSlot(slot) {
     });
   }
   slot.el.scrollIntoView({ block: 'nearest', inline: 'center' });
+  cutBindScrollCenter();
   cutSyncToUrl(slot.vid);
   cutTabsRender();
   cutTlRender(slot);
