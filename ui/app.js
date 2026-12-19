@@ -1716,7 +1716,11 @@ function cutSelectSlot(slot) {
   if (strip) {
     const others = CUT_SLOTS.filter((s) => s !== slot);
     const mid = Math.floor(others.length / 2);
-    strip.append(...others.slice(0, mid), slot.el, ...others.slice(mid));
+    strip.append(
+      ...others.slice(0, mid).map((s) => s.el),
+      slot.el,
+      ...others.slice(mid).map((s) => s.el),
+    );
     const kids = [...strip.children];
     const ci = kids.indexOf(slot.el);
     kids.forEach((k, i) => {
