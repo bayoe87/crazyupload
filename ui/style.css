@@ -1312,9 +1312,9 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-slot-del { background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;cursor:pointer; }
 #cut-modal .cut-slot-del:hover { background:#c0392b;border-color:#c0392b; }
 /* Cover flow: semua slot lebar tetap; posisi diatur transform 3D di JS. */
-#cut-modal #cut-player-strip { perspective:1000px; justify-content:safe center; align-items:center; min-height:min(360px, 40vh); padding-top:16px; padding-bottom:8px; }
+#cut-modal #cut-player-strip { perspective:1000px; justify-content:safe center; align-items:center; min-height:min(400px, 44vh); padding-top:16px; padding-bottom:8px; }
 #cut-modal #cut-player-wrap { margin-left:auto; margin-right:auto; }
-#cut-modal .cut-slot { flex:0 0 210px;min-width:210px;cursor:pointer;transition:transform .22s ease,opacity .22s ease;transform-style:preserve-3d; }
+#cut-modal .cut-slot { flex:0 0 230px;min-width:230px;cursor:pointer;transition:transform .22s ease,opacity .22s ease;transform-style:preserve-3d; }
 #cut-modal .cut-slot.sel { cursor:default; }
 #cut-modal .cut-slot.sel > .hint { display:none; } /* label ikut mengecil — tidak perlu saat besar */
 @keyframes modalPop {

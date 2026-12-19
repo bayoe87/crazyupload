@@ -1732,7 +1732,7 @@ function cutSelectSlot(slot) {
     const kids = [...strip.children];
     const ci = kids.indexOf(slot.el);
     // Layar pendek -> video besar dikecilkan supaya area bawah tidak terpotong.
-    const big = window.innerHeight < 780 ? 1.5 : 2.1;
+    const big = window.innerHeight < 700 ? 1.7 : (window.innerHeight < 950 ? 2.1 : 2.4);
     kids.forEach((k, i) => {
       const s = CUT_SLOTS.find((x) => x.el === k);
       if (!s) return;
