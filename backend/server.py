@@ -2647,6 +2647,66 @@ def video_file(path: str):
     return FileResponse(str(p), media_type="video/mp4")
 
 
+_YT_ID_RE = re.compile(r"(?:v=|youtu\.be/|/shorts/|/embed/|/live/|/watch\?v=)([A-Za-z0-9_-]{11})")
+_YT_PREVIEW_DIR = config.DATA / "yt_preview"
+
+
+@app.get("/yt-preview")
+def yt_preview(url: str):
+    """Unduh preview ringan (<=360p mp4) untuk Potong Manual bila embed
+    YouTube diblokir. Hasil di-cache per video ID."""
+    m = _YT_ID_RE.search(url or "")
+    if not m:
+        raise HTTPException(400, "link YouTube tidak valid")
+    vid = m.group(1)
+    _YT_PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    out = _YT_PREVIEW_DIR / f"{vid}.mp4"
+    if not (out.is_file() and out.stat().st_size > 100_000):
+        import yt_dlp
+        opts = {
+            "format": "bv*[height<=360]+ba[ext=m4a]/b[height<=360]/b",
+            "merge_output_format": "mp4",
+            "outtmpl": str(_YT_PREVIEW_DIR / f"{vid}.%(ext)s"),
+            "ffmpeg_location": str(config.BIN),
+            "noplaylist": True,
+            "quiet": True,
+            "no_warnings": True,
+            "noprogress": True,
+            "socket_timeout": 45,
+            "retries": 10,
+            "fragment_retries": 10,
+            "concurrent_fragment_downloads": 4,
+            "continuedl": True,
+        }
+        if config.COOKIES_FILE.is_file():
+            opts["cookiefile"] = str(config.COOKIES_FILE)
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                ydl.download([f"https://www.youtube.com/watch?v={vid}"])
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(502, f"Gagal mengunduh preview: {e}") from None
+        if not out.is_file():
+            cands = [p for p in _YT_PREVIEW_DIR.glob(f"{vid}.*") if p.is_file()]
+            if not cands:
+                raise HTTPException(502, "preview tidak ditemukan setelah unduh")
+            src = max(cands, key=lambda p: p.stat().st_size)
+            if src != out:
+                if out.exists():
+                    out.unlink()
+                src.replace(out)
+    return {"url": f"/yt-preview-file/{vid}"}
+
+
+@app.get("/yt-preview-file/{vid}")
+def yt_preview_file(vid: str):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{11}", vid or ""):
+        raise HTTPException(400, "id tidak valid")
+    p = _YT_PREVIEW_DIR / f"{vid}.mp4"
+    if not p.is_file():
+        raise HTTPException(404, "preview tidak ada")
+    return FileResponse(str(p), media_type="video/mp4")
+
+
 @app.get("/clips/{cid}/thumb")
 def clip_thumb(cid: str):
     return FileResponse(_clip_file(cid, "thumb_path"), media_type="image/jpeg")

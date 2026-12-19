@@ -1492,7 +1492,10 @@ function ytBindMsg() {
     const i = d.info;
     if (typeof i.currentTime === 'number') p._t = i.currentTime;
     if (typeof i.playerState === 'number') p._st = i.playerState;
-    if (typeof i.duration === 'number' && i.duration > 0) p._dur = i.duration;
+    if (typeof i.duration === 'number' && i.duration > 0) {
+      p._dur = i.duration;
+      clearTimeout(p._fbT);
+    }
     if (typeof i.playbackQuality === 'undefined' && i.errorCode != null) {
       const codes = { 2: 'Video tidak ditemukan / dihapus', 5: 'Error player',
         100: 'Video tidak ditemukan atau dihapus', 101: 'Pemilik video melarang embed',
@@ -1565,11 +1568,55 @@ function cutPlayerSetup() {
         box.innerHTML = '';
         box.appendChild(nf);
         this._win = nf.contentWindow;
+        clearTimeout(this._fbT);
+        this._fbT = setTimeout(() => { if (CUT_PLAYER === this) cutYtFallback(); }, 10000);
       },
     };
-    // player nocookie tidak selalu mengirim infoDelivery saat idle —
-    // jadwalkan poll ringan untuk status/durasi lewat command seek? tidak perlu:
-    // cukup andalkan infoDelivery; tombol tetap pakai nilai terakhir.
+    // Embed YouTube kerap diblokir (dinding auth bot) — setelah 10 dtk tanpa
+    // durasi, fallback ke preview mp4 lokal hasil yt-dlp.
+    CUT_PLAYER._fbT = setTimeout(() => {
+      if (CUT_PLAYER && CUT_PLAYER._dur <= 0) cutYtFallback();
+    }, 10000);
+  }
+}
+
+// Fallback: ganti iframe embed dengan <video> mp4 lokal (<=360p, di-cache
+// backend). Antarmuka CUT_PLAYER tetap sama sehingga marker In/Out jalan.
+async function cutYtFallback() {
+  const p = CUT_PLAYER;
+  if (!p || p._dur > 0) return;
+  const link = parseUrlLines()[0] || '';
+  const box = $('cut-player');
+  if (!box) return;
+  cutMarkStatus('Embed diblokir YouTube — mengunduh preview ringan…');
+  try {
+    const r = await api(`/yt-preview?url=${encodeURIComponent(link)}`);
+    if (CUT_PLAYER !== p) return; // pengguna sudah ganti video
+    box.innerHTML = '';
+    const v = document.createElement('video');
+    v.id = 'cut-player-frame';
+    v.controls = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.style.cssText = 'width:100%;aspect-ratio:16/9;background:#000;display:block';
+    v.src = media(r.url);
+    box.appendChild(v);
+    CUT_PLAYER = {
+      _vid: p._vid, _win: null, _t: 0, _st: -1, _dur: 0,
+      getCurrentTime() { return v.currentTime || 0; },
+      getPlayerState() {
+        if (v.ended) return 0;
+        return v.paused ? 2 : 1;
+      },
+      getDuration() { return v.duration || 0; },
+      playVideo() { v.play().catch(() => {}); },
+      pauseVideo() { v.pause(); },
+      loadVideoById() { /* abaikan — buka ulang modal untuk video lain */ },
+    };
+    v.addEventListener('loadedmetadata', () => { CUT_PLAYER._dur = v.duration || 0; });
+    cutMarkStatus('Preview lokal siap — Tandai Awal (I) / Akhir (O) aktif.');
+  } catch (e) {
+    cutMarkStatus(`Preview lokal gagal: ${e.message || e} — isi kolom manual seperti biasa.`);
   }
 }
 
