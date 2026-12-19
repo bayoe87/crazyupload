@@ -1387,23 +1387,6 @@ function cutCollectLenient() {
   cuts.sort((a, b) => a.s - b.s);
   return cuts;
 }
-// Isi baris kosong pertama dengan pasangan waktu; null bila slot penuh.
-function cutFillFirstRow(s, e) {
-  const row = cutRows().find((r) => {
-    const sv = r.querySelector('.cut-s').value.trim();
-    const ev = r.querySelector('.cut-e').value.trim();
-    return !sv && !ev;
-  });
-  if (!row) return null;
-  const si = row.querySelector('.cut-s');
-  const ei = row.querySelector('.cut-e');
-  si.value = fmtTc(s);
-  ei.value = fmtTc(e);
-  delete si.dataset.digits;
-  delete ei.dataset.digits;
-  cutInfoText();
-  return row;
-}
 // Tombol −/+ di samping input waktu: geser nilai 1 detik.
 function cutStep(inp, d) {
   const cur = parseTimecode(inp.value);
@@ -1497,7 +1480,16 @@ function cutInfoText() {
   const info = $('cut-info');
   if (!info) return;
   const { cuts, error } = cutCollect();
-  if (error) { info.textContent = error; return; }
+  if (error) {
+    // Baris yang sedang ditandai (baru Mulai terisi) bukan kesalahan input.
+    const slot = typeof cutActiveSlot === 'function' ? cutActiveSlot() : null;
+    if (slot && slot._pendRow && error.startsWith(`Baris ${slot._pendRow.dataset.i}`)) {
+      info.textContent = 'Menandai…';
+      return;
+    }
+    info.textContent = error;
+    return;
+  }
   if (!cuts.length) { info.textContent = ''; return; }
   const total = cuts.reduce((a, c) => a + (c.e - c.s), 0);
   info.textContent = `${cuts.length} potongan valid · total durasi ${fmtDur(total)}` +
@@ -1686,6 +1678,18 @@ function cutStopAll() {
 function cutSelSlot() { return CUT_SLOTS[CUT_SEL] || null; }
 
 function cutSelectSlot(slot) {
+  // Pindah video: finalkan penanda pending milik slot lama — pair valid jadi
+  // penanda tersimpan, pair setengah jadi dibuang (barisnya ikut tersimpan
+  // lewat cutSaveRowsTo sesuai kelengkapan isinya).
+  const prev = cutActiveSlot();
+  if (prev && prev !== slot && prev._pendS != null) {
+    const s = prev._pendS, e = prev._pendE, row = prev._pendRow;
+    if (e != null && row && e > s && e - s >= 5) {
+      prev._doneS = s; prev._doneE = e; prev._doneRow = row;
+    }
+    prev._pendS = null; prev._pendE = null; prev._pendRow = null;
+    cutTlRender(prev);
+  }
   CUT_SEL = CUT_SLOTS.indexOf(slot);
   CUT_PLAYER = slot.ctrl;
   CUT_SLOTS.forEach((s) => {
@@ -1806,29 +1810,43 @@ function cutActiveSlot() {
   return CUT_SLOTS.find((s) => s.ctrl === CUT_PLAYER) || null;
 }
 
+// Baris kosong pertama untuk penanda berikutnya.
+function cutFirstEmptyRow() {
+  return cutRows().find((r) => {
+    const sv = r.querySelector('.cut-s').value.trim();
+    const ev = r.querySelector('.cut-e').value.trim();
+    return !sv && !ev;
+  }) || null;
+}
+// Tulis waktu ke salah satu kolom baris — penanda dan kolom selalu sinkron.
+function cutRowSetTime(row, which, t) {
+  const inp = row && row.querySelector(which === 's' ? '.cut-s' : '.cut-e');
+  if (!inp) return;
+  inp.value = fmtTc(t);
+  delete inp.dataset.digits;
+  cutInfoText();
+}
+
 function cutTlRender(slot) {
   const tl = slot.tl;
   if (!tl) return;
   tl.querySelectorAll('.cut-mk').forEach((n) => n.remove());
   const dur = slot.ctrl && slot.ctrl.getDuration ? slot.ctrl.getDuration() : 0;
   if (!(dur > 0)) return;
-  // Penanda pending (sedang ditandai) menutupi penanda pair terakhir.
-  const pend = [];
-  if (slot._pendS != null) pend.push({ t: slot._pendS, k: 'M', pend: true });
-  if (slot._pendE != null) pend.push({ t: slot._pendE, k: 'A', pend: true });
-  const done = [];
-  if (slot._doneS != null) done.push({ t: slot._doneS, k: 'M' });
-  if (slot._doneE != null) done.push({ t: slot._doneE, k: 'A' });
-  const show = pend.length ? pend : done;
-  show.forEach((p) => {
-    const pct = Math.min(100, Math.max(0, (p.t / dur) * 100));
+  // Pair tersimpan (redup) + pair sedang ditandai (terang) — keduanya tampil.
+  const mk = (t, k, pend) => {
+    const pct = Math.min(100, Math.max(0, (t / dur) * 100));
     const h = el('div', {
-      class: 'cut-mk' + (p.pend ? ' pend' : ''), 'data-k': p.k,
-      style: `left:${pct}%`, title: `${p.k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(p.t)}`,
-    }, p.k);
-    h.onpointerdown = (ev) => cutMkDrag(ev, slot, p.k);
+      class: 'cut-mk' + (pend ? ' pend' : ''), 'data-k': k,
+      style: `left:${pct}%`, title: `${k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(t)}`,
+    }, k);
+    h.onpointerdown = (ev) => cutMkDrag(ev, slot, k);
     tl.append(h);
-  });
+  };
+  if (slot._doneS != null) mk(slot._doneS, 'M', false);
+  if (slot._doneE != null) mk(slot._doneE, 'A', false);
+  if (slot._pendS != null) mk(slot._pendS, 'M', true);
+  if (slot._pendE != null) mk(slot._pendE, 'A', true);
 }
 
 function cutMkDrag(ev, slot, kind) {
@@ -1840,13 +1858,23 @@ function cutMkDrag(ev, slot, kind) {
     cutMarkStatus('Video belum termuat — tidak bisa geser penanda.');
     return;
   }
+  // Drag penanda pending -> kolom baris target; drag penanda tersimpan ->
+  // mengoreksi baris yang sudah terisi.
+  const pend = slot._pendS != null;
   const tl = slot.tl;
   const move = (e) => {
     const r = tl.getBoundingClientRect();
     const t = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * durNow();
-    if (kind === 'M') slot._pendS = t; else slot._pendE = t;
+    const row = pend ? slot._pendRow : slot._doneRow;
+    if (kind === 'M') {
+      if (pend) slot._pendS = t; else slot._doneS = t;
+      cutRowSetTime(row, 's', t);
+    } else {
+      if (pend) slot._pendE = t; else slot._doneE = t;
+      cutRowSetTime(row, 'e', t);
+    }
     cutTlRender(slot);
-    cutMarkStatus(`${kind === 'M' ? 'Mulai' : 'Akhir'} digeser: ${fmtTc(t)} — lepas untuk simpan`);
+    cutMarkStatus(`${kind === 'M' ? 'Mulai' : 'Akhir'} digeser: ${fmtTc(t)}`);
   };
   const up = () => {
     window.removeEventListener('pointermove', move);
@@ -1858,25 +1886,20 @@ function cutMkDrag(ev, slot, kind) {
   move(ev);
 }
 
-// Simpan pasangan pending ke baris kosong bila valid.
+// Validasi pasangan pending — nilainya sudah tertulis live di baris target.
 function cutTryCommit(slot) {
-  const s = slot._pendS, e = slot._pendE;
-  if (s == null) return;
+  const s = slot._pendS, e = slot._pendE, row = slot._pendRow;
+  if (s == null || !row) return;
   if (e == null) {
-    cutMarkStatus(`Mulai: ${fmtTc(s)} — geser/tekan W untuk Akhir`);
+    cutMarkStatus(`Mulai: ${fmtTc(s)} — tekan W / geser penanda A untuk Akhir`);
     return;
   }
   if (!(e > s) || e - s < 5) {
     cutMarkStatus('Akhir harus lebih besar dari Mulai (min 5 detik) — geser penanda dulu.');
     return;
   }
-  const row = cutFillFirstRow(s, e);
-  if (!row) {
-    cutMarkStatus('');
-    return toast('Slot potong manual (10/10) sudah penuh', true);
-  }
-  slot._doneS = s; slot._doneE = e;
-  slot._pendS = null; slot._pendE = null;
+  slot._doneS = s; slot._doneE = e; slot._doneRow = row;
+  slot._pendS = null; slot._pendE = null; slot._pendRow = null;
   cutTlRender(slot);
   cutMarkStatus(`Tersimpan ke baris ${row.dataset.i}: ${fmtTc(s)}–${fmtTc(e)} — siap tandai berikutnya`);
 }
@@ -1977,20 +2000,28 @@ function cutMarkIn() {
   if (!(slot.ctrl.getDuration() > 0)) {
     return cutMarkStatus('Video belum termuat / tidak bisa diputar — coba video YouTube lain atau isi manual.');
   }
+  const row = cutFirstEmptyRow();
+  if (!row) {
+    cutMarkStatus('');
+    return toast('Slot potong manual (10/10) sudah penuh', true);
+  }
+  slot._pendRow = row;
   slot._pendS = slot.ctrl.getCurrentTime();
   slot._pendE = null;
+  cutRowSetTime(row, 's', slot._pendS);
   cutTlRender(slot);
-  cutMarkStatus(`Video ${slot.idx + 1} — Mulai: ${fmtTc(slot._pendS)} — tekan W / geser penanda`);
+  cutMarkStatus(`Video ${slot.idx + 1} — Mulai: ${fmtTc(slot._pendS)} → baris ${row.dataset.i} — tekan W / geser penanda`);
 }
 
 function cutMarkOut() {
   const slot = cutActiveSlot();
   if (!slot || !slot.ctrl || typeof slot.ctrl.getCurrentTime !== 'function') return;
-  if (slot._pendS == null) {
+  if (slot._pendS == null || !slot._pendRow) {
     cutMarkStatus('Tandai Awal (Q) dulu.');
     return;
   }
   slot._pendE = slot.ctrl.getCurrentTime();
+  cutRowSetTime(slot._pendRow, 'e', slot._pendE);
   cutTlRender(slot);
   cutTryCommit(slot);
 }
