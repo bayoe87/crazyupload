@@ -116,7 +116,19 @@ function createWindow() {
   });
   mainWin = win;
   win.setMenuBarVisibility(false);
-  win.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
+  // Muat UI lewat http://127.0.0.1 (backend sudah menyajikan ui/ statis).
+  // Origin http asli diperlukan embed YouTube IFrame — origin file:// membuat
+  // player YouTube menampilkan "video configuration error".
+  // Fallback ke loadFile bila backend belum siap.
+  const uiFile = path.join(__dirname, '..', 'ui', 'index.html');
+  if (backendInfo && backendInfo.url) {
+    win.loadURL(`${backendInfo.url}/`);
+    win.webContents.once('did-fail-load', () => {
+      if (!win.isDestroyed()) win.loadFile(uiFile);
+    });
+  } else {
+    win.loadFile(uiFile);
+  }
 }
 
 ipcMain.handle('backend:info', () => backendInfo);
