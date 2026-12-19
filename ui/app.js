@@ -1762,16 +1762,20 @@ function cutSelectSlot(slot) {
       if (!s) return;
       const d = i - ci;
       if (d === 0) {
-        k.style.transform = `scale(${big})`;
-        k.style.zIndex = '6';
+        k.style.transform = `translateZ(140px) scale(${big})`;
+        k.style.zIndex = '9';
         k.style.opacity = '1';
         s._cf = big;
       } else {
-        // Cover flow non-aktif: lebih kecil + transparan + miring ke dalam.
-        k.style.transform = `scale(.8) rotateY(${-Math.sign(d) * 25}deg)`;
-        k.style.zIndex = '4';
-        k.style.opacity = '.6';
-        s._cf = .8;
+        // Cover flow ala Apple: gradasi per jarak dari tengah.
+        const a = Math.min(Math.abs(d), 4);
+        const sc = Math.max(.4, .92 - a * .13);
+        const ang = Math.min(Math.abs(d), 3) * 24;
+        k.style.transform =
+          `translateZ(${-a * 70}px) scale(${sc.toFixed(3)}) rotateY(${-Math.sign(d) * ang}deg)`;
+        k.style.zIndex = String(8 - a);
+        k.style.opacity = String(Math.max(.28, .9 - a * .18));
+        s._cf = sc;
       }
     });
   }

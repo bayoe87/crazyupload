@@ -1314,7 +1314,7 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 /* Cover flow: semua slot lebar tetap; posisi diatur transform 3D di JS. */
 #cut-modal #cut-player-strip { perspective:1000px; justify-content:safe center; align-items:center; min-height:min(460px, 48vh); padding-top:12px; padding-bottom:6px; }
 #cut-modal #cut-player-wrap { margin-left:auto; margin-right:auto; }
-#cut-modal .cut-slot { flex:0 0 230px;min-width:230px;cursor:pointer;transition:transform .22s ease,opacity .22s ease;transform-style:preserve-3d; }
+#cut-modal .cut-slot { flex:0 0 230px;min-width:230px;margin:0 -18px;cursor:pointer;transition:transform .25s ease,opacity .25s ease;transform-style:preserve-3d; }
 #cut-modal .cut-slot.sel { cursor:default; }
 #cut-modal .cut-slot.sel > .hint { display:none; } /* label ikut mengecil — tidak perlu saat besar */
 @keyframes modalPop {
