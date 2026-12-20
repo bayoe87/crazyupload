@@ -9616,14 +9616,26 @@ const UP_PLATFORMS = {
     hint: 'Butuh Meta app dengan permission pages_manage_posts & pages_read_engagement. Simpan Page Access Token + Page ID. Reels dicoba dijadwalkan di server Meta (scheduled_publish_time).',
   },
 };
-const UP_STATUS = { scheduled: 'Menunggu Diproses', remote_scheduled: 'Terjadwal di Server', uploading: 'Sedang Upload', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' };
+const UP_STATUS = { scheduled: 'Menunggu Diproses', remote_scheduled: 'Terjadwal di Server', quota_wait: 'Menunggu Reset Kuota', uploading: 'Sedang Upload', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' };
 let UP = { accounts: [], clips: [], editing: null };
 
 function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
 
 async function loadSchedule() {
-  await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs()]);
+  await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs(), upLoadQuotaInfo()]);
+}
+
+async function upLoadQuotaInfo() {
+  const box = $('up-quota-info');
+  if (!box) return;
+  try {
+    const r = await api('/upload/quota');
+    const parts = (r.quota || [])
+      .filter((q) => q.platform === 'youtube')
+      .map((q) => `Kuota API YouTube ${q.name}: ${q.used_today}/${q.limit} — Reset ${q.reset || '15:00 WIB'}`);
+    box.textContent = parts.length ? parts.join('  •  ') : '';
+  } catch { box.textContent = ''; }
 }
 
 const UP_LS_KEY = 'crazyupload_social_accounts';

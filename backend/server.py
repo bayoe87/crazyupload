@@ -4242,9 +4242,18 @@ def upload_logs(limit: int = 200):
 @app.get("/upload/quota")
 def upload_quota():
     rows = db.all_("SELECT * FROM upload_accounts")
-    return {"quota": [{"account_id": a["id"], "platform": a["platform"], "name": a["name"],
-                       "daily_quota": a["daily_quota"], "used_today": scheduler.quota_used_today(a["id"])}
-                      for a in rows]}
+    out = []
+    for a in rows:
+        item = {"account_id": a["id"], "platform": a["platform"], "name": a["name"],
+                "daily_quota": a["daily_quota"], "limit": scheduler.quota_limit(a)}
+        if a["platform"] == "youtube":
+            # Siklus kuota YouTube: reset tiap 15:00 WIB.
+            item["used_today"] = scheduler.quota_used_cycle(a["id"])
+            item["reset"] = "15:00 WIB"
+        else:
+            item["used_today"] = scheduler.quota_used_today(a["id"])
+        out.append(item)
+    return {"quota": out}
 
 
 

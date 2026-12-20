@@ -152,7 +152,7 @@ def _migrate(c):
 def _migrate_upload_queue_status(c):
     """Bangun ulang upload_queue bila CHECK status belum memuat 'remote_scheduled'."""
     row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='upload_queue'").fetchone()
-    if not row_ or not row_[0] or "remote_scheduled" in row_[0]:
+    if not row_ or not row_[0] or "quota_wait" in row_[0]:
         return
     c.commit()
     c.execute("PRAGMA foreign_keys = OFF")
@@ -168,7 +168,7 @@ def _migrate_upload_queue_status(c):
               description   TEXT NOT NULL DEFAULT '',
               hashtags      TEXT NOT NULL DEFAULT '',
               status        TEXT NOT NULL DEFAULT 'scheduled'
-                CHECK (status IN ('scheduled','uploading','done','remote_scheduled','failed','cancelled')),
+                CHECK (status IN ('scheduled','uploading','done','remote_scheduled','quota_wait','failed','cancelled')),
               scheduled_at  TEXT NOT NULL,
               attempts      INTEGER NOT NULL DEFAULT 0,
               last_error    TEXT,
