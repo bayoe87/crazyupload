@@ -9603,20 +9603,20 @@ const UP_PLATFORMS = {
   tiktok: {
     label: 'TikTok',
     creds: [['access_token', 'Access Token (Content Posting API)']],
-    hint: 'Daftarkan app di TikTok for Developers, minta scope video.upload / video.publish, lalu simpan access token di sini.',
+    hint: 'Daftarkan app di TikTok for Developers, minta scope video.upload / video.publish, lalu simpan access token di sini. Catatan: API TikTok tidak mendukung remote schedule — video diupload aplikasi tepat saat jadwal tiba.',
   },
   instagram: {
     label: 'Instagram Reels',
     creds: [['access_token', 'Access Token (long-lived Meta)'], ['ig_user_id', 'Instagram User ID']],
-    hint: 'Butuh Meta app dengan Instagram Graph API (Reels butuh akun profesional). Simpan long-lived token + IG User ID.',
+    hint: 'Butuh Meta app dengan Instagram Graph API (Reels butuh akun profesional). Simpan long-lived token + IG User ID. Catatan: Meta tidak mendukung remote schedule untuk Reels — video diupload aplikasi tepat saat jadwal tiba.',
   },
   facebook: {
     label: 'Facebook Reels',
     creds: [['access_token', 'Page Access Token'], ['page_id', 'Facebook Page ID']],
-    hint: 'Butuh Meta app dengan permission pages_manage_posts & pages_read_engagement. Simpan Page Access Token + Page ID.',
+    hint: 'Butuh Meta app dengan permission pages_manage_posts & pages_read_engagement. Simpan Page Access Token + Page ID. Reels dicoba dijadwalkan di server Meta (scheduled_publish_time).',
   },
 };
-const UP_STATUS = { scheduled: 'Menunggu Jadwal', uploading: 'Sedang Upload', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' };
+const UP_STATUS = { scheduled: 'Menunggu Diproses', remote_scheduled: 'Terjadwal di Server', uploading: 'Sedang Upload', done: 'Berhasil', failed: 'Gagal', cancelled: 'Dibatalkan' };
 let UP = { accounts: [], clips: [], editing: null };
 
 function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -9635,7 +9635,7 @@ async function upLoadAccounts() {
   const cached = upLsRead();
   if (cached.length && !UP.accounts.length) {
     UP.accounts = cached;
-    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+    renderUpAccounts(); renderUpAccPick();
   }
   try {
     const r = await api('/api/social-accounts');
@@ -9643,22 +9643,10 @@ async function upLoadAccounts() {
     upLsWrite(UP.accounts);
     renderUpAccounts();
     renderUpAccPick();
-    renderUpQuota();
   } catch (e) {
-    if (!UP.accounts.length && cached.length) { UP.accounts = cached; renderUpAccounts(); renderUpAccPick(); renderUpQuota(); }
+    if (!UP.accounts.length && cached.length) { UP.accounts = cached; renderUpAccounts(); renderUpAccPick(); }
     else toast(e.message, true);
   }
-}
-
-function renderUpQuota() {
-  const box = $('up-quota');
-  box.innerHTML = '';
-  for (const a of UP.accounts) {
-    box.append(el('span', { class: 'quota-chip' },
-      `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} · ${a.name}: `,
-      el('b', {}, `${a.used_today || 0}/${a.daily_quota}`), ' hari ini'));
-  }
-  if (!UP.accounts.length) box.append(el('span', { class: 'hint' }, 'Belum ada akun. Klik "+ Tambah Akun".'));
 }
 
 function renderUpAccounts() {
@@ -9674,13 +9662,17 @@ function renderUpAccounts() {
   }
   for (const a of UP.accounts) {
     const tr = el('tr');
-    upTd(tr, upEsc((UP_PLATFORMS[a.platform] || {}).label || a.platform));
+    const pf = upTd(tr, '');
+    pf.append(upEsc((UP_PLATFORMS[a.platform] || {}).label || a.platform));
+    if (['tiktok', 'instagram'].includes(a.platform)) {
+      pf.append(el('div', { class: 'hint', style: 'font-size:10px' }, 'jadwal via aplikasi'));
+    }
     upTd(tr, upEsc(a.name));
     upTd(tr, `${a.used_today || 0} / ${a.daily_quota}`);
     upTd(tr, a.enabled ? (a.connected ? 'Terhubung' : 'Belum diautentikasi') : 'Nonaktif');
     const act = upTd(tr, '');
     act.append(
-      el('button', { class: 'ghost xs', onclick: () => upEditAccount(a) }, 'Edit'),
+      el('button', { class: 'ghost xs', onclick: () => upEditAccount(a) }, 'API / OAuth'),
       ' ',
       el('button', { class: 'ghost xs', onclick: async () => {
         try {
@@ -9704,9 +9696,7 @@ function upCredFields(platform) {
   box.innerHTML = '';
   const spec = UP_PLATFORMS[platform] || UP_PLATFORMS.youtube;
   const isYt = platform === 'youtube';
-  const isBrowser = ['tiktok', 'instagram', 'facebook'].includes(platform);
-  // kredensial API hanya relevan untuk YouTube; platform lain pakai sesi browser
-  const fields = isYt ? (spec.creds || []) : [];
+  const fields = spec.creds || [];
   box.classList.toggle('hidden', fields.length === 0);
   for (const [key, label] of fields) {
     const wrap = el('div');
@@ -9714,11 +9704,10 @@ function upCredFields(platform) {
     wrap.append(el('input', { id: `upa-${key}`, type: 'password', autocomplete: 'off', placeholder: 'kosongkan = tetap lama' }));
     box.append(wrap);
   }
-  $('upa-creds-hint').textContent = isBrowser
-    ? 'Cukup isi Nama akun lalu Simpan — gunakan "Login Akun di Browser" untuk menyambungkan profil.'
-    : (spec.hint || '');
+  $('upa-creds-hint').textContent = spec.hint || '';
   $('upa-yt-oauth').classList.toggle('hidden', !isYt);
-  $('upa-browser-login').classList.toggle('hidden', !isBrowser);
+  // Login browser Playwright dinonaktifkan — semua platform via API token/OAuth.
+  $('upa-browser-login')?.classList.add('hidden');
 }
 
 $('upa-yt-oauth').onclick = async () => {
@@ -9784,11 +9773,9 @@ $('upa-save').onclick = async () => {
   const name = $('upa-name').value.trim();
   if (!name) return toast('Nama akun wajib diisi.', true);
   const credentials = {};
-  if (platform === 'youtube') {
-    for (const [key] of (spec.creds || [])) {
-      const v = $(`upa-${key}`)?.value.trim();
-      if (v) credentials[key] = v;
-    }
+  for (const [key] of (spec.creds || [])) {
+    const v = $(`upa-${key}`)?.value.trim();
+    if (v) credentials[key] = v;
   }
   const body = {
     platform, name,
@@ -9806,7 +9793,7 @@ $('upa-save').onclick = async () => {
     upLsWrite(rows);
     UP.editing = (r && r.id) || UP.editing;
     UP.accounts = rows.map((x) => ({ ...x, credentials: x.credentials || {} }));
-    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+    renderUpAccounts(); renderUpAccPick();
     $('up-acc-form').classList.add('hidden');
     toast('Akun berhasil disimpan!', false);
     upLoadAccounts();
@@ -9886,8 +9873,8 @@ function upBindStep3() {
       const now = new Date();
       const d = new Date(now);
       let val = '';
-      if (b.dataset.preset === '5m') {
-        d.setMinutes(d.getMinutes() + 5);
+      if (b.dataset.preset === '20m') {
+        d.setMinutes(d.getMinutes() + 20);
         val = d;
       } else {
         const hh = b.dataset.preset === 'tm8' ? 8 : b.dataset.preset === 'tm12' ? 12 : 19;
@@ -9962,7 +9949,8 @@ function renderUpAccPick() {
       el('div', { class: 'up-acc-name' },
         `${(UP_PLATFORMS[a.platform] || {}).label || a.platform} - ${a.name}`),
       el('div', { class: 'up-acc-sub' },
-        `${a.used_today || 0}/${a.daily_quota} hari ini`));
+        `${a.used_today || 0}/${a.daily_quota} hari ini` +
+        (['tiktok', 'instagram'].includes(a.platform) ? ' · ⏰ upload saat jadwal (app aktif)' : ' · ☁ terjadwal di server')));
     card.append(cb, ico, txt);
     card.onclick = () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')); };
     box.append(card);
@@ -9977,6 +9965,9 @@ $('upb-go').onclick = async () => {
   if (!clipIds.length) return toast('Pilih minimal 1 klip.', true);
   if (!accIds.length) return toast('Pilih minimal 1 akun tujuan.', true);
   if (!start) return toast('Isi tanggal & jam mulai dulu.', true);
+  if (new Date(start).getTime() < Date.now() + 15 * 60000) {
+    return toast('Jadwal minimal 15 menit dari sekarang (batas platform).', true);
+  }
   const body = {
     clip_ids: clipIds, account_ids: accIds, start_at: start,
     interval_min: Number($('upb-interval').value) || 120,
@@ -10027,7 +10018,7 @@ function renderUpQueue(jobs) {
     st.append(el('span', { class: `badge st-${j.status}` }, UP_STATUS[j.status] || j.status));
     if (j.attempts > 0) st.append(el('span', { class: 'hint' }, ` · ${j.attempts}x`));
     const le = upTd(tr, '');
-    if (j.status === 'done' && j.video_url) {
+    if ((j.status === 'done' || j.status === 'remote_scheduled') && j.video_url) {
       le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));
     } else if (j.last_error) {
       le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 80)) + (j.last_error.length > 80 ? '…' : '')));
@@ -10169,7 +10160,7 @@ async function upCmSave() {
     rows.push(acc);
     upLsWrite(rows);
     UP.accounts = rows;
-    renderUpAccounts(); renderUpAccPick(); renderUpQuota();
+    renderUpAccounts(); renderUpAccPick();
     $('up-connect-modal').classList.add('hidden');
     toast('Akun berhasil dihubungkan!', false);
     upLoadAccounts();

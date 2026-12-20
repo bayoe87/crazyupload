@@ -4068,6 +4068,8 @@ def bulk_schedule(b: BulkIn):
         base = _dt.fromisoformat(b.start_at.strip())
     except ValueError:
         raise HTTPException(400, "Format tanggal mulai tidak valid (pakai YYYY-MM-DDTHH:MM).")
+    if base < _dt.now() + _td(minutes=15):
+        raise HTTPException(400, "Jadwal mulai minimal 15 menit dari waktu sekarang (batas platform).")
     if b.delay_max < b.delay_min:
         raise HTTPException(400, "Jeda acak maks harus >= min.")
     accs = {a["id"]: a for a in db.all_(
@@ -4141,6 +4143,8 @@ def patch_job(jid: str, b: JobPatch):
     if b.hashtags is not None:
         fields["hashtags"] = b.hashtags[:300]
     if b.scheduled_at is not None:
+        if job.get("status") == "remote_scheduled":
+            raise HTTPException(400, "Video sudah terjadwal di server platform — ubah jadwalnya langsung di dashboard platform.")
         try:
             from datetime import datetime as _dt
             _dt.fromisoformat(b.scheduled_at.strip())
@@ -4262,7 +4266,8 @@ _BROWSER_LOGIN = {}
 
 @app.post("/upload/accounts/{aid}/browser-login")
 def browser_login(aid: str):
-    """Buka browser persisten (Playwright) agar user login sekali ke akun sosmed."""
+    """Login browser dinonaktifkan — upload kini murni API resmi (Metode 2)."""
+    raise HTTPException(400, "Login browser dinonaktifkan. Gunakan Konfigurasi API / OAuth Token untuk menghubungkan akun.")
     acc = db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
     if not acc:
         raise HTTPException(404, "akun tidak ada")
@@ -4462,7 +4467,8 @@ class ConnectIn(BaseModel):
 
 @app.post("/api/social-accounts/connect-browser")
 def connect_browser(b: ConnectIn):
-    """Buka browser persisten Playwright untuk login platform; akun dibuat status pending."""
+    """Browser connect Playwright dinonaktifkan — pakai API token resmi."""
+    raise HTTPException(400, "Koneksi browser dinonaktifkan. Isi API token / OAuth di form akun.")
     plat = (b.platform or "").strip().lower()
     if plat not in _CONNECT_URLS:
         raise HTTPException(400, "Platform tidak dikenal.")

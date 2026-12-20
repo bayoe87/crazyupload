@@ -2242,6 +2242,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .st-scheduled { background: rgba(120,140,255,.15); color: #aab6ff; }
 .st-uploading { background: rgba(255,190,60,.15); color: #ffd166; }
 .st-done { background: rgba(80,220,130,.15); color: #5eeaa0; }
+.st-remote_scheduled { background: rgba(52,211,153,.16); color: #6ee7b7; }
 .st-failed { background: rgba(251,113,133,.15); color: #fb8a9d; }
 .st-cancelled { background: rgba(140,140,160,.15); color: #9aa0b4; }
 

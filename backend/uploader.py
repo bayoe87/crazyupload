@@ -53,6 +53,40 @@ def _check_file(job):
     return p
 
 
+def _sched_local(job) -> "datetime | None":
+    """Parse scheduled_at (ISO lokal naive) -> datetime lokal; None bila kosong."""
+    from datetime import datetime
+    raw = str((job or {}).get("scheduled_at") or "").strip()
+    if not raw:
+        return None
+    try:
+        return datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _sched_utc_iso(job) -> str:
+    """scheduled_at lokal -> ISO 8601 UTC (format publishAt YouTube)."""
+    dt = _sched_local(job)
+    if dt is None:
+        return ""
+    from datetime import timezone
+    if dt.tzinfo is None:
+        dt = dt.astimezone()  # naive -> waktu lokal sistem
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _sched_unix(job) -> int:
+    """scheduled_at lokal -> Unix timestamp UTC (Meta scheduled_publish_time)."""
+    dt = _sched_local(job)
+    if dt is None:
+        return 0
+    from datetime import timezone
+    if dt.tzinfo is None:
+        dt = dt.astimezone()
+    return int(dt.astimezone(timezone.utc).timestamp())
+
+
 # ---------------- YouTube (Data API v3, resumable upload) ----------------
 
 def _yt_access_token(creds: dict) -> str:
@@ -79,9 +113,18 @@ def upload_youtube(job, account) -> str:
     title, desc, tags, _ = _meta(job, "youtube")
     token = _yt_access_token(creds)
     size = video.stat().st_size
+    # Cloud schedule: upload SEKARANG sebagai private + publishAt -> YouTube
+    # yang merilis otomatis sesuai jadwal walau aplikasi sudah ditutup.
+    pub_at = _sched_utc_iso(job)
+    status = {"selfDeclaredMadeForKids": False}
+    if pub_at:
+        status["privacyStatus"] = "private"
+        status["publishAt"] = pub_at
+    else:
+        status["privacyStatus"] = "public"
     body = {
         "snippet": {"title": title, "description": desc, "tags": tags[:30], "categoryId": "22"},
-        "status": {"privacyStatus": "public", "selfDeclaredMadeForKids": False},
+        "status": status,
     }
     r = httpx.post(
         "https://www.googleapis.com/upload/youtube/v3/videos"
@@ -105,7 +148,8 @@ def upload_youtube(job, account) -> str:
     if up.status_code not in (200, 201):
         raise RuntimeError(f"Upload video YouTube gagal (HTTP {up.status_code}): {up.text[:250]}")
     vid = (up.json() or {}).get("id", "")
-    return f"https://www.youtube.com/watch?v={vid}" if vid else "https://www.youtube.com"
+    url = f"https://www.youtube.com/watch?v={vid}" if vid else "https://www.youtube.com"
+    return url, bool(pub_at)
 
 
 # ---------------- TikTok (Content Posting API, FILE_UPLOAD) ----------------
@@ -154,10 +198,10 @@ def upload_tiktok(job, account) -> str:
         sj = ((st.json() or {}).get("data") or {})
         status = (sj.get("status") or "").upper()
         if status == "PUBLISH_COMPLETE" or status == "SUCCESS":
-            return "https://www.tiktok.com/"
+            return "https://www.tiktok.com/", False
         if status in ("FAILED", "FAIL"):
             raise RuntimeError(f"TikTok menolak video: {sj.get('fail_reason') or sj.get('error') or status}")
-    return "https://www.tiktok.com/  (upload diterima, sedang diproses TikTok)"
+    return "https://www.tiktok.com/  (upload diterima, sedang diproses TikTok)", False
 
 
 # ---------------- Instagram Reels (Graph API, resumable rupload) ----------------
@@ -193,7 +237,7 @@ def upload_instagram(job, account) -> str:
     pj = pub.json() or {}
     if pub.status_code != 200 or not pj.get("id"):
         raise RuntimeError(f"Instagram publish gagal: {pub.text[:250]}")
-    return "https://www.instagram.com/"
+    return "https://www.instagram.com/", False
 
 
 # ---------------- Facebook Reels (Graph API video_reels) ----------------
@@ -223,15 +267,36 @@ def upload_facebook(job, account) -> str:
                         timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
         raise RuntimeError(f"Upload video Facebook gagal (HTTP {up.status_code}): {up.text[:250]}")
-    fin = httpx.post(
-        f"{base}/{page_id}/video_reels",
-        data={"upload_phase": "finish", "video_id": video_id, "video_state": "PUBLISHED",
-              "description": caption[:2200], "access_token": token},
-        timeout=API_TIMEOUT,
-    )
+    # Cloud schedule: coba jadwalkan di server Meta (scheduled_publish_time,
+    # unix timestamp). Bila API menolak, fallback terbit langsung.
+    sched_ts = _sched_unix(job)
+    fin_data = {"upload_phase": "finish", "video_id": video_id,
+                "description": caption[:2200], "access_token": token}
+    remote = False
+    if sched_ts:
+        fin = httpx.post(
+            f"{base}/{page_id}/video_reels",
+            data={**fin_data, "video_state": "SCHEDULED",
+                  "scheduled_publish_time": str(sched_ts)},
+            timeout=API_TIMEOUT,
+        )
+        remote = fin.status_code == 200
+        if not remote:
+            fin = httpx.post(
+                f"{base}/{page_id}/video_reels",
+                data={**fin_data, "video_state": "PUBLISHED"},
+                timeout=API_TIMEOUT,
+            )
+    else:
+        fin = httpx.post(
+            f"{base}/{page_id}/video_reels",
+            data={**fin_data, "video_state": "PUBLISHED"},
+            timeout=API_TIMEOUT,
+        )
     if fin.status_code != 200:
         raise RuntimeError(f"Facebook Reels publish gagal: {fin.text[:250]}")
-    return f"https://www.facebook.com/{page_id}/videos/{video_id}" if video_id else "https://www.facebook.com/"
+    url = f"https://www.facebook.com/{page_id}/videos/{video_id}" if video_id else "https://www.facebook.com/"
+    return url, remote
 
 
 UPLOADERS = {
@@ -736,101 +801,21 @@ def detect_account_display_name(platform: str, profile_dir) -> str:
     return ""
 
 
-def upload(job: dict, account: dict) -> str:
-    creds = _creds(account)
-    # Utamakan API bila token tersedia; fallback ke sesi browser Playwright.
+def upload(job: dict, account: dict):
+    """Upload via API resmi platform. Return (url, remote_scheduled).
+
+    remote_scheduled=True berarti video sudah masuk jadwal di server
+    platform (YouTube publishAt / Meta scheduled_publish_time) — aplikasi
+    boleh ditutup. False = terbit langsung saat fungsi ini dipanggil.
+    """
     plat = account.get("platform")
     api_fn = UPLOADERS.get(plat)
-    if api_fn and plat == "youtube":
-        return api_fn(job, account)
-    if api_fn:
-        try:
-            return api_fn(job, account)
-        except RuntimeError as exc:
-            if "Kredensial belum lengkap" not in str(exc) or not creds.get("browser_session"):
-                raise
-    bf = BROWSER_UPLOADERS.get(plat)
-    if bf and creds.get("browser_session"):
-        return bf(job, account)
-    if api_fn:
-        return api_fn(job, account)
-    raise RuntimeError(f"Platform '{plat}' belum didukung.")
-
-
-# ---------------- Upload via sesi browser (Playwright persistent profile) ----------------
-
-def _browser_profile(account) -> Path:
-    import config
-    creds = _creds(account)
-    custom = str(creds.get("profile_dir") or "").strip()
-    if custom:
-        p = Path(custom)
-        if not p.is_absolute():
-            p = config.DATA / "browser_profiles" / custom
-    else:
-        p = config.DATA / "browser_profiles" / str(account.get("id") or "default")
-    p.mkdir(parents=True, exist_ok=True)
-    return p
-
-
-def _pw_upload(job, account, url: str, caption: str) -> str:
-    """Best-effort upload lewat UI web platform dengan profil persisten."""
-    creds = _creds(account)
-    if not creds.get("browser_session"):
-        raise RuntimeError(
-            "Akun ini belum punya sesi browser. Buka Jadwal & Auto Upload > Akun > "
-            "'Login Akun di Browser' dulu, atau isi API token.")
+    if not api_fn:
+        raise RuntimeError(f"Platform '{plat}' belum didukung.")
     try:
-        from playwright.sync_api import sync_playwright
-    except ImportError:
-        raise RuntimeError("Playwright belum terpasang: pip install playwright && playwright install chromium")
-    video = _check_file(job)
-    profile = _browser_profile(account)
-    with sync_playwright() as pw:
-        ctx = pw.chromium.launch_persistent_context(str(profile), headless=False)
-        try:
-            page = ctx.pages[0] if ctx.pages else ctx.new_page()
-            page.goto(url, wait_until="domcontentloaded", timeout=60000)
-            page.wait_for_timeout(2500)
-            fi = page.locator('input[type="file"]').first
-            fi.set_input_files(str(video))
-            page.wait_for_timeout(4000)
-            cap = page.locator('textarea, [contenteditable="true"], div[role="textbox"]').first
-            try:
-                cap.fill(caption[:2200], timeout=8000)
-            except Exception:  # noqa: BLE001
-                try:
-                    cap.click()
-                    page.keyboard.type(caption[:2200])
-                except Exception:  # noqa: BLE001
-                    pass
-            pub = page.locator('button:has-text("Post"), button:has-text("Publish"), '
-                               'button:has-text("Share"), button:has-text("Posting"), '
-                               'div[role="button"]:has-text("Post")').first
-            pub.click(timeout=15000)
-            page.wait_for_timeout(5000)
-            return page.url or url
-        finally:
-            ctx.close()
-
-
-def upload_tiktok_browser(job, account) -> str:
-    _, _, _, caption = _meta(job, "tiktok")
-    return _pw_upload(job, account, "https://www.tiktok.com/tiktokstudio/upload", caption)
-
-
-def upload_instagram_browser(job, account) -> str:
-    _, _, _, caption = _meta(job, "instagram")
-    return _pw_upload(job, account, "https://www.instagram.com/", caption)
-
-
-def upload_facebook_browser(job, account) -> str:
-    _, _, _, caption = _meta(job, "facebook")
-    return _pw_upload(job, account, "https://www.facebook.com/reels/create/", caption)
-
-
-BROWSER_UPLOADERS = {
-    "tiktok": upload_tiktok_browser,
-    "instagram": upload_instagram_browser,
-    "facebook": upload_facebook_browser,
-}
+        return api_fn(job, account)
+    except RuntimeError as exc:
+        if "Kredensial belum lengkap" in str(exc):
+            raise RuntimeError(
+                str(exc) + " Buka Jadwal & Auto Upload > Akun > API untuk mengisi token.")
+        raise

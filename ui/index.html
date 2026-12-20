@@ -1303,7 +1303,7 @@
     <div class="view-head">
       <div>
         <h1>Jadwal &amp; Auto Upload</h1>
-        <p class="hint">Kelola akun media sosial, jadwalkan massal klip hasil render, pantau status &amp; log upload.</p>
+        <p class="hint">Video dijadwalkan langsung di server platform (YouTube Data API / Meta Graph API) — aplikasi boleh ditutup setelah terjadwal.</p>
       </div>
     </div>
 
@@ -1312,7 +1312,6 @@
         <h2>Akun media sosial</h2>
         <button class="primary sm" id="up-acc-new" type="button">+ Tambah Akun</button>
       </div>
-      <div id="up-quota" class="row wrap gap-l"></div>
       <div class="table-wrap"><table class="tbl" id="up-accounts"></table></div>
       <div id="up-acc-form" class="hidden">
         <h3 id="upa-title" style="margin:0 0 10px;font-size:14px">Tambah Akun Baru</h3>
@@ -1378,7 +1377,7 @@
             <b>Atur Waktu Tayang &amp; Caption</b>
           </div>
           <div class="up-presets">
-            <button class="ghost xs" type="button" data-preset="5m">Mulai 5 Menit Lagi</button>
+            <button class="ghost xs" type="button" data-preset="20m">Mulai 20 Menit Lagi</button>
             <button class="ghost xs" type="button" data-preset="tm8">Besok 08:00</button>
             <button class="ghost xs" type="button" data-preset="tm12">Besok 12:00</button>
             <button class="ghost xs" type="button" data-preset="tm19">Besok 19:00</button>
@@ -1417,7 +1416,8 @@
         <div class="row wrap">
           <select id="upq-filter" class="sm-sel">
             <option value="">Semua status</option>
-            <option value="scheduled">Menunggu Jadwal</option>
+            <option value="scheduled">Menunggu Diproses</option>
+            <option value="remote_scheduled">Terjadwal di Server</option>
             <option value="uploading">Sedang Upload</option>
             <option value="done">Berhasil</option>
             <option value="failed">Gagal</option>

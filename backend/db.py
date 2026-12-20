@@ -40,6 +40,7 @@ def init():
     c.executescript(SCHEMA.with_name("export_schema.sql").read_text(encoding="utf-8"))
     c.executescript(SCHEMA.with_name("brand_schema.sql").read_text(encoding="utf-8"))
     c.executescript(SCHEMA.with_name("schedule_schema.sql").read_text(encoding="utf-8"))
+    _migrate_upload_queue_status(c)
     # sesi yang terputus karena app ditutup paksa: tandai error, jangan menggantung
     c.execute(
         "UPDATE sessions SET stage='error', error='App ditutup saat proses berjalan', updated_at=? "
@@ -145,6 +146,46 @@ def _migrate(c):
     _migrate_sessions_duration_check(c)
     _migrate_clips_format(c)
     _migrate_cstyle_template_check(c)
+
+
+def _migrate_upload_queue_status(c):
+    """Bangun ulang upload_queue bila CHECK status belum memuat 'remote_scheduled'."""
+    row_ = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='upload_queue'").fetchone()
+    if not row_ or not row_[0] or "remote_scheduled" in row_[0]:
+        return
+    c.commit()
+    c.execute("PRAGMA foreign_keys = OFF")
+    try:
+        c.execute("BEGIN")
+        c.execute(
+            """CREATE TABLE upload_queue_new (
+              id            TEXT PRIMARY KEY,
+              account_id    TEXT NOT NULL REFERENCES upload_accounts(id) ON DELETE CASCADE,
+              clip_id       TEXT REFERENCES clips(id) ON DELETE SET NULL,
+              video_path    TEXT,
+              title         TEXT NOT NULL,
+              description   TEXT NOT NULL DEFAULT '',
+              hashtags      TEXT NOT NULL DEFAULT '',
+              status        TEXT NOT NULL DEFAULT 'scheduled'
+                CHECK (status IN ('scheduled','uploading','done','remote_scheduled','failed','cancelled')),
+              scheduled_at  TEXT NOT NULL,
+              attempts      INTEGER NOT NULL DEFAULT 0,
+              last_error    TEXT,
+              video_url     TEXT,
+              created_at    TEXT NOT NULL,
+              updated_at    TEXT NOT NULL
+            )"""
+        )
+        c.execute("INSERT INTO upload_queue_new SELECT * FROM upload_queue")
+        c.execute("DROP TABLE upload_queue")
+        c.execute("ALTER TABLE upload_queue_new RENAME TO upload_queue")
+        c.execute("CREATE INDEX IF NOT EXISTS upload_queue_due_idx ON upload_queue (status, scheduled_at)")
+        c.execute("CREATE INDEX IF NOT EXISTS upload_queue_account_idx ON upload_queue (account_id, status)")
+        c.execute("COMMIT")
+    except Exception:
+        c.execute("ROLLBACK")
+    finally:
+        c.execute("PRAGMA foreign_keys = ON")
 
 
 def _migrate_clips_format(c):

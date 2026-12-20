@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS upload_queue (
   description   TEXT NOT NULL DEFAULT '',
   hashtags      TEXT NOT NULL DEFAULT '',
   status        TEXT NOT NULL DEFAULT 'scheduled'
-    CHECK (status IN ('scheduled','uploading','done','failed','cancelled')),
+    CHECK (status IN ('scheduled','uploading','done','remote_scheduled','failed','cancelled')),
   scheduled_at  TEXT NOT NULL,
   attempts      INTEGER NOT NULL DEFAULT 0,
   last_error    TEXT,
