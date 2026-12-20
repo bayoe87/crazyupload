@@ -4259,7 +4259,23 @@ def youtube_oauth(aid: str, b: OauthIn):
     db.update("upload_accounts", aid, {"credentials": json.dumps(merged)})
     _sync_upload_json()
     scheduler.log(None, "info", f"OAuth YouTube berhasil untuk akun {acc['name']} ({acc['platform']}).")
-    return {"ok": True, "refresh_token": rt}
+    # Deteksi nama channel asli via YouTube Data API.
+    yt_name = ""
+    try:
+        yt_name = _api_display_name("youtube", merged)
+    except Exception as exc:  # noqa: BLE001
+        scheduler.log(None, "warn", f"Nama channel YouTube belum terdeteksi: {exc}")
+    if yt_name:
+        db.update("upload_accounts", aid, {"name": yt_name})
+        rows = _load_social()
+        for a in rows:
+            if a.get("id") == aid:
+                a["name"] = yt_name
+                break
+        _save_social(rows)
+        _sync_upload_json()
+        scheduler.log(None, "info", f"Nama channel YouTube terdeteksi: {yt_name}")
+    return {"ok": True, "refresh_token": rt, "channel_name": yt_name or None}
 
 
 _BROWSER_LOGIN = {}
@@ -4409,6 +4425,15 @@ def social_create(b: SocialIn):
     rows.append(row)
     _save_social(rows)
     _sync_upload_json()
+    api_name = _try_api_name(b.platform, b.credentials or {})
+    if api_name:
+        row["name"] = api_name
+        for a in rows:
+            if a.get("id") == aid:
+                a["name"] = api_name
+                break
+        _save_social(rows)
+        _sync_upload_json()
     return row
 
 
@@ -4430,6 +4455,11 @@ def social_update(aid: str, b: SocialIn):
                       "enabled": bool(b.enabled)})
             _save_social(rows)
             _sync_upload_json()
+            api_name = _try_api_name(a.get("platform"), a.get("credentials"))
+            if api_name and api_name != a.get("name"):
+                a["name"] = api_name
+                _save_social(rows)
+                _sync_upload_json()
             return a
     raise HTTPException(404, "akun tidak ada")
 
@@ -4661,6 +4691,66 @@ def confirm_connect(b: ConfirmIn):
     return {"ok": True, "account": a}
 
 
+def _api_display_name(platform: str, creds: dict) -> str:
+    """Ambil nama akun asli via API resmi platform. Raise RuntimeError bila gagal."""
+    import httpx
+    creds = creds or {}
+    if platform == "youtube":
+        token = str(creds.get("access_token") or "").strip()
+        if not token:
+            import uploader as _up
+            token = _up._yt_access_token(creds)  # refresh_token -> access_token
+        r = httpx.get(
+            "https://www.googleapis.com/youtube/v3/channels",
+            params={"part": "snippet", "mine": "true"},
+            headers={"Authorization": f"Bearer {token}"}, timeout=20)
+        j = r.json() or {}
+        items = j.get("items") or []
+        if r.status_code != 200 or not items:
+            raise RuntimeError(f"YouTube API menolak: {(j.get('error') or {}).get('message') or r.status_code}")
+        return str((items[0].get("snippet") or {}).get("title") or "").strip()[:80]
+    base = "https://graph.facebook.com/v21.0"
+    token = str(creds.get("access_token") or "").strip()
+    if not token:
+        raise RuntimeError("Access token belum diisi.")
+    if platform == "facebook":
+        pid = str(creds.get("page_id") or "").strip()
+        if not pid:
+            raise RuntimeError("Page ID belum diisi.")
+        r = httpx.get(f"{base}/{pid}", params={"fields": "name", "access_token": token}, timeout=20)
+        j = r.json() or {}
+        name = str(j.get("name") or "").strip()
+        if r.status_code != 200 or not name:
+            raise RuntimeError(f"Graph API Facebook menolak: {j.get('error', {}).get('message') or r.status_code}")
+        return name[:80]
+    if platform == "instagram":
+        iid = str(creds.get("ig_user_id") or "").strip()
+        if not iid:
+            raise RuntimeError("Instagram User ID belum diisi.")
+        r = httpx.get(f"{base}/{iid}", params={"fields": "username,name", "access_token": token}, timeout=20)
+        j = r.json() or {}
+        name = str(j.get("name") or j.get("username") or "").strip()
+        if r.status_code != 200 or not name:
+            raise RuntimeError(f"Graph API Instagram menolak: {j.get('error', {}).get('message') or r.status_code}")
+        return name[:80]
+    return ""
+
+
+def _try_api_name(platform: str, creds) -> str:
+    """Best-effort: nama via API; '' bila creds dict/string tidak lengkap."""
+    if isinstance(creds, str):
+        try:
+            creds = json.loads(creds)
+        except Exception:  # noqa: BLE001
+            creds = {}
+    if not isinstance(creds, dict):
+        return ""
+    try:
+        return _api_display_name(platform, creds)
+    except Exception:  # noqa: BLE001
+        return ""
+
+
 @app.post("/api/social-accounts/{aid}/detect-name")
 def social_detect_name(aid: str):
     """Deteksi ulang nama channel/profil asli dari profil browser tersimpan."""
@@ -4680,13 +4770,26 @@ def social_detect_name(aid: str):
                 prof = ""
     if not prof:
         prof = str(config.DATA / "browser_profiles" / f"social_{acc.get('platform')}")
+    # 1) Nama asli via API resmi (token OAuth/Graph) — prioritas Metode 2.
+    api_name = ""
+    api_err = ""
+    try:
+        api_name = _api_display_name(acc.get("platform"), acc.get("credentials") or {})
+    except Exception as exc:  # noqa: BLE001
+        api_err = str(exc)[:200]
+    if api_name:
+        acc["name"] = api_name
+        _save_social(rows)
+        _sync_upload_json()
+        return {"ok": True, "name": api_name, "via": "api"}
+    # 2) Fallback: deteksi dari profil browser tersimpan (legacy).
     name = _up.detect_account_display_name(acc.get("platform"), prof)
     if name:
         acc["name"] = name
         _save_social(rows)
         _sync_upload_json()
-        return {"ok": True, "name": name}
-    return {"ok": False, "name": acc.get("name")}
+        return {"ok": True, "name": name, "via": "browser"}
+    return {"ok": False, "name": acc.get("name"), "error": api_err or "Nama belum terdeteksi."}
 
 
 # ---------- sajikan UI statis agar bisa dibuka di browser biasa ----------

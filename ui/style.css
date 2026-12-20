@@ -1314,6 +1314,12 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-mi:not(:disabled):hover { background:#0ea5e9; border-color:#0ea5e9; }
 #cut-modal .cut-mo { background:#dc2626; color:#fff; border-color:#dc2626; font-weight:700; }
 #cut-modal .cut-mo:not(:disabled):hover { background:#ef4444; border-color:#ef4444; }
+/* Tombol Tempel/Salin di dalam input kredensial akun. */
+.cred-wrap { position:relative; }
+.cred-wrap input { padding-right:118px; width:100%; box-sizing:border-box; }
+.cred-btns { position:absolute; right:4px; top:50%; transform:translateY(-50%); display:flex; gap:4px; }
+.cred-btn { padding:2px 7px !important; font-size:10px !important; line-height:1.5; opacity:.85; }
+.cred-btn:hover { opacity:1; }
 #cut-modal .cut-slot-del { background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;cursor:pointer; }
 #cut-modal .cut-slot-del:hover { background:#c0392b;border-color:#c0392b; }
 /* Cover flow: semua slot lebar tetap; posisi diatur transform 3D di JS. */

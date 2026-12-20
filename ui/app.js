@@ -9701,7 +9701,36 @@ function upCredFields(platform) {
   for (const [key, label] of fields) {
     const wrap = el('div');
     wrap.append(el('label', { class: 'lbl', for: `upa-${key}` }, label));
-    wrap.append(el('input', { id: `upa-${key}`, type: 'password', autocomplete: 'off', placeholder: 'kosongkan = tetap lama' }));
+    const inp = el('input', { id: `upa-${key}`, type: 'password', autocomplete: 'off', placeholder: 'kosongkan = tetap lama' });
+    // Tombol Tempel/Salin di ujung kanan input kredensial.
+    const iw = el('div', { class: 'cred-wrap' });
+    iw.append(inp);
+    const btns = el('span', { class: 'cred-btns' });
+    const flash = (b, txt) => {
+      const old = b.textContent;
+      b.textContent = txt;
+      b.disabled = true;
+      setTimeout(() => { b.textContent = old; b.disabled = false; }, 900);
+    };
+    const bp = el('button', { class: 'ghost xs cred-btn', type: 'button', title: 'Tempel dari clipboard' }, 'Tempel');
+    bp.onclick = async () => {
+      try {
+        const t = await navigator.clipboard.readText();
+        inp.value = String(t || '').trim();
+        inp.dispatchEvent(new Event('input', { bubbles: true }));
+        flash(bp, 'Ditempel');
+      } catch { toast('Clipboard tidak bisa dibaca — gunakan Ctrl+V manual.', true); }
+    };
+    const bc = el('button', { class: 'ghost xs cred-btn', type: 'button', title: 'Salin isi kolom ke clipboard' }, 'Salin');
+    bc.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(inp.value || '');
+        flash(bc, 'Tersalin');
+      } catch { toast('Gagal menyalin ke clipboard.', true); }
+    };
+    btns.append(bp, bc);
+    iw.append(btns);
+    wrap.append(iw);
     box.append(wrap);
   }
   $('upa-creds-hint').textContent = spec.hint || '';
