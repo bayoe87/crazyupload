@@ -1778,8 +1778,7 @@ function cutMakeSlot(link, vid, idx) {
   const tl = el('div', { class: 'cut-tl' });
   const tlIn = el('div', { class: 'cut-tl-inner' });
   tl.append(tlIn);
-  const tlw = el('div', { class: 'cut-tl-wrap' });
-  elx.append(frame, tlw, label); // timeline di bawah bingkai — tidak menutupi video
+  elx.append(frame, tl, label); // timeline di bawah bingkai — tidak menutupi video
   const fdel = el('button', {
     class: 'ghost sm cut-slot-del', type: 'button', title: 'Hapus video ini dari daftar',
     style: 'position:absolute;top:4px;right:4px;z-index:5;padding:1px 7px;line-height:1.4;font-weight:700',
@@ -1799,13 +1798,7 @@ function cutMakeSlot(link, vid, idx) {
     getDuration() { return this._dur; },
     playVideo() {}, pauseVideo() {}, seek() {}, loadVideoById() {},
   };
-  tl.title = 'Klik = seek • scroll wheel = zoom • double-klik = reset • geser M/A = atur • klik M/A = putar';
-  // Tombol zoom DI LUAR kotak jalur: − kiri (perkecil), + kanan (perbesar).
-  const zl = el('button', { class: 'cut-z', 'data-z': 'out', type: 'button', title: 'Perkecil zoom' }, '−');
-  const zr = el('button', { class: 'cut-z', 'data-z': 'in', type: 'button', title: 'Perbesar zoom' }, '+');
-  zl.onclick = (ev) => { ev.stopPropagation(); const r = tl.getBoundingClientRect(); cutTlZoom(slot, r.left + r.width / 2, 1.55); };
-  zr.onclick = (ev) => { ev.stopPropagation(); const r = tl.getBoundingClientRect(); cutTlZoom(slot, r.left + r.width / 2, 0.65); };
-  tlw.append(zl, tl, zr);
+  tl.title = 'Klik = seek • double-klik = fit penuh • geser garis M/A = atur • klik M/A = putar';
   // Klik di area kosong timeline = seek ke posisi itu.
   tl.addEventListener('click', (ev) => {
     if (ev.target !== tl && ev.target !== tlIn) return;
@@ -1940,7 +1933,7 @@ function cutTlRender(slot) {
       class: 'cut-mk' + (pend ? ' pend' : ''), 'data-k': k, 'data-pi': pi,
       style: `left:${(t * pxs).toFixed(1)}px;transform:scale(${inv.toFixed(3)})`,
       title: `${k === 'M' ? 'Mulai' : 'Akhir'}: ${fmtTc(t)}`,
-    }, k);
+    });
     h.onpointerdown = (ev) => cutMkDrag(ev, slot, k, pi);
     slot.tlIn.append(h);
   };
