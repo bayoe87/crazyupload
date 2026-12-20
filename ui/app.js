@@ -10112,35 +10112,27 @@ function upCmOpen() {
   for (const [key, p] of Object.entries(UP_CONNECT)) {
     const b = el('button', { class: 'upcm-btn', type: 'button', onclick: () => upCmPick(key) });
     b.innerHTML = p.svg;
-    b.append(el('span', {}, p.label), el('small', {}, 'Klik untuk login di browser'));
+    b.append(el('span', {}, p.label), el('small', {}, 'Hubungkan via API / OAuth'));
     grid.append(b);
   }
   $('up-connect-modal').classList.remove('hidden');
 }
 
 async function upCmPick(platform) {
-  UP_CM.platform = platform;
-  UP_CM.accountId = null;
+  // Metode 2 (Cloud Schedule): langsung buat baris akun lalu buka form
+  // kredensial API/OAuth — tanpa login browser / Playwright.
   const p = UP_CONNECT[platform];
-  // buka Chrome/Edge asli Windows dengan profil terisolasi — lolos keamanan Google
-  UP_CM.profileDir = '';
-  if (window.klipku && K.openSocialLogin) {
-    try {
-      const r = await K.openSocialLogin(platform, `social_${platform}`);
-      UP_CM.profileDir = (r && r.profileDir) || '';
-      if (r && r.error) toast(r.error, true);
-    } catch (e) { toast('Gagal membuka browser: ' + e.message, true); }
-  } else {
-    window.open(p.url, '_blank');
-  }
-  $('upcm-confirm').innerHTML =
-    `Browser Chrome telah dibuka untuk <b>${p.label}</b>. Silakan login ke akun/channel Anda di browser tersebut, ` +
-    'lalu kembali ke sini dan klik tombol di bawah untuk menghubungkan.';
-  $('upcm-confirm').innerHTML =
-    `Jendela browser <b>${p.label}</b> telah dibuka. Silakan login ke akun/channel Anda di browser tersebut, ` +
-    'lalu klik tombol di bawah ini untuk menghubungkan ke CRAZY UPLOAD.';
-  $('upcm-stage1').classList.add('hidden');
-  $('upcm-stage2').classList.remove('hidden');
+  try {
+    const r = await api('/api/social-accounts', {
+      method: 'POST',
+      body: { platform, name: `Akun ${p.label}`, credentials: {}, daily_quota: 20, enabled: true },
+    });
+    $('up-connect-modal').classList.add('hidden');
+    await upLoadAccounts();
+    const saved = (UP.accounts || []).find((a) => a.id === (r && r.id)) || r;
+    if (saved) upEditAccount(saved);
+    toast(`Akun ${p.label} dibuat — isi kredensial API/OAuth lalu Simpan.`, false);
+  } catch (e) { toast('Gagal membuat akun: ' + e.message, true); }
 }
 
 async function upCmSave() {
