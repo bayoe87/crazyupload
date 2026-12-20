@@ -1604,6 +1604,9 @@ class ClipPatch(BaseModel):
     segments: list[dict] | None = None
     hook_title: str | None = None
     manual_title: str | None = None
+    upload_title: str | None = None
+    upload_desc: str | None = None
+    upload_tags: str | None = None
     face_tracking: bool | None = None
     format: Format | None = None
     subtitle_on: bool | None = None
@@ -1682,6 +1685,12 @@ def patch_clip(cid: str, body: ClipPatch):
         data["hook_title"] = (data["hook_title"] or "").strip()[:100] or c["hook_title"]
     if "manual_title" in data:
         data["manual_title"] = (data["manual_title"] or "").strip()[:100] or None
+    if "upload_title" in data:
+        data["upload_title"] = (data["upload_title"] or "").strip()[:100] or None
+    if "upload_desc" in data:
+        data["upload_desc"] = (data["upload_desc"] or "").strip()[:2000] or None
+    if "upload_tags" in data:
+        data["upload_tags"] = (data["upload_tags"] or "").strip()[:300] or None
     if "source_channel" in data:
         data["source_channel"] = (data["source_channel"] or "").strip()[:80] or None
     has_segs = False
@@ -4025,7 +4034,8 @@ def delete_account(aid: str):
 def upload_clips():
     """Klip siap upload (sudah dirender) untuk pemilih batch."""
     return {"clips": db.all_(
-        "SELECT c.id, c.hook_title, c.rank, c.format, c.created_at, c.output_path, s.title AS session_title "
+        "SELECT c.id, c.hook_title, c.manual_title, c.upload_title, c.upload_desc, c.upload_tags, "
+        "c.rank, c.format, c.created_at, c.output_path, s.title AS session_title "
         "FROM clips c JOIN sessions s ON s.id=c.session_id "
         "WHERE c.status='done' AND c.output_path IS NOT NULL ORDER BY c.created_at DESC LIMIT 300")}
 
@@ -4060,6 +4070,27 @@ class BulkIn(BaseModel):
     title_template: str = ""            # opsional, {title} = hook_title klip
 
 
+@app.get("/upload/hashtag-suggest")
+def hashtag_suggest(q: str = "", limit: int = 40):
+    """Saran hashtag dari riwayat upload_tags klip + hashtags antrean lama."""
+    q = (q or "").strip().lower()
+    counts: dict[str, int] = {}
+    for row in db.all_("SELECT upload_tags FROM clips WHERE upload_tags IS NOT NULL AND upload_tags<>''"):
+        for t in re.split(r"\s+", row["upload_tags"]):
+            t = t.strip()
+            if t.startswith("#") and len(t) > 1:
+                counts[t.lower()] = counts.get(t.lower(), 0) + 1
+    for row in db.all_("SELECT hashtags FROM upload_queue WHERE hashtags<>''"):
+        for t in re.split(r"\s+", row["hashtags"]):
+            t = t.strip()
+            if t.startswith("#") and len(t) > 1:
+                counts[t.lower()] = counts.get(t.lower(), 0) + 1
+    tags = sorted(counts, key=lambda t: (-counts[t], t))
+    if q:
+        tags = [t for t in tags if t.startswith("#" + q.lstrip("#")) or q.lstrip("#") in t]
+    return {"tags": tags[:limit]}
+
+
 @app.post("/upload/queue/bulk")
 def bulk_schedule(b: BulkIn):
     import random as _rnd
@@ -4090,9 +4121,13 @@ def bulk_schedule(b: BulkIn):
     for cid, aid in pairs:
         c = clips[cid]
         hook = (c.get("hook_title") or c.get("session_title") or "Klipping Klipku").strip()
-        title = b.title_template.strip().replace("{title}", hook) if b.title_template.strip() else hook
-        tags = b.hashtags.strip() or _auto_tags(hook, accs[aid]["platform"])
-        desc = b.description.strip() or hook
+        # Prioritas: metadata upload per-klip > template global > hook judul.
+        cu = (c.get("upload_title") or "").strip()
+        title = cu or (b.title_template.strip().replace("{title}", hook) if b.title_template.strip() else "") or hook
+        cd = (c.get("upload_desc") or "").strip()
+        desc = cd or b.description.strip() or hook
+        ct = (c.get("upload_tags") or "").strip()
+        tags = ct or b.hashtags.strip() or _auto_tags(hook, accs[aid]["platform"])
         jid = db.new_id()
         now = db.now()
         db.exec_(

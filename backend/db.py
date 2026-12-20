@@ -41,6 +41,7 @@ def init():
     c.executescript(SCHEMA.with_name("brand_schema.sql").read_text(encoding="utf-8"))
     c.executescript(SCHEMA.with_name("schedule_schema.sql").read_text(encoding="utf-8"))
     _migrate_upload_queue_status(c)
+    _migrate_clips_upload_meta(c)
     # sesi yang terputus karena app ditutup paksa: tandai error, jangan menggantung
     c.execute(
         "UPDATE sessions SET stage='error', error='App ditutup saat proses berjalan', updated_at=? "
@@ -186,6 +187,17 @@ def _migrate_upload_queue_status(c):
         c.execute("ROLLBACK")
     finally:
         c.execute("PRAGMA foreign_keys = ON")
+
+
+def _migrate_clips_upload_meta(c):
+    """Tambah kolom metadata upload per klip (upload_title/desc/tags)."""
+    try:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(clips)")}
+        for col in ("upload_title", "upload_desc", "upload_tags"):
+            if col not in cols:
+                c.execute(f"ALTER TABLE clips ADD COLUMN {col} TEXT")
+    except sqlite3.Error:
+        pass
 
 
 def _migrate_clips_format(c):

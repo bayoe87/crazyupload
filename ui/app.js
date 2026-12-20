@@ -9937,19 +9937,143 @@ function upBindStep3() {
   }; }
 }
 
+// Riwayat hashtag untuk chip + autocomplete (dari backend).
+const UP_TAGS = { list: [], loaded: false };
+async function upTagsLoad() {
+  if (UP_TAGS.loaded) return UP_TAGS.list;
+  try {
+    const r = await api('/upload/hashtag-suggest');
+    UP_TAGS.list = r.tags || [];
+  } catch { UP_TAGS.list = []; }
+  UP_TAGS.loaded = true;
+  return UP_TAGS.list;
+}
+let _upDatalist = null;
+function upDatalistEnsure() {
+  if (_upDatalist) return _upDatalist;
+  _upDatalist = el('datalist', { id: 'up-tag-list' });
+  document.body.append(_upDatalist);
+  return _upDatalist;
+}
+async function upTagSuggestFill(input) {
+  const q = (input.value || '').split(/\s+/).pop() || '';
+  try {
+    const r = await api(`/upload/hashtag-suggest?q=${encodeURIComponent(q.replace(/^#/, ''))}`);
+    const dl = upDatalistEnsure();
+    dl.innerHTML = '';
+    for (const t of (r.tags || []).slice(0, 30)) dl.append(el('option', { value: t }));
+  } catch { /* abaikan */ }
+}
+
+function upClipEditor(c, rowWrap) {
+  const box = el('div', { class: 'up-clip-edit hidden' });
+  const defTitle = c.hook_title || c.session_title || '';
+  const mk = (labelTxt, key, ph, rows) => {
+    const w = el('div');
+    w.append(el('label', { class: 'lbl' }, labelTxt));
+    const inp = el(rows ? 'textarea' : 'input', {
+      class: 'up-ce-inp', maxlength: key === 'tags' ? 300 : key === 'desc' ? 2000 : 100,
+      placeholder: ph, rows: rows || undefined,
+    });
+    inp.value = c[key] || '';
+    if (key === 'tags') {
+      inp.setAttribute('list', 'up-tag-list');
+      let _t;
+      inp.addEventListener('input', () => { clearTimeout(_t); _t = setTimeout(() => upTagSuggestFill(inp), 250); });
+    }
+    w.append(inp);
+    return { w, inp };
+  };
+  const t = mk('Judul upload', 'upload_title', `kosongkan = ${defTitle}`);
+  const d = mk('Deskripsi (opsional)', 'upload_desc', 'kosongkan = ikut judul', 2);
+  const g = mk('Hashtag', 'upload_tags', '#fyp #Shorts…', 1);
+  box.append(t.w, d.w, g.w);
+
+  // Chip riwayat hashtag sekali klik.
+  const chips = el('div', { class: 'up-tag-chips' });
+  const fillChips = (tags) => {
+    chips.innerHTML = '';
+    for (const tag of (tags || []).slice(0, 14)) {
+      chips.append(el('button', {
+        class: 'ghost xs up-tag-chip', type: 'button', title: `Tambah ${tag}`,
+        onclick: () => {
+          const cur = g.inp.value.trim();
+          const toks = cur ? cur.split(/\s+/) : [];
+          if (!toks.includes(tag)) { toks.push(tag); g.inp.value = toks.join(' '); }
+          g.inp.focus();
+        },
+      }, tag));
+    }
+  };
+  upTagsLoad().then(fillChips);
+  box.append(chips);
+
+  const row = el('div', { class: 'row wrap gap-s', style: 'margin-top:6px' });
+  const applyAll = el('button', { class: 'ghost xs', type: 'button' }, 'Salin hashtag ke klip tercentang');
+  applyAll.onclick = async () => {
+    const tags = g.inp.value.trim();
+    if (!tags) return toast('Isi hashtag dulu.', true);
+    const ids = [...document.querySelectorAll('#up-clips input[data-clip]:checked')].map((x) => x.dataset.clip);
+    if (!ids.length) return toast('Centang klip tujuan dulu.', true);
+    let ok = 0;
+    for (const id of ids) {
+      const cc = UP.clips.find((x) => x.id === id);
+      try {
+        await api(`/clips/${id}`, { method: 'PATCH', body: { upload_tags: tags } });
+        if (cc) cc.upload_tags = tags;
+        ok++;
+      } catch { /* lanjut */ }
+    }
+    toast(`Hashtag disalin ke ${ok} klip.`);
+  };
+  const save = el('button', { class: 'primary xs', type: 'button' }, 'Simpan');
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      await api(`/clips/${c.id}`, { method: 'PATCH', body: {
+        upload_title: t.inp.value, upload_desc: d.inp.value, upload_tags: g.inp.value,
+      } });
+      c.upload_title = t.inp.value.trim() || null;
+      c.upload_desc = d.inp.value.trim() || null;
+      c.upload_tags = g.inp.value.trim() || null;
+      toast('Judul/deskripsi/hashtag klip disimpan.');
+      box.classList.add('hidden');
+    } catch (e) { toast(e.message, true); }
+    save.disabled = false;
+  };
+  const cancel = el('button', { class: 'ghost xs', type: 'button' }, 'Tutup');
+  cancel.onclick = () => box.classList.add('hidden');
+  row.append(applyAll, save, cancel);
+  box.append(row);
+  return box;
+}
+
 function renderUpClips() {
   const box = $('up-clips');
   box.innerHTML = '';
   upBindStep3();
+  upDatalistEnsure();
   if (!UP.clips.length) { box.append(el('span', { class: 'hint' }, 'Belum ada klip yang sudah dirender.')); upSelCounts(); return; }
   for (const c of UP.clips.slice(0, 100)) {
+    const wrap = el('div', { class: 'up-clip-item' });
     const row = el('label', { class: 'pick-row' });
     const cb = el('input', { type: 'checkbox', 'data-clip': c.id });
     cb.addEventListener('change', upSelCounts);
     row.append(cb, ' ',
       el('span', {}, `#${c.rank ?? ''} ${c.hook_title || c.session_title || 'Klipping'}`));
     if (c.format) row.append(el('span', { class: 'badge pick-badge' }, c.format));
-    box.append(row);
+    const hasMeta = c.upload_title || c.upload_desc || c.upload_tags;
+    if (hasMeta) row.append(el('span', { class: 'badge pick-badge', title: 'Punya metadata upload' }, '✎'));
+    wrap.append(row);
+    const edBtn = el('button', { class: 'ghost xs up-clip-edbtn', type: 'button' }, 'Edit judul/desc/tag');
+    const editor = upClipEditor(c);
+    edBtn.onclick = () => {
+      const open = editor.classList.contains('hidden');
+      document.querySelectorAll('#up-clips .up-clip-edit').forEach((x) => x.classList.add('hidden'));
+      if (open) editor.classList.remove('hidden');
+    };
+    wrap.append(edBtn, editor);
+    box.append(wrap);
   }
   if (UP.clips.length > 100) box.append(el('span', { class: 'hint' }, `…dan ${UP.clips.length - 100} klip lainnya.`));
   upSelCounts();
@@ -10002,9 +10126,6 @@ $('upb-go').onclick = async () => {
     interval_min: Number($('upb-interval').value) || 120,
     delay_min: $('upb-jitter')?.checked ? 3 : 0,
     delay_max: $('upb-jitter')?.checked ? 10 : 0,
-    description: $('upb-desc').value.trim(),
-    hashtags: $('upb-tags').value.trim(),
-    title_template: $('upb-title-tpl').value.trim(),
   };
   if (body.delay_max < body.delay_min) return toast('Jeda acak maks harus >= min.', true);
   upSummaryUpdate(clipIds.length, accIds.length);
