@@ -4097,7 +4097,8 @@ def bulk_schedule(b: BulkIn):
         now = db.now()
         db.exec_(
             "INSERT INTO upload_queue(id, account_id, clip_id, video_path, title, description, hashtags, "
-            "status, scheduled_at, attempts, created_at, updated_at) VALUES(?,?,?,?,?,?,'scheduled',?,0,?,?)",
+            "status, scheduled_at, attempts, last_error, video_url, created_at, updated_at) "
+            "VALUES(?,?,?,?,?,?,?,'scheduled',?,0,NULL,NULL,?,?)",
             (jid, aid, cid, c["output_path"], title[:100], desc[:2000], tags[:300],
              cursor.isoformat(timespec="seconds"), now, now))
         scheduler.log(jid, "info", f"Dijadwalkan {cursor:%d %b %Y %H:%M} -> {accs[aid]['platform']} ({accs[aid]['name']}).")
