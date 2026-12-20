@@ -1310,6 +1310,10 @@ td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: top
 #cut-modal .cut-mk[data-k="A"] { background:#f87171; }
 #cut-modal .cut-mk.pend { width:4px; margin-left:-2px; box-shadow:0 0 6px rgba(255,255,255,.8); }
 #cut-modal .cut-mk:not(.pend) { opacity:.5; }
+#cut-modal .cut-mi { background:#0284c7; color:#fff; border-color:#0284c7; font-weight:700; }
+#cut-modal .cut-mi:not(:disabled):hover { background:#0ea5e9; border-color:#0ea5e9; }
+#cut-modal .cut-mo { background:#dc2626; color:#fff; border-color:#dc2626; font-weight:700; }
+#cut-modal .cut-mo:not(:disabled):hover { background:#ef4444; border-color:#ef4444; }
 #cut-modal .cut-slot-del { background:rgba(0,0,0,.65);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:6px;cursor:pointer; }
 #cut-modal .cut-slot-del:hover { background:#c0392b;border-color:#c0392b; }
 /* Cover flow: semua slot lebar tetap; posisi diatur transform 3D di JS. */
