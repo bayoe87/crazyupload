@@ -121,7 +121,7 @@ fetch 'https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt' 
 cp "$root"/backend/*.py "$root"/backend/*.sql "$engine/backend/"
 
 # 8. uji import dengan interpreter yang akan dibundel.
-"$py" -c "import fastapi, uvicorn, yt_dlp, cv2, keyring, numpy, faster_whisper, ctranslate2; print('imports ok', cv2.__version__, yt_dlp.version.__version__)"
+"$py" -c "import fastapi, uvicorn, yt_dlp, cv2, keyring, numpy, faster_whisper, ctranslate2, google_auth_oauthlib.flow; print('imports ok', cv2.__version__, yt_dlp.version.__version__)"
 
 size="$(du -sh "$engine" | cut -f1)"
 echo "engine siap ($arch): $size"
