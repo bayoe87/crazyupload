@@ -18,6 +18,10 @@ import httpx
 
 API_TIMEOUT = httpx.Timeout(120, connect=20)
 
+# Progress upload real-time per queue job_id (0-100). Dibaca endpoint
+# /upload/queue; dibersihkan scheduler setelah job selesai/gagal.
+PROGRESS: dict[str, int] = {}
+
 
 def _creds(account) -> dict:
     try:
@@ -126,28 +130,32 @@ def upload_youtube(job, account) -> str:
         "snippet": {"title": title, "description": desc, "tags": tags[:30], "categoryId": "22"},
         "status": status,
     }
-    r = httpx.post(
-        "https://www.googleapis.com/upload/youtube/v3/videos"
-        "?uploadType=resumable&part=snippet,status",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json; charset=UTF-8",
-            "X-Upload-Content-Type": "video/mp4",
-            "X-Upload-Content-Length": str(size),
-        },
-        json=body, timeout=API_TIMEOUT,
-    )
-    if r.status_code not in (200, 201):
-        raise RuntimeError(f"YouTube menolak upload (HTTP {r.status_code}): {r.text[:250]}")
-    loc = r.headers.get("location") or r.headers.get("Location")
-    if not loc:
-        raise RuntimeError("YouTube tidak mengembalikan URL upload.")
-    with open(video, "rb") as f:
-        up = httpx.put(loc, content=f.read(), headers={"Content-Type": "video/mp4"},
-                       timeout=httpx.Timeout(600, connect=20))
-    if up.status_code not in (200, 201):
-        raise RuntimeError(f"Upload video YouTube gagal (HTTP {up.status_code}): {up.text[:250]}")
-    vid = (up.json() or {}).get("id", "")
+    # Upload resumable via googleapiclient, chunk 1 MB — progress nyata
+    # dilaporkan ke PROGRESS[job_id] untuk progress bar live di UI.
+    from google.oauth2.credentials import Credentials
+    from googleapiclient.discovery import build
+    from googleapiclient.http import MediaFileUpload
+    jid = str(job.get("id") or "")
+    if creds.get("refresh_token"):
+        gcred = Credentials(
+            None, refresh_token=str(creds["refresh_token"]).strip(),
+            client_id=str(creds.get("client_id") or "").strip(),
+            client_secret=str(creds.get("client_secret") or "").strip(),
+            token_uri="https://oauth2.googleapis.com/token")
+    else:
+        gcred = Credentials(token)
+    yt = build("youtube", "v3", credentials=gcred, cache_discovery=False)
+    media = MediaFileUpload(str(video), chunksize=1024 * 1024,
+                            resumable=True, mimetype="video/mp4")
+    request = yt.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = None
+    while response is None:
+        status, response = request.next_chunk()
+        if jid and status is not None:
+            PROGRESS[jid] = min(99, int(status.progress() * 100))
+    if jid:
+        PROGRESS[jid] = 100
+    vid = (response or {}).get("id", "")
     url = f"https://www.youtube.com/watch?v={vid}" if vid else "https://www.youtube.com"
     return url, bool(pub_at)
 

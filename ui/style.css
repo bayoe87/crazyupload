@@ -2277,6 +2277,8 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .up-ce-inp { width:100%; box-sizing:border-box; }
 .up-tag-chips { display:flex; flex-wrap:wrap; gap:5px; }
 .up-tag-chip { border-radius:999px; }
+.up-prog { display:inline-block; width:90px; height:8px; border-radius:99px; background:rgba(255,255,255,.08); overflow:hidden; vertical-align:middle; margin:0 6px 0 2px; }
+.up-prog-fill { height:100%; background:linear-gradient(90deg,#38bdf8,#34d399); transition:width .5s ease; }
 .up-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .up-summary { margin-top: 10px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--accent, #f59e0b); background: rgba(245,158,11,.08); font-size: 13px; font-weight: 600; }
 .up-summary b { color: var(--accent, #f59e0b); }

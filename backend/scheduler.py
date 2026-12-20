@@ -139,7 +139,9 @@ def _run(job: dict, acc: dict):
             db.update("upload_queue", jid, {
                 "status": "scheduled", "scheduled_at": _iso(nxt), "last_error": msg})
             log(jid, "warn", f"Upload gagal, coba lagi {nxt:%d %b %H:%M}: {msg}")
+        uploader.PROGRESS.pop(jid, None)
         return
+    uploader.PROGRESS.pop(jid, None)
     if was_remote:
         db.update("upload_queue", jid, {
             "status": "remote_scheduled", "video_url": url, "last_error": None})

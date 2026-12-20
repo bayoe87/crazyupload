@@ -10148,7 +10148,16 @@ async function upLoadQueue() {
   } catch (e) { toast(e.message, true); }
 }
 
+let _upLiveT = null;
+function upQueueLive() {
+  clearTimeout(_upLiveT);
+  _upLiveT = setTimeout(() => { upLoadQueue().catch(() => {}); }, 1000);
+}
+
 function renderUpQueue(jobs) {
+  UP.jobs = jobs || [];
+  const live = UP.jobs.some((j) => j.status === 'uploading');
+  if (live) upQueueLive(); else { clearTimeout(_upLiveT); _upLiveT = null; }
   const t = $('up-queue');
   t.innerHTML = '';
   const head = el('tr');
@@ -10166,6 +10175,12 @@ function renderUpQueue(jobs) {
     upTd(tr, upEsc(j.title));
     const st = upTd(tr, '');
     st.append(el('span', { class: `badge st-${j.status}` }, UP_STATUS[j.status] || j.status));
+    if (j.status === 'uploading' && typeof j.progress === 'number') {
+      const p = Math.max(0, Math.min(100, j.progress));
+      const bar = el('div', { class: 'up-prog', title: `Upload ${p}%` });
+      bar.append(el('div', { class: 'up-prog-fill', style: `width:${p}%` }));
+      st.append(bar, el('span', { class: 'hint' }, ` ${p}%`));
+    }
     if (j.attempts > 0) st.append(el('span', { class: 'hint' }, ` · ${j.attempts}x`));
     const le = upTd(tr, '');
     if ((j.status === 'done' || j.status === 'remote_scheduled') && j.video_url) {

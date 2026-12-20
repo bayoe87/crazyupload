@@ -4155,7 +4155,16 @@ def list_queue(status: str | None = None, limit: int = 300):
         args.append(status)
     sql += " ORDER BY q.scheduled_at DESC LIMIT ?"
     args.append(min(500, limit))
-    return {"jobs": db.all_(sql, tuple(args))}
+    jobs = db.all_(sql, tuple(args))
+    try:
+        import uploader as _up
+        for j in jobs:
+            p = _up.PROGRESS.get(j["id"])
+            if p is not None:
+                j["progress"] = p
+    except Exception:  # noqa: BLE001
+        pass
+    return {"jobs": jobs}
 
 
 class JobPatch(BaseModel):
