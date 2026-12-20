@@ -4248,7 +4248,11 @@ def youtube_oauth(aid: str, b: OauthIn):
         scopes=["https://www.googleapis.com/auth/youtube.upload"],
         redirect_uri="http://localhost")
     try:
-        flow_res = flow.run_local_server(port=0, open_browser=True, timeout_seconds=300)
+        # prompt=select_account consent -> Google selalu tampilkan pilihan
+        # akun/Brand Account dan keluarkan refresh_token baru setiap koneksi.
+        flow_res = flow.run_local_server(
+            port=0, open_browser=True, timeout_seconds=300,
+            access_type="offline", prompt="select_account consent")
     except Exception as exc:  # noqa: BLE001
         raise HTTPException(500, f"OAuth dibatalkan/gagal: {exc}")
     rt = getattr(flow_res, "refresh_token", None)
