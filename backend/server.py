@@ -4245,7 +4245,10 @@ def youtube_oauth(aid: str, b: OauthIn):
                        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
                        "token_uri": "https://oauth2.googleapis.com/token",
                        "redirect_uris": ["http://localhost"]}},
-        scopes=["https://www.googleapis.com/auth/youtube.upload"],
+        # youtube.upload untuk upload; youtube.readonly agar channels.list(mine)
+        # (deteksi nama channel) tidak ditolak 403 insufficient scopes.
+        scopes=["https://www.googleapis.com/auth/youtube.upload",
+                "https://www.googleapis.com/auth/youtube.readonly"],
         redirect_uri="http://localhost")
     try:
         # prompt=select_account consent -> Google selalu tampilkan pilihan
@@ -4785,6 +4788,7 @@ def social_detect_name(aid: str):
         acc["name"] = api_name
         _save_social(rows)
         _sync_upload_json()
+        scheduler.log(None, "info", f"Nama akun {acc.get('platform')} terdeteksi via API: {api_name}")
         return {"ok": True, "name": api_name, "via": "api"}
     # 2) Fallback: deteksi dari profil browser tersimpan (legacy).
     name = _up.detect_account_display_name(acc.get("platform"), prof)
