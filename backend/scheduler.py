@@ -185,7 +185,7 @@ def _run(job: dict, acc: dict):
     try:
         url, was_remote = uploader.upload(job, acc)
     except Exception as exc:  # noqa: BLE001
-        msg = str(exc)[:480]
+        msg = str(exc)[:1200]
         attempts = job["attempts"] + 1
         if attempts >= MAX_ATTEMPTS:
             db.update("upload_queue", jid, {"status": "failed", "last_error": msg})

@@ -221,7 +221,7 @@ def upload_tiktok(job, account) -> str:
     )
     data = (r.json() or {}).get("data") or {}
     if r.status_code != 200 or data.get("error", {}).get("code") not in (None, "ok"):
-        raise RuntimeError(f"TikTok init upload gagal: {r.text[:250]}")
+        raise RuntimeError(f"TikTok init upload gagal: {r.text[:800]}")
     upload_url, publish_id = data.get("upload_url"), data.get("publish_id")
     if not upload_url:
         raise RuntimeError("TikTok tidak mengembalikan upload_url.")
@@ -277,7 +277,7 @@ def upload_instagram(job, account) -> str:
     )
     j = r.json() or {}
     if r.status_code != 200 or not j.get("uri"):
-        raise RuntimeError(f"Instagram media container gagal: {r.text[:250]}")
+        raise RuntimeError(f"Instagram media container gagal: {r.text[:800]}")
     container_id, uri = j["id"], j["uri"]
     with open(video, "rb") as f:
         up = httpx.post(uri, content=f.read(),
@@ -285,7 +285,7 @@ def upload_instagram(job, account) -> str:
                                  "file_size": str(size), "Content-Type": "application/octet-stream"},
                         timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
-        raise RuntimeError(f"Upload video Instagram gagal (HTTP {up.status_code}): {up.text[:250]}")
+        raise RuntimeError(f"Upload video Instagram gagal (HTTP {up.status_code}): {up.text[:800]}")
     # Tunggu container selesai diproses Meta (status_code FINISHED)
     # sebelum publish — wajib untuk Reels API.
     for _ in range(30):
@@ -306,7 +306,7 @@ def upload_instagram(job, account) -> str:
                      data={"creation_id": container_id, "access_token": token}, timeout=API_TIMEOUT)
     pj = pub.json() or {}
     if pub.status_code != 200 or not pj.get("id"):
-        raise RuntimeError(f"Instagram publish gagal: {pub.text[:250]}")
+        raise RuntimeError(f"Instagram publish gagal: {pub.text[:800]}")
     media_id = str(pj.get("id") or "")
     url = f"https://www.instagram.com/reel/{media_id}/" if media_id else "https://www.instagram.com/"
     return url, False
@@ -330,15 +330,16 @@ def upload_facebook(job, account) -> str:
     )
     j = r.json() or {}
     if r.status_code != 200 or not j.get("upload_url"):
-        raise RuntimeError(f"Facebook Reels init gagal: {r.text[:250]}")
+        raise RuntimeError(f"Facebook Reels init gagal: {r.text[:800]}")
     video_id, uri = j.get("video_id"), j["upload_url"]
     with open(video, "rb") as f:
         up = httpx.post(uri, content=f.read(),
-                        headers={"Authorization": f"OAuth {token}", "file_size": str(size),
+                        headers={"Authorization": f"OAuth {token}", "offset": "0",
+                                 "file_size": str(size),
                                  "Content-Type": "application/octet-stream"},
                         timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
-        raise RuntimeError(f"Upload video Facebook gagal (HTTP {up.status_code}): {up.text[:250]}")
+        raise RuntimeError(f"Upload video Facebook gagal (HTTP {up.status_code}): {up.text[:800]}")
     # Cloud schedule: coba jadwalkan di server Meta (scheduled_publish_time,
     # unix timestamp). Bila API menolak, fallback terbit langsung.
     sched_ts = _sched_unix(job)
@@ -366,7 +367,7 @@ def upload_facebook(job, account) -> str:
             timeout=API_TIMEOUT,
         )
     if fin.status_code != 200:
-        raise RuntimeError(f"Facebook Reels publish gagal: {fin.text[:250]}")
+        raise RuntimeError(f"Facebook Reels publish gagal: {fin.text[:800]}")
     url = f"https://www.facebook.com/{page_id}/videos/{video_id}" if video_id else "https://www.facebook.com/"
     return url, remote
 

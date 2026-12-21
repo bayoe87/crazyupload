@@ -10235,7 +10235,7 @@ function renderUpQueue(jobs) {
     if ((j.status === 'done' || j.status === 'remote_scheduled') && j.video_url) {
       le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));
     } else if (j.last_error) {
-      le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 80)) + (j.last_error.length > 80 ? '…' : '')));
+      le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 220)) + (j.last_error.length > 220 ? '…' : '')));
     } else le.append(el('span', { class: 'hint' }, '-'));
     const act = upTd(tr, '');
     if (j.status === 'scheduled') {
