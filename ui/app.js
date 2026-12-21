@@ -5632,6 +5632,7 @@ async function metaTest() {
   try {
     const r = await api('/upload/meta-status');
     const parts = [];
+    if (r.configured) parts.push(`token ${r.token_masked || ''} (len ${r.token_length})`);
     if (r.facebook) parts.push(`Facebook: ${r.facebook.ok ? 'terhubung — ' + r.facebook.name : 'gagal — ' + r.facebook.error}`);
     if (r.instagram) parts.push(`Instagram: ${r.instagram.ok ? 'terhubung — ' + r.instagram.name : 'gagal — ' + r.instagram.error}`);
     if (!r.configured) parts.push(r.error || 'token belum diisi');
@@ -5679,7 +5680,8 @@ async function loadSettings() {
     $('meta-save').onclick = async () => {
       try {
         await api('/settings', { method: 'PUT', body: { meta: {
-          page_id: mpid.value, ig_id: mig.value, access_token: mtok.value } } });
+          page_id: mpid.value.trim(), ig_id: mig.value.trim(),
+          access_token: mtok.value.trim() } } });
         toast('Kredensial Meta disimpan. Akun tanpa field sendiri akan memakainya.');
         metaTest();
       } catch (e) { toast(e.message, true); }

@@ -281,6 +281,41 @@ def get_settings():
     return {"settings": st, "keys": keys.status(PROVIDERS), "providers": PROVIDERS}
 
 
+def _meta_env_apply(meta: dict):
+    """Terapkan kredensial Meta ke memori (os.environ) + file DATA/.env
+    agar langsung aktif tanpa restart dan tetap tersimpan antar sesi."""
+    import os
+    mapping = {"page_id": "META_PAGE_ID", "ig_id": "META_IG_ID",
+               "access_token": "META_PAGE_ACCESS_TOKEN"}
+    env_file = config.DATA / ".env"
+    lines = []
+    if env_file.is_file():
+        try:
+            lines = env_file.read_text(encoding="utf-8", errors="ignore").splitlines()
+        except OSError:
+            lines = []
+    seen = set()
+    out = []
+    for ln in lines:
+        key = ln.split("=", 1)[0].strip() if "=" in ln and not ln.strip().startswith("#") else None
+        if key in mapping.values():
+            seen.add(key)
+            inv = {v: k for k, v in mapping.items()}
+            val = str(meta.get(inv[key]) or "").strip()
+            out.append(f"{key}={val}")
+        else:
+            out.append(ln)
+    for k, ev in mapping.items():
+        if ev not in seen:
+            out.append(f"{ev}={str(meta.get(k) or '').strip()}")
+        os.environ[ev] = str(meta.get(k) or "").strip()
+    try:
+        config.DATA.mkdir(parents=True, exist_ok=True)
+        env_file.write_text("\n".join(out).rstrip() + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 @app.put("/settings")
 def put_settings(body: SettingsIn):
     import fetch
@@ -340,8 +375,9 @@ def put_settings(body: SettingsIn):
         data["meta"] = {
             "page_id": str(m.get("page_id") or "").strip()[:40],
             "ig_id": str(m.get("ig_id") or "").strip()[:40],
-            "access_token": str(m.get("access_token") or "").strip()[:500],
+            "access_token": str(m.get("access_token") or "").strip()[:2000],
         }
+        _meta_env_apply(data["meta"])
     for k, v in data.items():
         db.set_setting(k, v)
     if data.get("output_dir"):
@@ -4273,7 +4309,9 @@ def meta_status():
     creds = _up._meta_defaults()
     token = str(creds.get("access_token") or "").strip()
     base = f"https://graph.facebook.com/{_up.META_GRAPH}"
-    out = {"configured": bool(token), "facebook": None, "instagram": None}
+    out = {"configured": bool(token), "facebook": None, "instagram": None,
+           "token_length": len(token),
+           "token_masked": (token[:6] + "…" + token[-4:]) if len(token) > 12 else ""}
     if not token:
         out["error"] = "Access token Meta belum diisi (Pengaturan > Media Sosial atau file .env)."
         return out
