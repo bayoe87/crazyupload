@@ -11,6 +11,29 @@ DEFAULT_OUTPUT = Path(os.environ.get(
 TOKEN = os.environ.get("KLIPKU_TOKEN", "")
 WEB = os.environ.get("KLIPKU_WEB") == "1"
 
+
+def _load_dotenv():
+    """Muat file .env (DATA/.env lalu root engine) tanpa dependency.
+    Hanya mengisi env yang belum diset — token Meta & kunci lain aman
+    karena file ini berada di luar repo / sudah di-gitignore."""
+    for f in (DATA / ".env", ENGINE / ".env"):
+        try:
+            if not f.is_file():
+                continue
+            for line in f.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, _, v = line.partition("=")
+                k, v = k.strip(), v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+        except OSError:
+            continue
+
+
+_load_dotenv()
+
 BIN = ENGINE / "bin"
 FFMPEG = BIN / f"ffmpeg{EXE}"
 FFPROBE = BIN / f"ffprobe{EXE}"

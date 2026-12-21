@@ -264,6 +264,7 @@ class SettingsIn(BaseModel):
     welcome_seen: bool | None = None
     groq_model_order: list[str] | None = None
     title_examples: str | None = None
+    meta: dict | None = None
 
 
 @app.get("/settings")
@@ -334,6 +335,13 @@ def put_settings(body: SettingsIn):
             (p / ".klipku-write-test").unlink()
         except OSError as e:
             raise HTTPException(400, f"Folder output tidak bisa ditulis: {e}") from None
+    if "meta" in data and isinstance(data["meta"], dict):
+        m = data["meta"]
+        data["meta"] = {
+            "page_id": str(m.get("page_id") or "").strip()[:40],
+            "ig_id": str(m.get("ig_id") or "").strip()[:40],
+            "access_token": str(m.get("access_token") or "").strip()[:500],
+        }
     for k, v in data.items():
         db.set_setting(k, v)
     if data.get("output_dir"):
@@ -4256,6 +4264,52 @@ def upload_quota():
     return {"quota": out}
 
 
+@app.get("/upload/meta-status")
+def meta_status():
+    """Cek koneksi Meta Graph API (Facebook Page + Instagram) pakai
+    kredensial default (settings.meta / .env). Untuk panel status di UI."""
+    import uploader as _up
+    import httpx
+    creds = _up._meta_defaults()
+    token = str(creds.get("access_token") or "").strip()
+    base = f"https://graph.facebook.com/{_up.META_GRAPH}"
+    out = {"configured": bool(token), "facebook": None, "instagram": None}
+    if not token:
+        out["error"] = "Access token Meta belum diisi (Pengaturan > Media Sosial atau file .env)."
+        return out
+    pid = str(creds.get("page_id") or "").strip()
+    if pid:
+        try:
+            r = httpx.get(f"{base}/{pid}", params={"fields": "name", "access_token": token}, timeout=20)
+            j = r.json() or {}
+            if r.status_code == 200 and j.get("name"):
+                out["facebook"] = {"ok": True, "name": str(j["name"])[:80]}
+            else:
+                out["facebook"] = {"ok": False,
+                                   "error": str((j.get("error") or {}).get("message") or r.status_code)[:200]}
+        except Exception as e:  # noqa: BLE001
+            out["facebook"] = {"ok": False, "error": str(e)[:200]}
+    else:
+        out["facebook"] = {"ok": False, "error": "META_PAGE_ID belum diisi."}
+    iid = str(creds.get("ig_id") or "").strip()
+    if iid:
+        try:
+            r = httpx.get(f"{base}/{iid}",
+                          params={"fields": "username,name", "access_token": token}, timeout=20)
+            j = r.json() or {}
+            if r.status_code == 200 and (j.get("name") or j.get("username")):
+                out["instagram"] = {"ok": True,
+                                    "name": str(j.get("name") or j.get("username"))[:80]}
+            else:
+                out["instagram"] = {"ok": False,
+                                    "error": str((j.get("error") or {}).get("message") or r.status_code)[:200]}
+        except Exception as e:  # noqa: BLE001
+            out["instagram"] = {"ok": False, "error": str(e)[:200]}
+    else:
+        out["instagram"] = {"ok": False, "error": "META_IG_ID belum diisi."}
+    return out
+
+
 
 # ---------------- JSON mirror + OAuth + browser login + run-now ----------------
 
@@ -4770,7 +4824,14 @@ def _api_display_name(platform: str, creds: dict) -> str:
         if r.status_code != 200 or not items:
             raise RuntimeError(f"YouTube API menolak: {(j.get('error') or {}).get('message') or r.status_code}")
         return str((items[0].get("snippet") or {}).get("title") or "").strip()[:80]
-    base = "https://graph.facebook.com/v21.0"
+    if platform in ("facebook", "instagram"):
+        import uploader as _up
+        merged = dict(_up._meta_defaults())
+        merged.update({k: v for k, v in creds.items() if str(v or "").strip()})
+        creds = merged
+        base_url = f"https://graph.facebook.com/{_up.META_GRAPH}"
+    else:
+        base_url = "https://graph.facebook.com/v21.0"
     token = str(creds.get("access_token") or "").strip()
     if not token:
         raise RuntimeError("Access token belum diisi.")
@@ -4778,7 +4839,7 @@ def _api_display_name(platform: str, creds: dict) -> str:
         pid = str(creds.get("page_id") or "").strip()
         if not pid:
             raise RuntimeError("Page ID belum diisi.")
-        r = httpx.get(f"{base}/{pid}", params={"fields": "name", "access_token": token}, timeout=20)
+        r = httpx.get(f"{base_url}/{pid}", params={"fields": "name", "access_token": token}, timeout=20)
         j = r.json() or {}
         name = str(j.get("name") or "").strip()
         if r.status_code != 200 or not name:
@@ -4788,7 +4849,7 @@ def _api_display_name(platform: str, creds: dict) -> str:
         iid = str(creds.get("ig_user_id") or "").strip()
         if not iid:
             raise RuntimeError("Instagram User ID belum diisi.")
-        r = httpx.get(f"{base}/{iid}", params={"fields": "username,name", "access_token": token}, timeout=20)
+        r = httpx.get(f"{base_url}/{iid}", params={"fields": "username,name", "access_token": token}, timeout=20)
         j = r.json() or {}
         name = str(j.get("name") or j.get("username") or "").strip()
         if r.status_code != 200 or not name:

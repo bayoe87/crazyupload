@@ -7,3 +7,8 @@ klipku-offline/
 .DS_Store
 __pycache__/
 _frame_*.png
+
+# Secrets lokal — JANGAN commit
+.env
+*.env
+!*.env.example

@@ -437,6 +437,7 @@ DEFAULT_SETTINGS = {
     "groq_model_order": ["qwen/qwen3.8-27b", "openai/gpt-oss-120b",
                          "openai/gpt-oss-20b", "allam-2-7b"],
     "title_examples": "",  # contoh judul favorit user (satu per baris) — AI meniru gaya
+    "meta": {"page_id": "", "ig_id": "", "access_token": ""},  # default Meta Graph API (fallback akun)
 }
 
 

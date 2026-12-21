@@ -1441,6 +1441,7 @@
       <button type="button" role="tab" class="tab-btn" data-sttab="youtube" aria-selected="false">Cookies Youtube</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="engine" aria-selected="false">Mesin</button>
       <button type="button" role="tab" class="tab-btn" data-sttab="artists" aria-selected="false">Artis</button>
+      <button type="button" role="tab" class="tab-btn" data-sttab="social" aria-selected="false">Media Sosial</button>
     </div>
 
     <!-- TAB AI & TRANSKRIP -->
@@ -1599,6 +1600,36 @@
           <button class="primary sm" id="st-art-add" type="button">Simpan</button>
         </div>
         <div id="st-artists" class="st-art-grid"></div>
+      </div>
+    </div>
+
+    <!-- TAB MEDIA SOSIAL (Meta Graph API) -->
+    <div class="tab-pane" data-stpane="social">
+      <div class="panel">
+        <h2>Koneksi Meta Graph API <span class="hint" style="font-weight:400">(Facebook Reels &amp; Instagram Reels)</span></h2>
+        <p class="hint">Kredensial default untuk upload Facebook Reels &amp; Instagram Reels via Graph API v27.0. Nilai di sini dipakai bila akun di halaman <b>Jadwal &amp; Auto Upload</b> tidak mengisi field sendiri. Bisa juga diisi lewat file <code>.env</code> lokal (META_PAGE_ID, META_IG_ID, META_PAGE_ACCESS_TOKEN).</p>
+        <div class="row between" style="margin:8px 0">
+          <span class="hint" id="meta-status-line">Status: belum dicek</span>
+          <button class="ghost sm" id="meta-test" type="button">Tes Koneksi</button>
+        </div>
+        <div id="meta-status-detail" class="hint" style="margin-bottom:8px"></div>
+        <div class="grid2">
+          <div>
+            <label class="lbl" for="meta-page-id">Facebook Page ID</label>
+            <input id="meta-page-id" maxlength="40" placeholder="mis. 1009291722269859" autocomplete="off">
+          </div>
+          <div>
+            <label class="lbl" for="meta-ig-id">Instagram User ID</label>
+            <input id="meta-ig-id" maxlength="40" placeholder="mis. 17841470220856931" autocomplete="off">
+          </div>
+          <div style="grid-column:1/-1">
+            <label class="lbl" for="meta-token">Page Access Token</label>
+            <input id="meta-token" type="password" maxlength="500" placeholder="EAA..." autocomplete="off">
+          </div>
+        </div>
+        <div class="row mt" style="justify-content:flex-end;gap:8px">
+          <button class="primary sm" id="meta-save" type="button">Simpan Kredensial Meta</button>
+        </div>
       </div>
     </div>
     <div id="art-lightbox" class="art-lightbox hidden">

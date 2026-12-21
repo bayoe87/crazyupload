@@ -22,6 +22,41 @@ API_TIMEOUT = httpx.Timeout(120, connect=20)
 # /upload/queue; dibersihkan scheduler setelah job selesai/gagal.
 PROGRESS: dict[str, int] = {}
 
+META_GRAPH = "v27.0"
+
+
+def _meta_defaults() -> dict:
+    """Kredensial Meta default: settings['meta'] di DB, ditimpa env .env.
+    Urutan prioritas saat upload: kredensial akun > settings.meta > env."""
+    out = {}
+    try:
+        import db
+        m = (db.get_settings().get("meta") or {})
+        out = {k: str(v or "").strip() for k, v in m.items()}
+    except Exception:  # noqa: BLE001
+        pass
+    import os
+    env_map = {
+        "page_id": "META_PAGE_ID", "ig_id": "META_IG_ID",
+        "access_token": "META_PAGE_ACCESS_TOKEN",
+    }
+    for k, ev in env_map.items():
+        v = os.environ.get(ev, "").strip()
+        if v:
+            out[k] = v
+    return out
+
+
+def _merged_creds(account, platform) -> dict:
+    """Kredensial akun digabung di atas default Meta (settings/.env)."""
+    creds = _creds(account)
+    if platform in ("facebook", "instagram"):
+        base = _meta_defaults()
+        merged = dict(base)
+        merged.update({k: v for k, v in creds.items() if str(v or "").strip()})
+        return merged
+    return creds
+
 
 def _creds(account) -> dict:
     try:
@@ -215,13 +250,13 @@ def upload_tiktok(job, account) -> str:
 # ---------------- Instagram Reels (Graph API, resumable rupload) ----------------
 
 def upload_instagram(job, account) -> str:
-    creds = _creds(account)
+    creds = _merged_creds(account, "instagram")
     _need(creds, "access_token", "ig_user_id")
     video = _check_file(job)
     _, _, _, caption = _meta(job, "instagram")
     token = str(creds["access_token"]).strip()
     ig_id = str(creds["ig_user_id"]).strip()
-    base = "https://graph.facebook.com/v21.0"
+    base = f"https://graph.facebook.com/{META_GRAPH}"
     size = video.stat().st_size
     r = httpx.post(
         f"{base}/{ig_id}/media",
@@ -240,24 +275,42 @@ def upload_instagram(job, account) -> str:
                         timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
         raise RuntimeError(f"Upload video Instagram gagal (HTTP {up.status_code}): {up.text[:250]}")
+    # Tunggu container selesai diproses Meta (status_code FINISHED)
+    # sebelum publish — wajib untuk Reels API.
+    for _ in range(30):
+        time.sleep(5)
+        st = httpx.get(f"{base}/{container_id}",
+                       params={"fields": "status_code,status", "access_token": token},
+                       timeout=API_TIMEOUT)
+        sj = st.json() or {}
+        code = str(sj.get("status_code") or "").upper()
+        if code == "FINISHED":
+            break
+        if code in ("ERROR", "EXPIRED"):
+            raise RuntimeError(
+                f"Instagram memproses video gagal: {(sj.get('status') or {}).get('error_message') or code}")
+    else:
+        raise RuntimeError("Instagram container belum selesai diproses (timeout 150 dtk). Coba lagi.")
     pub = httpx.post(f"{base}/{ig_id}/media_publish",
                      data={"creation_id": container_id, "access_token": token}, timeout=API_TIMEOUT)
     pj = pub.json() or {}
     if pub.status_code != 200 or not pj.get("id"):
         raise RuntimeError(f"Instagram publish gagal: {pub.text[:250]}")
-    return "https://www.instagram.com/", False
+    media_id = str(pj.get("id") or "")
+    url = f"https://www.instagram.com/reel/{media_id}/" if media_id else "https://www.instagram.com/"
+    return url, False
 
 
 # ---------------- Facebook Reels (Graph API video_reels) ----------------
 
 def upload_facebook(job, account) -> str:
-    creds = _creds(account)
+    creds = _merged_creds(account, "facebook")
     _need(creds, "access_token", "page_id")
     video = _check_file(job)
     title, desc, _, caption = _meta(job, "facebook")
     token = str(creds["access_token"]).strip()
     page_id = str(creds["page_id"]).strip()
-    base = "https://graph.facebook.com/v21.0"
+    base = f"https://graph.facebook.com/{META_GRAPH}"
     size = video.stat().st_size
     r = httpx.post(
         f"{base}/{page_id}/video_reels",

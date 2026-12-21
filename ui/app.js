@@ -5625,6 +5625,23 @@ async function edtSave(render) {
 }
 // ---------- pengaturan ----------
 
+async function metaTest() {
+  const line = $('meta-status-line'), det = $('meta-status-detail');
+  if (!line) return;
+  line.textContent = 'Status: mengecek…';
+  try {
+    const r = await api('/upload/meta-status');
+    const parts = [];
+    if (r.facebook) parts.push(`Facebook: ${r.facebook.ok ? 'terhubung — ' + r.facebook.name : 'gagal — ' + r.facebook.error}`);
+    if (r.instagram) parts.push(`Instagram: ${r.instagram.ok ? 'terhubung — ' + r.instagram.name : 'gagal — ' + r.instagram.error}`);
+    if (!r.configured) parts.push(r.error || 'token belum diisi');
+    line.textContent = 'Status: ' + (parts.length ? parts.join('  •  ') : 'token belum diisi');
+    if (det) det.textContent = '';
+  } catch (e) {
+    line.textContent = 'Status: error — ' + e.message;
+  }
+}
+
 async function loadSettings() {
   let st;
   try { st = await api('/settings'); } catch (e) { return toast(e.message, true); }
@@ -5651,6 +5668,24 @@ async function loadSettings() {
         toast('Contoh judul disimpan — dipakai AI untuk judul berikutnya.');
       } catch (e) { toast(e.message, true); }
     };
+  }
+  // ---- Tab Media Sosial: kredensial Meta Graph API default ----
+  const meta = st.settings.meta || {};
+  const mpid = $('meta-page-id'), mig = $('meta-ig-id'), mtok = $('meta-token');
+  if (mpid) {
+    mpid.value = meta.page_id || '';
+    mig.value = meta.ig_id || '';
+    mtok.value = meta.access_token || '';
+    $('meta-save').onclick = async () => {
+      try {
+        await api('/settings', { method: 'PUT', body: { meta: {
+          page_id: mpid.value, ig_id: mig.value, access_token: mtok.value } } });
+        toast('Kredensial Meta disimpan. Akun tanpa field sendiri akan memakainya.');
+        metaTest();
+      } catch (e) { toast(e.message, true); }
+    };
+    $('meta-test').onclick = metaTest;
+    metaTest();
   }
   stLoadArtists();
   if (st.keys[st.settings.provider] && !DYNAMIC_MODELS[st.settings.provider]) {
