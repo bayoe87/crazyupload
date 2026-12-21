@@ -4331,16 +4331,32 @@ def meta_status():
         out["facebook"] = {"ok": False, "error": "META_PAGE_ID belum diisi."}
     iid = str(creds.get("ig_id") or "").strip()
     if iid:
+        name = ""
         try:
-            r = httpx.get(f"{base}/{iid}",
-                          params={"fields": "username,name", "access_token": token}, timeout=20)
-            j = r.json() or {}
-            if r.status_code == 200 and (j.get("name") or j.get("username")):
-                out["instagram"] = {"ok": True,
-                                    "name": str(j.get("name") or j.get("username"))[:80]}
-            else:
-                out["instagram"] = {"ok": False,
-                                    "error": str((j.get("error") or {}).get("message") or r.status_code)[:200]}
+            # 1) Resolve IG Business Account lewat relasi Facebook Page —
+            # lebih andal karena token Page otomatis membawa izin halaman.
+            if pid:
+                rp = httpx.get(f"{base}/{pid}",
+                               params={"fields": "instagram_business_account{id,username,name}",
+                                       "access_token": token}, timeout=20)
+                jp = rp.json() or {}
+                ig = jp.get("instagram_business_account") or {}
+                name = str(ig.get("name") or ig.get("username") or "").strip()
+            # 2) Fallback: query langsung IG User ID dengan fields eksplisit.
+            if not name:
+                r = httpx.get(f"{base}/{iid}",
+                              params={"fields": "id,username,name", "access_token": token},
+                              timeout=20)
+                j = r.json() or {}
+                if r.status_code == 200:
+                    name = str(j.get("name") or j.get("username") or "").strip()
+                else:
+                    err = str((j.get("error") or {}).get("message") or r.status_code)[:200]
+                    out["instagram"] = {"ok": False, "error": err}
+            if name and out["instagram"] is None:
+                out["instagram"] = {"ok": True, "name": name[:80]}
+            elif out["instagram"] is None:
+                out["instagram"] = {"ok": False, "error": "Akun IG tidak ditemukan / belum jadi IG Business."}
         except Exception as e:  # noqa: BLE001
             out["instagram"] = {"ok": False, "error": str(e)[:200]}
     else:
@@ -4885,9 +4901,19 @@ def _api_display_name(platform: str, creds: dict) -> str:
         return name[:80]
     if platform == "instagram":
         iid = str(creds.get("ig_user_id") or "").strip()
+        # Resolve lewat relasi Halaman bila ig_user_id kosong.
+        if not iid and creds.get("page_id"):
+            try:
+                rp = httpx.get(
+                    f"{base_url}/{creds['page_id']}",
+                    params={"fields": "instagram_business_account{id}",
+                            "access_token": token}, timeout=20)
+                iid = str(((rp.json() or {}).get("instagram_business_account") or {}).get("id") or "")
+            except Exception:  # noqa: BLE001
+                iid = ""
         if not iid:
-            raise RuntimeError("Instagram User ID belum diisi.")
-        r = httpx.get(f"{base_url}/{iid}", params={"fields": "username,name", "access_token": token}, timeout=20)
+            raise RuntimeError("Instagram User ID belum diisi / halaman tidak punya IG Business Account.")
+        r = httpx.get(f"{base_url}/{iid}", params={"fields": "id,username,name", "access_token": token}, timeout=20)
         j = r.json() or {}
         name = str(j.get("name") or j.get("username") or "").strip()
         if r.status_code != 200 or not name:

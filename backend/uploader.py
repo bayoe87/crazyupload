@@ -251,12 +251,23 @@ def upload_tiktok(job, account) -> str:
 
 def upload_instagram(job, account) -> str:
     creds = _merged_creds(account, "instagram")
-    _need(creds, "access_token", "ig_user_id")
+    _need(creds, "access_token")
     video = _check_file(job)
     _, _, _, caption = _meta(job, "instagram")
     token = str(creds["access_token"]).strip()
-    ig_id = str(creds["ig_user_id"]).strip()
+    ig_id = str(creds.get("ig_user_id") or "").strip()
     base = f"https://graph.facebook.com/{META_GRAPH}"
+    # Resolve IG Business Account lewat relasi Halaman bila ig_user_id kosong.
+    if not ig_id and creds.get("page_id"):
+        try:
+            rp = httpx.get(f"{base}/{creds['page_id']}",
+                           params={"fields": "instagram_business_account{id}",
+                                   "access_token": token}, timeout=API_TIMEOUT)
+            ig_id = str(((rp.json() or {}).get("instagram_business_account") or {}).get("id") or "")
+        except Exception:  # noqa: BLE001
+            ig_id = ""
+    if not ig_id:
+        raise RuntimeError("Instagram User ID belum diisi dan halaman tidak punya IG Business Account.")
     size = video.stat().st_size
     r = httpx.post(
         f"{base}/{ig_id}/media",
