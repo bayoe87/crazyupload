@@ -10393,11 +10393,13 @@ function renderUpQueue(jobs) {
         catch (e) { toast(e.message, true); }
       } }, 'Retry'));
     }
-    act.append(' ', el('button', { class: 'ghost xs danger', onclick: async () => {
-      if (!confirm('Hapus antrean ini?')) return;
-      try { await api(`/upload/queue/${j.id}`, { method: 'DELETE' }); await upLoadQueue(); }
-      catch (e) { toast(e.message, true); }
-    } }, 'Hapus'));
+    if (['scheduled', 'quota_wait', 'failed', 'cancelled'].includes(j.status)) {
+      act.append(el('button', { class: 'ghost xs danger', onclick: async () => {
+        if (!confirm('Hapus antrean ini?')) return;
+        try { await api(`/upload/queue/${j.id}`, { method: 'DELETE' }); await upLoadQueue(); }
+        catch (e) { toast(e.message, true); }
+      } }, 'Hapus'));
+    }
     t.append(tr);
   }
 }

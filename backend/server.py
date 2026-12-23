@@ -4320,10 +4320,17 @@ def retry_job(jid: str):
     return {"ok": True}
 
 
+BLOCKED_DELETE = {"uploading", "remote_scheduled", "done"}
+
+
 @app.delete("/upload/queue/{jid}")
 def delete_job(jid: str):
-    if not db.one("SELECT id FROM upload_queue WHERE id=?", (jid,)):
+    job = db.one("SELECT id, status FROM upload_queue WHERE id=?", (jid,))
+    if not job:
         raise HTTPException(404, "antrean tidak ada")
+    if job["status"] in BLOCKED_DELETE:
+        raise HTTPException(
+            400, f"Antrean sedang {job['status']} / sudah dikirim ke server platform — tidak bisa dihapus.")
     db.exec_("DELETE FROM upload_queue WHERE id=?", (jid,))
     _sync_upload_json()
     return {"ok": True}
