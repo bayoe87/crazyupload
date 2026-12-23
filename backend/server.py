@@ -4634,10 +4634,27 @@ def _social_path():
 
 
 def _load_social() -> list:
+    """Baca akun dari tabel upload_accounts (sumber kebenaran).
+    social_accounts.json hanyalah mirror hasil _sync_upload_json —
+    membacanya di sini pernah menimpa kredensial baru dengan data basi."""
     try:
-        return json.loads(_social_path().read_text(encoding="utf-8"))
+        out = []
+        for a in db.all_("SELECT * FROM upload_accounts ORDER BY created_at"):
+            r = dict(a)
+            creds = r.get("credentials")
+            if isinstance(creds, str):
+                try:
+                    creds = json.loads(creds)
+                except Exception:  # noqa: BLE001
+                    creds = {}
+            r["credentials"] = creds or {}
+            out.append(r)
+        return out
     except Exception:  # noqa: BLE001
-        return []
+        try:
+            return json.loads(_social_path().read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return []
 
 
 def _save_social(rows: list):
