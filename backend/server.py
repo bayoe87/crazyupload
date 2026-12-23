@@ -4402,15 +4402,21 @@ def tiktok_oauth(aid: str, b: OauthIn):
           or os.environ.get("TIKTOK_CLIENT_SECRET") or "").strip()
     if not ck or not cs:
         raise HTTPException(400, "Isi Client Key & Client Secret TikTok app dulu (atau set TIKTOK_CLIENT_KEY/SECRET di .env).")
+    import hashlib
     import urllib.parse
     import webbrowser
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     port = int(os.environ.get("TIKTOK_OAUTH_PORT") or 8977)
     redirect_uri = f"http://localhost:{port}/callback/tiktok"
     state = aid
+    # PKCE (wajib untuk TikTok Login Kit di app Desktop): verifier acak
+    # per sesi, challenge = hex SHA-256(verifier), dikirim saat tukar code.
+    code_verifier = secrets.token_urlsafe(64)  # ~86 char, URL-safe
+    code_challenge = hashlib.sha256(code_verifier.encode()).hexdigest()
     auth_url = ("https://www.tiktok.com/v2/auth/authorize/?" + urllib.parse.urlencode({
         "client_key": ck, "scope": "user.info.basic,video.upload",
-        "response_type": "code", "redirect_uri": redirect_uri, "state": state}))
+        "response_type": "code", "redirect_uri": redirect_uri, "state": state,
+        "code_challenge": code_challenge, "code_challenge_method": "S256"}))
     got = {}
 
     class H(BaseHTTPRequestHandler):
@@ -4454,6 +4460,7 @@ def tiktok_oauth(aid: str, b: OauthIn):
     tr = httpx.post("https://open.tiktokapis.com/v2/oauth/token/", data={
         "client_key": ck, "client_secret": cs, "code": code,
         "grant_type": "authorization_code", "redirect_uri": redirect_uri,
+        "code_verifier": code_verifier,
     }, timeout=30)
     tj = tr.json() or {}
     tdata = tj.get("data") or {}
