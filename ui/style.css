@@ -2303,7 +2303,10 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .up-act { display: flex; flex-direction: column; gap: 4px; align-items: stretch; }
 .up-act .ghost { white-space: nowrap; }
 @media (max-width: 900px) {
-  #up-queue { min-width: 680px; }
+  /* Tetap >=860px: kolom Link/Error butuh sisa lebar ~134px+ agar
+     pesan error tidak kolaps menjadi tak terlihat. Wrapper sudah
+     overflow-x:auto jadi window sempit cukup di-scroll horizontal. */
+  #up-queue { min-width: 860px; }
   #up-queue td { padding: 7px 6px; font-size: 12px; }
 }
 .up-presets { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }

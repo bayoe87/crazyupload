@@ -336,11 +336,16 @@ def upload_tiktok(job, account) -> str:
     if not upload_url:
         raise RuntimeError("TikTok tidak mengembalikan upload_url.")
     _prog(jid, 15, "Mengupload video…")
+    # TikTok chunked upload mewajibkan header Content-Range per chunk —
+    # tanpa itu server membalas 416 Range Not Satisfiable.
     with open(video, "rb") as f:
-        up = httpx.put(upload_url, content=f.read(), headers={"Content-Type": "video/mp4"},
-                       timeout=httpx.Timeout(600, connect=20))
+        payload = f.read()
+    up = httpx.put(upload_url, content=payload, headers={
+        "Content-Type": "video/mp4",
+        "Content-Range": f"bytes 0-{len(payload) - 1}/{len(payload)}",
+    }, timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
-        raise RuntimeError(f"Upload chunk TikTok gagal (HTTP {up.status_code}).")
+        raise RuntimeError(f"Upload chunk TikTok gagal (HTTP {up.status_code}): {up.text[:300]}")
     _prog(jid, 90, "Memverifikasi di TikTok…")
     # poll status singkat
     for i in range(6):
