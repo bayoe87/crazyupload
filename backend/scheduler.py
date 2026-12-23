@@ -193,6 +193,7 @@ def _tick():
 def _run(job: dict, acc: dict):
     jid = job["id"]
     db.update("upload_queue", jid, {"status": "uploading", "attempts": job["attempts"] + 1})
+    uploader._prog(jid, 5, "Memulai…")
     sched = _job_sched(job)
     remote = acc["platform"] in REMOTE_PLATFORMS and sched > datetime.now() + timedelta(minutes=2)
     log(jid, "info", f"Mulai upload ke {acc['platform']} ({acc['name']}).")

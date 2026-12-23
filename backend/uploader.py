@@ -322,6 +322,12 @@ def upload_tiktok(job, account) -> str:
         if r2.status_code == 200 and d2.get("upload_url"):
             r, data = r2, d2
         else:
+            blob = f"{r.text[:400]} {r2.text[:400]}"
+            if "scope_not_authorized" in blob or "not authorize the scope" in blob:
+                raise RuntimeError(
+                    "Token TikTok tidak memiliki scope video.upload. "
+                    "Klik 'Hubungkan TikTok (OAuth Login Kit)' lagi dan setujui semua izin, "
+                    "lalu pastikan produk Content Posting API + scope video.upload aktif di TikTok Developer Portal.")
             raise RuntimeError(f"TikTok init upload gagal: {r.text[:800]}")
     upload_url, publish_id = data.get("upload_url"), data.get("publish_id")
     if not upload_url:

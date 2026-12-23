@@ -4164,7 +4164,9 @@ def bulk_schedule(b: BulkIn):
     except ValueError:
         raise HTTPException(400, "Format tanggal mulai tidak valid (pakai YYYY-MM-DDTHH:MM).")
     if b.now:
-        base = _dt.now()
+        # Mundur 10 dtk agar job langsung jatuh tempo — tick yang sedang
+        # berjalan tidak lagi melewatkan job karena scheduled_at > now.
+        base = _dt.now() - _td(seconds=10)
     elif base < _dt.now() + _td(minutes=15):
         raise HTTPException(400, "Jadwal mulai minimal 15 menit dari waktu sekarang (batas platform).")
     if b.delay_max < b.delay_min:
@@ -4550,6 +4552,8 @@ def tiktok_oauth(aid: str, b: OauthIn):
         pass
     if open_id:
         merged["open_id"] = open_id
+    if scope:
+        merged["scope"] = str(scope)
     # Nama tampilan dari Login Kit user.info.basic.
     tt_name = ""
     try:
@@ -4690,9 +4694,10 @@ def run_now(jid: str):
         raise HTTPException(404, "antrean tidak ada")
     if job["status"] not in ("scheduled", "failed", "cancelled"):
         raise HTTPException(400, "Job sedang diproses.")
-    from datetime import datetime
+    from datetime import datetime, timedelta
     db.update("upload_queue", jid, {
-        "status": "scheduled", "scheduled_at": datetime.now().isoformat(timespec="seconds"),
+        "status": "scheduled",
+        "scheduled_at": (datetime.now() - timedelta(seconds=10)).isoformat(timespec="seconds"),
         "last_error": None})
     scheduler.log(jid, "info", "Dijadwalkan upload SEKARANG oleh user.")
     _sync_upload_json()
