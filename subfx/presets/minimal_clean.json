@@ -1,0 +1,26 @@
+{
+  "id": "minimal_clean",
+  "name": "Minimal Clean",
+  "font": "Poppins-ExtraBold.ttf",
+  "font_size": 74,
+  "font_weight": 800,
+  "line_height": 1.30,
+  "letter_spacing": 0.2,
+  "max_words": 5,
+  "max_chars": 38,
+  "anchor": { "x": 0.5, "y": 0.82 },
+  "color": "#F8FAFC",
+  "active_color": "#FACC15",
+  "outline_color": "#000000",
+  "outline_width": 0,
+  "shadow": { "color": "rgba(0,0,0,0.65)", "blur": 20, "x": 0, "y": 8 },
+  "background": { "color": "rgba(2,6,23,0.55)", "radius": 26, "pad_x": 34, "pad_y": 20, "blur": 0 },
+  "anim": {
+    "kind": "minimal",
+    "ease": "out",
+    "enter": 0.22,
+    "exit": 0.16,
+    "word_stagger": 0.055,
+    "slide_px": 22
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "id": "neon_pulse",
+  "name": "Neon Pulse",
+  "font": "Bungee-Regular.ttf",
+  "font_size": 96,
+  "font_weight": 400,
+  "line_height": 1.10,
+  "letter_spacing": 0.5,
+  "max_words": 4,
+  "max_chars": 28,
+  "anchor": { "x": 0.5, "y": 0.80 },
+  "color": "#E2E8F0",
+  "active_color": "#FFFFFF",
+  "outline_color": "#0EA5E9",
+  "outline_width": 6,
+  "shadow": { "color": "rgba(14,165,233,0.0)", "blur": 0, "x": 0, "y": 0 },
+  "background": null,
+  "anim": {
+    "kind": "neon",
+    "ease": "out",
+    "enter": 0.18,
+    "exit": 0.14,
+    "neon_color": "#22D3EE",
+    "neon_color2": "#A855F7",
+    "pulse_speed": 5.5
+  }
+}

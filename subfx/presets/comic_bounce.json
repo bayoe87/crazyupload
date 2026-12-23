@@ -1,0 +1,28 @@
+{
+  "id": "comic_bounce",
+  "name": "Comic Bounce",
+  "font": "Bangers-Regular.ttf",
+  "font_size": 108,
+  "font_weight": 400,
+  "line_height": 1.10,
+  "letter_spacing": 0.5,
+  "max_words": 4,
+  "max_chars": 30,
+  "anchor": { "x": 0.5, "y": 0.80 },
+  "color": "#FFFFFF",
+  "active_color": "#FFE14D",
+  "outline_color": "#000000",
+  "outline_width": 12,
+  "shadow": { "color": "rgba(0,0,0,0.0)", "blur": 0, "x": 0, "y": 0 },
+  "background": null,
+  "anim": {
+    "kind": "comic",
+    "ease": "spring",
+    "enter": 0.16,
+    "exit": 0.12,
+    "active_scale": 1.26,
+    "rotate_deg": -6,
+    "offset_shadow": "6px 6px 0 #000000",
+    "impact_scale": 0.94
+  }
+}

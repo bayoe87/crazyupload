@@ -1,0 +1,29 @@
+{
+  "id": "pill_highlight",
+  "name": "Pill Highlight",
+  "font": "Anton-Regular.ttf",
+  "font_size": 104,
+  "font_weight": 400,
+  "line_height": 1.12,
+  "letter_spacing": 0.5,
+  "max_words": 4,
+  "max_chars": 30,
+  "anchor": { "x": 0.5, "y": 0.80 },
+  "color": "#FFFFFF",
+  "active_color": "#111111",
+  "outline_color": "#000000",
+  "outline_width": 10,
+  "shadow": { "color": "rgba(0,0,0,0.45)", "blur": 14, "x": 0, "y": 5 },
+  "background": null,
+  "anim": {
+    "kind": "pill",
+    "ease": "out",
+    "enter": 0.12,
+    "exit": 0.10,
+    "pill_color": "rgba(250,204,21,0.95)",
+    "pill_glow": "0 0 26px rgba(250,204,21,0.65)",
+    "pill_pad_x": 22,
+    "pill_radius": 999,
+    "pill_lerp": 0.38
+  }
+}

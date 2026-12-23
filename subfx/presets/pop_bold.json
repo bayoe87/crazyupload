@@ -1,0 +1,25 @@
+{
+  "id": "pop_bold",
+  "name": "Pop Bold",
+  "font": "BebasNeue-Regular.ttf",
+  "font_size": 118,
+  "font_weight": 400,
+  "line_height": 1.06,
+  "letter_spacing": 1,
+  "max_words": 4,
+  "max_chars": 30,
+  "anchor": { "x": 0.5, "y": 0.80 },
+  "color": "#FFFFFF",
+  "active_color": "#FACC15",
+  "outline_color": "#000000",
+  "outline_width": 14,
+  "shadow": { "color": "rgba(0,0,0,0.55)", "blur": 18, "x": 0, "y": 7 },
+  "background": null,
+  "anim": {
+    "kind": "pop",
+    "ease": "spring",
+    "enter": 0.14,
+    "exit": 0.12,
+    "active_scale": 1.32
+  }
+}
