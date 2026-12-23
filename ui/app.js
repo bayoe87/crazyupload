@@ -9703,7 +9703,7 @@ function upRenderSlots() {
   for (const p of UP_SLOTS) {
     const times = upSlotTimes(p);
     const chip = el('button', { class: 'ghost xs up-slot-chip', type: 'button',
-      title: `Pakai jam ${times.join(', ')}` }, `${upEsc(p.name)} · ${upEsc(times.join(', '))}`);
+      title: `Pakai jam ${times.join(', ')}` }, `${p.name} · ${times.join(', ')}`);
     chip.onclick = () => upApplySlot(p);
     const ed = el('button', { class: 'ghost xs', type: 'button', title: 'Edit preset' }, '✎');
     ed.onclick = async () => {
@@ -10381,7 +10381,7 @@ function renderUpQueue(jobs) {
     const schedTd = upTd(tr, '');
     if (j.scheduled_at) {
       const [dPart, tPart] = String(j.scheduled_at).replace('T', ' ').split(' ');
-      schedTd.append(el('div', {}, upEsc(dPart || '-')), el('div', { class: 'hint' }, upEsc((tPart || '').slice(0, 5))));
+      schedTd.append(el('div', {}, dPart || '-'), el('div', { class: 'hint' }, (tPart || '').slice(0, 5)));
     } else schedTd.append(el('span', { class: 'hint' }, '-'));
     upTd(tr, `${(UP_PLATFORMS[j.platform] || {}).label || j.platform}<br><span class="hint">${upEsc(j.account_name)}</span>`);
     const jt = upTd(tr, upEsc(j.title));
@@ -10407,7 +10407,7 @@ function renderUpQueue(jobs) {
       le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));
     } else if (j.last_error) {
       const errTxt = upUnesc(j.last_error);
-      le.append(el('span', { class: 'hint', title: errTxt }, upEsc(errTxt.slice(0, 220)) + (errTxt.length > 220 ? '…' : '')));
+      le.append(el('span', { class: 'hint', title: errTxt }, errTxt.slice(0, 220) + (errTxt.length > 220 ? '…' : '')));
     } else le.append(el('span', { class: 'hint' }, '-'));
     const act = upTd(tr, '');
     const actBox = el('div', { class: 'up-act' });
