@@ -10259,6 +10259,13 @@ function renderUpClips() {
 }
 
 const UP_PLAT_ICO = { youtube: 'YT', tiktok: 'TT', instagram: 'IG', facebook: 'FB' };
+// Logo brand inline SVG (tanpa CDN — aman offline di app desktop).
+const UP_PLAT_SVG = {
+  youtube: '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#FF0000"/><path d="M13.2 9.8v12.4L23 16z" fill="#fff"/></svg>',
+  facebook: '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="#1877F2"/><path fill="#fff" d="M19.9 25.2h-3.5v-8.4h-2.4v-3.3h2.4v-1.7c0-2.4 1.4-3.7 3.6-3.7 1 0 1.9.1 2.2.1v2.5h-1.5c-1.2 0-1.4.6-1.4 1.4v1.4h3.9l-.5 3.3h-3.4v8.4z"/></svg>',
+  instagram: '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><defs><linearGradient id="upig" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FEDA75"/><stop offset=".25" stop-color="#FA7E1E"/><stop offset=".5" stop-color="#D62976"/><stop offset=".75" stop-color="#962FBF"/><stop offset="1" stop-color="#4F5BD5"/></linearGradient></defs><rect width="32" height="32" rx="9" fill="url(#upig)"/><rect x="8" y="8" width="16" height="16" rx="5" fill="none" stroke="#fff" stroke-width="2"/><circle cx="16" cy="16" r="3.8" fill="none" stroke="#fff" stroke-width="2"/><circle cx="21.6" cy="10.4" r="1.4" fill="#fff"/></svg>',
+  tiktok: '<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#010101"/><g transform="translate(.7,-.3)"><path fill="#25F4EE" d="M20.2 9.2c.4 2.4 2 3.9 4.4 4.2v3.2c-1.6 0-3.1-.5-4.4-1.5v6.9c0 4.3-3.1 7-6.5 7-3.4 0-6-2.5-6-5.9 0-3.6 2.9-6.2 6.5-6v3.3c-1.7-.3-3.2.7-3.2 2.5 0 1.6 1.1 2.6 2.7 2.6 1.7 0 2.8-1.2 2.8-3.2V9.2h3.7z"/><path fill="#FE2C55" d="M20.2 9.2c.4 2.4 2 3.9 4.4 4.2v3.2c-1.6 0-3.1-.5-4.4-1.5v6.9c0 4.3-3.1 7-6.5 7-3.4 0-6-2.5-6-5.9 0-3.6 2.9-6.2 6.5-6v3.3c-1.7-.3-3.2.7-3.2 2.5 0 1.6 1.1 2.6 2.7 2.6 1.7 0 2.8-1.2 2.8-3.2V9.2h3.7z" transform="translate(-.7,.3)"/></g></svg>',
+};
 
 function renderUpAccPick() {
   const box = $('up-acc-pick');
@@ -10274,8 +10281,8 @@ function renderUpAccPick() {
       card.classList.toggle('on', cb.checked);
       upSelCounts();
     });
-    const ico = el('span', { class: `up-acc-ico up-ico-${a.platform}` },
-      UP_PLAT_ICO[a.platform] || '?');
+    const ico = el('span', { class: `up-acc-ico up-ico-${a.platform}` });
+    ico.innerHTML = UP_PLAT_SVG[a.platform] || UP_PLAT_ICO[a.platform] || '?';
     const txt = el('span', { style: 'min-width:0' });
     txt.append(
       el('div', { class: 'up-acc-name' },
