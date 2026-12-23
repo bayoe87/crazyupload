@@ -4387,6 +4387,110 @@ class OauthIn(BaseModel):
     client_secret: str = ""
 
 
+@app.post("/upload/accounts/{aid}/tiktok-oauth")
+def tiktok_oauth(aid: str, b: OauthIn):
+    """OAuth TikTok Login Kit: buka browser authorize, tangkap code di
+    http://localhost:<port>/callback/tiktok, tukar jadi token, simpan.
+    Redirect URI wajib didaftarkan di TikTok Developer Portal."""
+    acc = db.one("SELECT * FROM upload_accounts WHERE id=?", (aid,))
+    if not acc:
+        raise HTTPException(404, "akun tidak ada")
+    creds = json.loads(acc.get("credentials") or "{}")
+    ck = (b.client_id or creds.get("client_key")
+          or os.environ.get("TIKTOK_CLIENT_KEY") or "").strip()
+    cs = (b.client_secret or creds.get("client_secret")
+          or os.environ.get("TIKTOK_CLIENT_SECRET") or "").strip()
+    if not ck or not cs:
+        raise HTTPException(400, "Isi Client Key & Client Secret TikTok app dulu (atau set TIKTOK_CLIENT_KEY/SECRET di .env).")
+    import urllib.parse
+    import webbrowser
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    port = int(os.environ.get("TIKTOK_OAUTH_PORT") or 8977)
+    redirect_uri = f"http://localhost:{port}/callback/tiktok"
+    state = aid
+    auth_url = ("https://www.tiktok.com/v2/auth/authorize/?" + urllib.parse.urlencode({
+        "client_key": ck, "scope": "user.info.basic,video.upload",
+        "response_type": "code", "redirect_uri": redirect_uri, "state": state}))
+    got = {}
+
+    class H(BaseHTTPRequestHandler):
+        def do_GET(self):
+            q = urllib.parse.urlparse(self.path)
+            if q.path != "/callback/tiktok":
+                self.send_response(404); self.end_headers(); return
+            params = urllib.parse.parse_qs(q.query)
+            got["code"] = (params.get("code") or [""])[0]
+            got["error"] = (params.get("error_description") or params.get("error") or [""])[0]
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            ok = bool(got["code"])
+            msg = ("TikTok terhubung — silakan tutup jendela ini dan kembali ke aplikasi."
+                   if ok else f"OAuth gagal: {got['error'] or 'code tidak diterima'}")
+            self.wfile.write(f"<h3 style='font-family:sans-serif'>{msg}</h3>".encode())
+        def log_message(self, *a):  # senyapkan log http.server
+            pass
+
+    try:
+        srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+    except OSError:
+        raise HTTPException(500, f"Port {port} dipakai proses lain. Tutup aplikasi lain atau set TIKTOK_OAUTH_PORT.")
+    srv.timeout = 300
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        webbrowser.open(auth_url)
+        deadline = time.time() + 300
+        while time.time() < deadline and "code" not in got and not got.get("error"):
+            time.sleep(0.3)
+        srv.shutdown()
+    finally:
+        srv.server_close()
+    if got.get("error"):
+        raise HTTPException(400, f"OAuth TikTok ditolak: {got['error']}")
+    code = got.get("code") or ""
+    if not code:
+        raise HTTPException(500, "OAuth TikTok kedaluwarsa (5 menit) tanpa callback.")
+    import httpx
+    tr = httpx.post("https://open.tiktokapis.com/v2/oauth/token/", data={
+        "client_key": ck, "client_secret": cs, "code": code,
+        "grant_type": "authorization_code", "redirect_uri": redirect_uri,
+    }, timeout=30)
+    tj = tr.json() or {}
+    tdata = tj.get("data") or {}
+    access = str(tdata.get("access_token") or "").strip()
+    refresh = str(tdata.get("refresh_token") or "").strip()
+    if tr.status_code != 200 or not access:
+        raise HTTPException(500, f"Penukaran token TikTok gagal: {tr.text[:400]}")
+    merged = {**creds, "client_key": ck, "client_secret": cs,
+              "access_token": access, "refresh_token": refresh}
+    try:
+        merged["expires_at"] = time.time() + float(tdata.get("expires_in") or 86400)
+    except (TypeError, ValueError):
+        pass
+    if tdata.get("open_id"):
+        merged["open_id"] = str(tdata["open_id"])
+    # Nama tampilan dari Login Kit user.info.basic.
+    tt_name = ""
+    try:
+        import uploader as _up
+        tt_name = _up.tiktok_display_name(merged, access)
+    except Exception as exc:  # noqa: BLE001
+        scheduler.log(None, "warn", f"Nama TikTok belum terdeteksi: {exc}")
+    db.update("upload_accounts", aid, {"credentials": json.dumps(merged)})
+    if tt_name:
+        db.update("upload_accounts", aid, {"name": tt_name})
+        rows = _load_social()
+        for a_ in rows:
+            if a_.get("id") == aid:
+                a_["name"] = tt_name
+                break
+        _save_social(rows)
+    _sync_upload_json()
+    scheduler.log(None, "info", f"OAuth TikTok berhasil untuk akun {acc['name']} ({tt_name or acc['name']}).")
+    return {"ok": True, "username": tt_name or None,
+            "redirect_uri": redirect_uri, "scope": tdata.get("scope")}
+
+
 @app.post("/upload/accounts/{aid}/youtube-oauth")
 def youtube_oauth(aid: str, b: OauthIn):
     """OAuth YouTube lokal: buka browser, user login, refresh_token tersimpan otomatis."""
@@ -4919,6 +5023,10 @@ def _api_display_name(platform: str, creds: dict) -> str:
         if r.status_code != 200 or not name:
             raise RuntimeError(f"Graph API Instagram menolak: {j.get('error', {}).get('message') or r.status_code}")
         return name[:80]
+    if platform == "tiktok":
+        import uploader as _up
+        token = _up._tiktok_access_token(creds)
+        return _up.tiktok_display_name(creds, token) or ""
     return ""
 
 

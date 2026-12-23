@@ -9639,8 +9639,8 @@ const UP_PLATFORMS = {
   },
   tiktok: {
     label: 'TikTok',
-    creds: [['access_token', 'Access Token (Content Posting API)']],
-    hint: 'Daftarkan app di TikTok for Developers, minta scope video.upload / video.publish, lalu simpan access token di sini. Catatan: API TikTok tidak mendukung remote schedule — video diupload aplikasi tepat saat jadwal tiba.',
+    creds: [['client_key', 'Client Key (TikTok app)'], ['client_secret', 'Client Secret'], ['access_token', 'Access Token (opsional — diisi otomatis oleh OAuth)']],
+    hint: 'Isi Client Key & Client Secret app TikTok for Developers (Login Kit + Content Posting API), lalu klik "Hubungkan TikTok (OAuth Login Kit)". Video diupload sebagai Draft/Inbox untuk diverifikasi di aplikasi TikTok. Catatan: API TikTok tidak mendukung remote schedule — video diupload aplikasi tepat saat jadwal tiba.',
   },
   instagram: {
     label: 'Instagram Reels',
@@ -9784,6 +9784,7 @@ function upCredFields(platform) {
   }
   $('upa-creds-hint').textContent = spec.hint || '';
   $('upa-yt-oauth').classList.toggle('hidden', !isYt);
+  $('upa-tt-oauth')?.classList.toggle('hidden', platform !== 'tiktok');
   // Login browser Playwright dinonaktifkan — semua platform via API token/OAuth.
   $('upa-browser-login')?.classList.add('hidden');
 }
@@ -9801,6 +9802,22 @@ $('upa-yt-oauth').onclick = async () => {
       method: 'POST', body: { client_id: cid, client_secret: csec } });
     st.textContent = r.ok ? 'Refresh token tersimpan otomatis.' : 'Gagal.';
     if (r.ok) { await upLoadAccounts(); toast('YouTube terhubung via OAuth.'); }
+  } catch (e) { st.textContent = ''; toast(e.message, true); }
+};
+
+$('upa-tt-oauth').onclick = async () => {
+  if (!UP.editing) { $('upa-save').click(); await new Promise((r) => setTimeout(r, 600)); }
+  if (!UP.editing) return toast('Simpan akun dulu.', true);
+  $('up-acc-form').classList.remove('hidden');
+  const st = $('upa-connect-st');
+  st.textContent = 'Membuka browser untuk login TikTok…';
+  try {
+    const ck = $('upa-client_key')?.value.trim() || '';
+    const cs = $('upa-client_secret')?.value.trim() || '';
+    const r = await api(`/upload/accounts/${UP.editing}/tiktok-oauth`, {
+      method: 'POST', body: { client_id: ck, client_secret: cs } });
+    st.textContent = r.ok ? `TikTok terhubung${r.username ? ' — @' + r.username : ''}. Redirect URI: ${r.redirect_uri}` : 'Gagal.';
+    if (r.ok) { await upLoadAccounts(); toast('TikTok terhubung via OAuth Login Kit.'); }
   } catch (e) { st.textContent = ''; toast(e.message, true); }
 };
 

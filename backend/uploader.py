@@ -195,33 +195,113 @@ def upload_youtube(job, account) -> str:
     return url, bool(pub_at)
 
 
-# ---------------- TikTok (Content Posting API, FILE_UPLOAD) ----------------
+# ---------------- TikTok (Login Kit OAuth + Content Posting API) ----------------
+
+TIKTOK_AUTHORIZE = "https://www.tiktok.com/v2/auth/authorize/"
+TIKTOK_TOKEN_URL = "https://open.tiktokapis.com/v2/oauth/token/"
+TIKTOK_USERINFO = "https://open.tiktokapis.com/v2/user/info/"
+
+
+def _tt_client(creds: dict) -> tuple:
+    """(client_key, client_secret) — akun dulu, lalu env TIKTOK_*."""
+    import os
+    ck = str(creds.get("client_key") or os.environ.get("TIKTOK_CLIENT_KEY") or "").strip()
+    cs = str(creds.get("client_secret") or os.environ.get("TIKTOK_CLIENT_SECRET") or "").strip()
+    return ck, cs
+
+
+def _tiktok_access_token(creds: dict, account: dict | None = None) -> str:
+    """Access token TikTok; auto-refresh via refresh_token bila expired/hampir habis.
+    Token hasil refresh langsung ditulis balik ke upload_accounts."""
+    token = str(creds.get("access_token") or "").strip()
+    try:
+        exp = float(creds.get("expires_at") or 0)
+    except (TypeError, ValueError):
+        exp = 0.0
+    # refresh 5 menit sebelum expired; tanpa expires_at diasumsikan masih valid
+    # bila access_token ada (token sandbox bisa dicek manual).
+    if token and (not exp or time.time() < exp - 300):
+        return token
+    ck, cs = _tt_client(creds)
+    rt = str(creds.get("refresh_token") or "").strip()
+    if not (ck and cs and rt):
+        if token:
+            return token
+        raise RuntimeError(
+            "Kredensial TikTok belum lengkap. Klik 'API / OAuth' pada akun TikTok "
+            "lalu 'Hubungkan TikTok (OAuth)' — butuh Client Key & Client Secret app.")
+    r = httpx.post(TIKTOK_TOKEN_URL, data={
+        "client_key": ck, "client_secret": cs,
+        "grant_type": "refresh_token", "refresh_token": rt,
+    }, timeout=API_TIMEOUT)
+    j = r.json() or {}
+    data = j.get("data") or {}
+    new_token = str(data.get("access_token") or "").strip()
+    if r.status_code != 200 or not new_token:
+        raise RuntimeError(f"Refresh token TikTok ditolak: {r.text[:400]}")
+    creds["access_token"] = new_token
+    if data.get("refresh_token"):
+        creds["refresh_token"] = str(data["refresh_token"]).strip()
+    try:
+        creds["expires_at"] = time.time() + float(data.get("expires_in") or 86400)
+    except (TypeError, ValueError):
+        pass
+    if account and account.get("id"):
+        try:
+            import db
+            row = db.one("SELECT credentials FROM upload_accounts WHERE id=?", (account["id"],))
+            merged = json.loads((row or {}).get("credentials") or "{}")
+            merged.update({k: creds[k] for k in
+                           ("access_token", "refresh_token", "expires_at") if k in creds})
+            db.update("upload_accounts", account["id"], {"credentials": json.dumps(merged)})
+        except Exception:  # noqa: BLE001
+            pass
+    return new_token
+
+
+def tiktok_display_name(creds: dict, token: str) -> str:
+    """Ambil display_name akun TikTok via Login Kit user.info.basic."""
+    r = httpx.get(TIKTOK_USERINFO,
+                  params={"fields": "open_id,display_name,username"},
+                  headers={"Authorization": f"Bearer {token}"}, timeout=API_TIMEOUT)
+    j = r.json() or {}
+    user = (j.get("data") or {}).get("user") or {}
+    if r.status_code != 200 or not user:
+        raise RuntimeError(f"TikTok user info gagal: {r.text[:300]}")
+    return str(user.get("display_name") or user.get("username") or "").strip()[:80]
+
 
 def upload_tiktok(job, account) -> str:
     creds = _creds(account)
-    _need(creds, "access_token")
     video = _check_file(job)
     title, _, _, caption = _meta(job, "tiktok")
-    token = str(creds["access_token"]).strip()
+    token = _tiktok_access_token(creds, account)
     size = video.stat().st_size
     chunk = min(size, 64 * 1024 * 1024)
-    r = httpx.post(
-        "https://open.tiktokapis.com/v2/post/publish/video/init/",
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"},
-        json={
-            "post_info": {
-                "title": caption[:2200],
-                "privacy_level": "PUBLIC_TO_EVERYONE",
-                "disable_duet": False, "disable_comment": False, "disable_stitch": False,
-            },
-            "source_info": {"source": "FILE_UPLOAD", "video_size": size,
-                            "chunk_size": chunk, "total_chunk_count": 1},
+    init_url = "https://open.tiktokapis.com/v2/post/publish/video/init/"
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"}
+    body = {
+        "post_info": {
+            "title": caption[:2200],
+            "privacy_level": "PUBLIC_TO_EVERYONE",
+            "disable_duet": False, "disable_comment": False, "disable_stitch": False,
         },
-        timeout=API_TIMEOUT,
-    )
+        "source_info": {"source": "FILE_UPLOAD", "video_size": size,
+                        "chunk_size": chunk, "total_chunk_count": 1},
+    }
+    r = httpx.post(init_url, headers=headers, json=body, timeout=API_TIMEOUT)
     data = (r.json() or {}).get("data") or {}
+    # App sandbox/unaudited sering menolak privacy_level — fallback ke
+    # post_info minimal agar video tetap masuk Draft/Inbox TikTok.
     if r.status_code != 200 or data.get("error", {}).get("code") not in (None, "ok"):
-        raise RuntimeError(f"TikTok init upload gagal: {r.text[:800]}")
+        minimal = {"post_info": {"title": caption[:2200]},
+                   "source_info": body["source_info"]}
+        r2 = httpx.post(init_url, headers=headers, json=minimal, timeout=API_TIMEOUT)
+        d2 = (r2.json() or {}).get("data") or {}
+        if r2.status_code == 200 and d2.get("upload_url"):
+            r, data = r2, d2
+        else:
+            raise RuntimeError(f"TikTok init upload gagal: {r.text[:800]}")
     upload_url, publish_id = data.get("upload_url"), data.get("publish_id")
     if not upload_url:
         raise RuntimeError("TikTok tidak mengembalikan upload_url.")
