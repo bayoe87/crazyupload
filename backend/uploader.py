@@ -18,9 +18,16 @@ import httpx
 
 API_TIMEOUT = httpx.Timeout(120, connect=20)
 
-# Progress upload real-time per queue job_id (0-100). Dibaca endpoint
-# /upload/queue; dibersihkan scheduler setelah job selesai/gagal.
-PROGRESS: dict[str, int] = {}
+# Progress upload real-time per queue job_id: {"pct": 0-100, "label": str}.
+# Dibaca endpoint /upload/queue; dibersihkan scheduler setelah job selesai/gagal.
+PROGRESS: dict[str, dict] = {}
+
+
+def _prog(jid: str, pct: int, label: str = ""):
+    """Update progress job — milestone + persen, selalu di-clamp 0-100."""
+    if not jid:
+        return
+    PROGRESS[jid] = {"pct": max(0, min(100, int(pct))), "label": str(label or "")[:80]}
 
 META_GRAPH = "v27.0"
 
@@ -171,6 +178,7 @@ def upload_youtube(job, account) -> str:
     from googleapiclient.discovery import build
     from googleapiclient.http import MediaFileUpload
     jid = str(job.get("id") or "")
+    _prog(jid, 5, "Menyiapkan upload…")
     if creds.get("refresh_token"):
         gcred = Credentials(
             None, refresh_token=str(creds["refresh_token"]).strip(),
@@ -186,10 +194,11 @@ def upload_youtube(job, account) -> str:
     response = None
     while response is None:
         status, response = request.next_chunk()
-        if jid and status is not None:
-            PROGRESS[jid] = min(99, int(status.progress() * 100))
+        if status is not None:
+            _prog(jid, 10 + min(85, int(status.progress() * 85)), "Mengupload ke YouTube…")
+    _prog(jid, 98, "Memfinalkan…")
     if jid:
-        PROGRESS[jid] = 100
+        PROGRESS[jid] = {"pct": 100, "label": "Selesai"}
     vid = (response or {}).get("id", "")
     url = f"https://www.youtube.com/watch?v={vid}" if vid else "https://www.youtube.com"
     return url, bool(pub_at)
@@ -278,6 +287,8 @@ def upload_tiktok(job, account) -> str:
     video = _check_file(job)
     title, _, _, caption = _meta(job, "tiktok")
     token = _tiktok_access_token(creds, account)
+    jid = str(job.get("id") or "")
+    _prog(jid, 5, "Menyiapkan upload…")
     size = video.stat().st_size
     chunk = min(size, 64 * 1024 * 1024)
     init_url = "https://open.tiktokapis.com/v2/post/publish/video/init/"
@@ -307,14 +318,17 @@ def upload_tiktok(job, account) -> str:
     upload_url, publish_id = data.get("upload_url"), data.get("publish_id")
     if not upload_url:
         raise RuntimeError("TikTok tidak mengembalikan upload_url.")
+    _prog(jid, 15, "Mengupload video…")
     with open(video, "rb") as f:
         up = httpx.put(upload_url, content=f.read(), headers={"Content-Type": "video/mp4"},
                        timeout=httpx.Timeout(600, connect=20))
     if up.status_code >= 400:
         raise RuntimeError(f"Upload chunk TikTok gagal (HTTP {up.status_code}).")
+    _prog(jid, 90, "Memverifikasi di TikTok…")
     # poll status singkat
-    for _ in range(6):
+    for i in range(6):
         time.sleep(5)
+        _prog(jid, 90 + min(8, i), "Memverifikasi di TikTok…")
         st = httpx.get(
             "https://open.tiktokapis.com/v2/post/publish/status/fetch/",
             params={"publish_id": publish_id},
@@ -323,10 +337,12 @@ def upload_tiktok(job, account) -> str:
         sj = ((st.json() or {}).get("data") or {})
         status = (sj.get("status") or "").upper()
         if status == "PUBLISH_COMPLETE" or status == "SUCCESS":
+            _prog(jid, 100, "Selesai — cek Draft/Inbox TikTok")
             return "https://www.tiktok.com/", False
         if status in ("FAILED", "FAIL"):
             raise RuntimeError(f"TikTok menolak video: {sj.get('fail_reason') or sj.get('error') or status}")
-    return "https://www.tiktok.com/  (upload diterima, sedang diproses TikTok)", False
+    _prog(jid, 98, "Dikirim — diproses TikTok")
+    return "https://www.tiktok.com/  (upload diterima, masuk Draft/Inbox — sedang diproses TikTok)", False
 
 
 # ---------------- Instagram Reels (Graph API, resumable rupload) ----------------
@@ -338,6 +354,8 @@ def upload_instagram(job, account) -> str:
     _, _, _, caption = _meta(job, "instagram")
     token = str(creds["access_token"]).strip()
     ig_id = str(creds.get("ig_user_id") or "").strip()
+    jid = str(job.get("id") or "")
+    _prog(jid, 5, "Menyiapkan container…")
     base = f"https://graph.facebook.com/{META_GRAPH}"
     # Resolve IG Business Account lewat relasi Halaman bila ig_user_id kosong.
     if not ig_id and creds.get("page_id"):
@@ -361,6 +379,7 @@ def upload_instagram(job, account) -> str:
     if r.status_code != 200 or not j.get("uri"):
         raise RuntimeError(f"Instagram media container gagal: {r.text[:800]}")
     container_id, uri = j["id"], j["uri"]
+    _prog(jid, 15, "Mengupload video…")
     with open(video, "rb") as f:
         up = httpx.post(uri, content=f.read(),
                         headers={"Authorization": f"OAuth {token}", "offset": "0",
@@ -370,8 +389,9 @@ def upload_instagram(job, account) -> str:
         raise RuntimeError(f"Upload video Instagram gagal (HTTP {up.status_code}): {up.text[:800]}")
     # Tunggu container selesai diproses Meta (status_code FINISHED)
     # sebelum publish — wajib untuk Reels API.
-    for _ in range(30):
+    for i in range(30):
         time.sleep(5)
+        _prog(jid, 60 + min(30, i), "Memproses di Instagram…")
         st = httpx.get(f"{base}/{container_id}",
                        params={"fields": "status_code,status", "access_token": token},
                        timeout=API_TIMEOUT)
@@ -384,11 +404,13 @@ def upload_instagram(job, account) -> str:
                 f"Instagram memproses video gagal: {(sj.get('status') or {}).get('error_message') or code}")
     else:
         raise RuntimeError("Instagram container belum selesai diproses (timeout 150 dtk). Coba lagi.")
+    _prog(jid, 95, "Memublikasikan…")
     pub = httpx.post(f"{base}/{ig_id}/media_publish",
                      data={"creation_id": container_id, "access_token": token}, timeout=API_TIMEOUT)
     pj = pub.json() or {}
     if pub.status_code != 200 or not pj.get("id"):
         raise RuntimeError(f"Instagram publish gagal: {pub.text[:800]}")
+    _prog(jid, 100, "Selesai")
     media_id = str(pj.get("id") or "")
     url = f"https://www.instagram.com/reel/{media_id}/" if media_id else "https://www.instagram.com/"
     return url, False
@@ -403,6 +425,8 @@ def upload_facebook(job, account) -> str:
     title, desc, _, caption = _meta(job, "facebook")
     token = str(creds["access_token"]).strip()
     page_id = str(creds["page_id"]).strip()
+    jid = str(job.get("id") or "")
+    _prog(jid, 5, "Menyiapkan upload…")
     base = f"https://graph.facebook.com/{META_GRAPH}"
     size = video.stat().st_size
     r = httpx.post(
@@ -414,6 +438,7 @@ def upload_facebook(job, account) -> str:
     if r.status_code != 200 or not j.get("upload_url"):
         raise RuntimeError(f"Facebook Reels init gagal: {r.text[:800]}")
     video_id, uri = j.get("video_id"), j["upload_url"]
+    _prog(jid, 15, "Mengupload video…")
     with open(video, "rb") as f:
         up = httpx.post(uri, content=f.read(),
                         headers={"Authorization": f"OAuth {token}", "offset": "0",
@@ -424,6 +449,7 @@ def upload_facebook(job, account) -> str:
         raise RuntimeError(f"Upload video Facebook gagal (HTTP {up.status_code}): {up.text[:800]}")
     # Cloud schedule: coba jadwalkan di server Meta (scheduled_publish_time,
     # unix timestamp). Bila API menolak, fallback terbit langsung.
+    _prog(jid, 90, "Memfinalkan…")
     sched_ts = _sched_unix(job)
     fin_data = {"upload_phase": "finish", "video_id": video_id,
                 "description": caption[:2200], "access_token": token}
@@ -450,6 +476,7 @@ def upload_facebook(job, account) -> str:
         )
     if fin.status_code != 200:
         raise RuntimeError(f"Facebook Reels publish gagal: {fin.text[:800]}")
+    _prog(jid, 100, "Selesai")
     url = f"https://www.facebook.com/{page_id}/videos/{video_id}" if video_id else "https://www.facebook.com/"
     return url, remote
 

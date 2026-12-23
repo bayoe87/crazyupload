@@ -9657,6 +9657,11 @@ const UP_STATUS = { scheduled: 'Menunggu Diproses', remote_scheduled: 'Terjadwal
 let UP = { accounts: [], clips: [], editing: null };
 
 function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function upUnesc(s) {
+  return String(s ?? '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+}
 function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
 
 async function loadSchedule() {
@@ -10354,18 +10359,26 @@ function renderUpQueue(jobs) {
     upTd(tr, upEsc(j.title));
     const st = upTd(tr, '');
     st.append(el('span', { class: `badge st-${j.status}` }, UP_STATUS[j.status] || j.status));
-    if (j.status === 'uploading' && typeof j.progress === 'number') {
-      const p = Math.max(0, Math.min(100, j.progress));
-      const bar = el('div', { class: 'up-prog', title: `Upload ${p}%` });
+    const pctOf = (j) => (typeof j.progress === 'number' ? Math.max(0, Math.min(100, j.progress)) : null);
+    if (j.status === 'uploading') {
+      const p = pctOf(j) ?? 0;
+      const bar = el('div', { class: 'up-prog', title: j.progress_label || `Upload ${p}%` });
       bar.append(el('div', { class: 'up-prog-fill', style: `width:${p}%` }));
-      st.append(bar, el('span', { class: 'hint' }, ` ${p}%`));
+      st.append(bar);
+      st.append(el('div', {}, el('span', { class: 'hint' }, ` ${p}%`),
+        j.progress_label ? el('span', { class: 'hint', style: 'display:block;font-size:10px' }, upEsc(j.progress_label)) : null));
+    } else if (j.status === 'done' || j.status === 'remote_scheduled') {
+      st.append(el('span', { class: 'hint', style: 'color:#6ee7b7' }, ' 100%'));
+    } else if (j.status === 'scheduled' || j.status === 'quota_wait') {
+      st.append(el('span', { class: 'hint', style: 'opacity:.6' }, ' 0%'));
     }
     if (j.attempts > 0) st.append(el('span', { class: 'hint' }, ` · ${j.attempts}x`));
     const le = upTd(tr, '');
     if ((j.status === 'done' || j.status === 'remote_scheduled') && j.video_url) {
       le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));
     } else if (j.last_error) {
-      le.append(el('span', { class: 'hint', title: j.last_error }, upEsc(j.last_error.slice(0, 220)) + (j.last_error.length > 220 ? '…' : '')));
+      const errTxt = upUnesc(j.last_error);
+      le.append(el('span', { class: 'hint', title: errTxt }, upEsc(errTxt.slice(0, 220)) + (errTxt.length > 220 ? '…' : '')));
     } else le.append(el('span', { class: 'hint' }, '-'));
     const act = upTd(tr, '');
     if (j.status === 'scheduled') {

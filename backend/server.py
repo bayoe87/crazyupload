@@ -4256,7 +4256,10 @@ def list_queue(status: str | None = None, limit: int = 300):
         import uploader as _up
         for j in jobs:
             p = _up.PROGRESS.get(j["id"])
-            if p is not None:
+            if isinstance(p, dict):
+                j["progress"] = p.get("pct")
+                j["progress_label"] = p.get("label") or ""
+            elif p is not None:
                 j["progress"] = p
     except Exception:  # noqa: BLE001
         pass
