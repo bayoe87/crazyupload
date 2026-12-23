@@ -9660,7 +9660,7 @@ function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 function upUnesc(s) {
   return String(s ?? '')
     .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+    .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
 }
 function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
 
@@ -10356,7 +10356,8 @@ function renderUpQueue(jobs) {
     const tr = el('tr');
     upTd(tr, j.scheduled_at ? j.scheduled_at.replace('T', ' ').slice(0, 16) : '-');
     upTd(tr, `${(UP_PLATFORMS[j.platform] || {}).label || j.platform}<br><span class="hint">${upEsc(j.account_name)}</span>`);
-    upTd(tr, upEsc(j.title));
+    const jt = upTd(tr, upEsc(j.title));
+    jt.title = j.title || '';
     const st = upTd(tr, '');
     st.append(el('span', { class: `badge st-${j.status}` }, UP_STATUS[j.status] || j.status));
     const pctOf = (j) => (typeof j.progress === 'number' ? Math.max(0, Math.min(100, j.progress)) : null);
@@ -10381,20 +10382,22 @@ function renderUpQueue(jobs) {
       le.append(el('span', { class: 'hint', title: errTxt }, upEsc(errTxt.slice(0, 220)) + (errTxt.length > 220 ? '…' : '')));
     } else le.append(el('span', { class: 'hint' }, '-'));
     const act = upTd(tr, '');
+    const actBox = el('div', { class: 'up-act' });
+    act.append(actBox);
     if (j.status === 'scheduled') {
-      act.append(el('button', { class: 'ghost xs', onclick: async () => {
+      actBox.append(el('button', { class: 'ghost xs', onclick: async () => {
         try { await api(`/upload/queue/${j.id}/run-now`, { method: 'POST' }); await upLoadQueue(); }
         catch (e) { toast(e.message, true); }
-      } }, 'Upload Sekarang'), ' ');
+      } }, 'Upload Sekarang'));
     }
     if (j.status === 'failed' || j.status === 'cancelled') {
-      act.append(el('button', { class: 'ghost xs', onclick: async () => {
+      actBox.append(el('button', { class: 'ghost xs', onclick: async () => {
         try { await api(`/upload/queue/${j.id}/retry`, { method: 'POST' }); await upLoadQueue(); }
         catch (e) { toast(e.message, true); }
       } }, 'Retry'));
     }
     if (['scheduled', 'quota_wait', 'failed', 'cancelled'].includes(j.status)) {
-      act.append(el('button', { class: 'ghost xs danger', onclick: async () => {
+      actBox.append(el('button', { class: 'ghost xs danger', onclick: async () => {
         if (!confirm('Hapus antrean ini?')) return;
         try { await api(`/upload/queue/${j.id}`, { method: 'DELETE' }); await upLoadQueue(); }
         catch (e) { toast(e.message, true); }
