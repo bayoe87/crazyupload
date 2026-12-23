@@ -163,7 +163,15 @@ def upload_youtube(job, account) -> str:
     # yang merilis otomatis sesuai jadwal walau aplikasi sudah ditutup.
     pub_at = _sched_utc_iso(job)
     status = {"selfDeclaredMadeForKids": False}
+    publish_future = False
     if pub_at:
+        try:
+            from datetime import datetime as _dtt, timezone as _tz, timedelta as _tdl
+            pdt = _dtt.strptime(pub_at, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=_tz.utc)
+            publish_future = pdt > _dtt.now(_tz.utc) + _tdl(minutes=2)
+        except Exception:  # noqa: BLE001
+            publish_future = True
+    if pub_at and publish_future:
         status["privacyStatus"] = "private"
         status["publishAt"] = pub_at
     else:
@@ -201,7 +209,7 @@ def upload_youtube(job, account) -> str:
         PROGRESS[jid] = {"pct": 100, "label": "Selesai"}
     vid = (response or {}).get("id", "")
     url = f"https://www.youtube.com/watch?v={vid}" if vid else "https://www.youtube.com"
-    return url, bool(pub_at)
+    return url, bool(pub_at and publish_future)
 
 
 # ---------------- TikTok (Login Kit OAuth + Content Posting API) ----------------

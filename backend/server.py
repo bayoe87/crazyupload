@@ -4131,6 +4131,7 @@ class BulkIn(BaseModel):
     hashtags: str = ""
     title_template: str = ""            # opsional, {title} = hook_title klip
     slot_times: list[str] = []          # mode slot harian: ["08:00","12:00","19:00"]
+    now: bool = False                   # upload segera: abaikan batas min 15 menit
 
 
 @app.get("/upload/hashtag-suggest")
@@ -4162,7 +4163,9 @@ def bulk_schedule(b: BulkIn):
         base = _dt.fromisoformat(b.start_at.strip())
     except ValueError:
         raise HTTPException(400, "Format tanggal mulai tidak valid (pakai YYYY-MM-DDTHH:MM).")
-    if base < _dt.now() + _td(minutes=15):
+    if b.now:
+        base = _dt.now()
+    elif base < _dt.now() + _td(minutes=15):
         raise HTTPException(400, "Jadwal mulai minimal 15 menit dari waktu sekarang (batas platform).")
     if b.delay_max < b.delay_min:
         raise HTTPException(400, "Jeda acak maks harus >= min.")
@@ -4236,6 +4239,10 @@ def bulk_schedule(b: BulkIn):
             cursor += _td(minutes=b.interval_min + _rnd.uniform(b.delay_min, b.delay_max))
         created += 1
     _sync_upload_json()
+    if b.now:
+        # Bangunkan worker segera agar upload berjalan tanpa menunggu poll 20 dtk.
+        import threading as _th
+        _th.Thread(target=scheduler.tick, daemon=True, name="klipku-tick-now").start()
     return {"created": created, "first_at": base.isoformat(timespec="seconds")}
 
 
@@ -4689,6 +4696,8 @@ def run_now(jid: str):
         "last_error": None})
     scheduler.log(jid, "info", "Dijadwalkan upload SEKARANG oleh user.")
     _sync_upload_json()
+    import threading as _th
+    _th.Thread(target=scheduler.tick, daemon=True, name="klipku-tick-now").start()
     return {"ok": True}
 
 

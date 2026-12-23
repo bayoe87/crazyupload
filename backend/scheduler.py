@@ -140,7 +140,21 @@ def _job_sched(job) -> datetime:
         return datetime.now()
 
 
+_tick_lock = threading.Lock()
+
+
 def tick():
+    """Wrapper thread-safe — tick manual (run-now/bulk now) tidak boleh
+    berjalan paralel dengan poll loop."""
+    if not _tick_lock.acquire(blocking=False):
+        return
+    try:
+        _tick()
+    finally:
+        _tick_lock.release()
+
+
+def _tick():
     """Proses satu job: remote-dispatch (cloud) atau upload lokal yang jatuh tempo."""
     global _gap_until
     now = datetime.now()

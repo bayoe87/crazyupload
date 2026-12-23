@@ -9658,9 +9658,11 @@ let UP = { accounts: [], clips: [], editing: null };
 
 function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function upUnesc(s) {
-  return String(s ?? '')
-    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#0?39;|&apos;/g, "'").replace(/&nbsp;/g, ' ');
+  // Decode semua HTML entity (iteratif untuk double-escape) via textarea.
+  const d = document.createElement('textarea');
+  let t = String(s ?? ''), p;
+  do { p = t; d.innerHTML = t; t = d.value; } while (t !== p);
+  return t;
 }
 function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
 
@@ -9670,6 +9672,7 @@ async function loadSchedule() {
 
 // ---------- Preset Jam Tayang (tersimpan di settings.schedule_presets) ----------
 let UP_SLOTS = [];
+let UP_NOW = false; // mode "Upload Sekarang" — start=now, bypass cek 15 mnt
 
 async function upLoadSlots() {
   try {
@@ -10064,6 +10067,7 @@ function upBindStep3() {
   if (jt) jt.addEventListener('change', recount);
   document.querySelectorAll('.up-presets [data-preset]').forEach((b) => {
     b.onclick = () => {
+      UP_NOW = false;
       const now = new Date();
       const d = new Date(now);
       let val = '';
@@ -10081,6 +10085,17 @@ function upBindStep3() {
       start?.dispatchEvent(new Event('input'));
     };
   });
+  const nowBtn = $('up-preset-now');
+  if (nowBtn && !nowBtn._bound) { nowBtn._bound = true; nowBtn.onclick = () => {
+    UP_NOW = true;
+    const d = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    if (start) {
+      start.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      start.dispatchEvent(new Event('input'));
+    }
+    toast('Mode Upload Sekarang — klik "Jadwalkan X Upload" untuk langsung mengupload.');
+  }; }
   const slotAdd = $('up-slot-add');
   if (slotAdd && !slotAdd._bound) { slotAdd._bound = true; slotAdd.onclick = async () => {
     const name = ($('up-slot-name')?.value || '').trim();
@@ -10304,7 +10319,8 @@ $('upb-go').onclick = async () => {
   if (!clipIds.length) return toast('Pilih minimal 1 klip.', true);
   if (!accIds.length) return toast('Pilih minimal 1 akun tujuan.', true);
   if (!start) return toast('Isi tanggal & jam mulai dulu.', true);
-  if (new Date(start).getTime() < Date.now() + 15 * 60000) {
+  const isNow = UP_NOW;
+  if (!isNow && new Date(start).getTime() < Date.now() + 15 * 60000) {
     return toast('Jadwal minimal 15 menit dari sekarang (batas platform).', true);
   }
   const body = {
@@ -10313,11 +10329,12 @@ $('upb-go').onclick = async () => {
     delay_min: $('upb-jitter')?.checked ? 3 : 0,
     delay_max: $('upb-jitter')?.checked ? 10 : 0,
   };
-  if ($('upb-slots')?.checked) {
+  if ($('upb-slots')?.checked && !isNow) {
     const st = upAllSlotTimes();
     if (!st.length) return toast('Belum ada preset jam — simpan dulu di "Preset Jam Tayang".', true);
     body.slot_times = st;
   }
+  if (isNow) { body.now = true; UP_NOW = false; }
   if (body.delay_max < body.delay_min) return toast('Jeda acak maks harus >= min.', true);
   upSummaryUpdate(clipIds.length, accIds.length);
   const b = $('upb-go');
@@ -10361,7 +10378,11 @@ function renderUpQueue(jobs) {
   }
   for (const j of jobs) {
     const tr = el('tr');
-    upTd(tr, j.scheduled_at ? j.scheduled_at.replace('T', ' ').slice(0, 16) : '-');
+    const schedTd = upTd(tr, '');
+    if (j.scheduled_at) {
+      const [dPart, tPart] = String(j.scheduled_at).replace('T', ' ').split(' ');
+      schedTd.append(el('div', {}, upEsc(dPart || '-')), el('div', { class: 'hint' }, upEsc((tPart || '').slice(0, 5))));
+    } else schedTd.append(el('span', { class: 'hint' }, '-'));
     upTd(tr, `${(UP_PLATFORMS[j.platform] || {}).label || j.platform}<br><span class="hint">${upEsc(j.account_name)}</span>`);
     const jt = upTd(tr, upEsc(j.title));
     jt.title = j.title || '';
