@@ -9660,7 +9660,91 @@ function upEsc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&
 function upTd(row, html) { const td = el('td'); td.innerHTML = html; row.append(td); return td; }
 
 async function loadSchedule() {
-  await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs(), upLoadQuotaInfo()]);
+  await Promise.all([upLoadAccounts(), upLoadClips(), upLoadQueue(), upLoadLogs(), upLoadQuotaInfo(), upLoadSlots()]);
+}
+
+// ---------- Preset Jam Tayang (tersimpan di settings.schedule_presets) ----------
+let UP_SLOTS = [];
+
+async function upLoadSlots() {
+  try {
+    const r = await api('/settings');
+    UP_SLOTS = r.settings?.schedule_presets || [];
+  } catch { UP_SLOTS = []; }
+  upRenderSlots();
+}
+
+async function upSaveSlots() {
+  try {
+    await api('/settings', { method: 'PUT', body: { schedule_presets: UP_SLOTS } });
+  } catch (e) { toast(e.message, true); }
+}
+
+function upSlotTimes(p) { return String(p.times || '').split(',').map((t) => t.trim()).filter(Boolean); }
+
+function upRenderSlots() {
+  const box = $('up-slots-list');
+  if (!box) return;
+  box.innerHTML = '';
+  const slotsCb = $('upb-slots');
+  if (slotsCb) slotsCb.disabled = !UP_SLOTS.length;
+  if (!UP_SLOTS.length) {
+    box.append(el('span', { class: 'hint' }, 'Belum ada preset — isi nama + jam di bawah lalu Simpan.'));
+    return;
+  }
+  for (const p of UP_SLOTS) {
+    const times = upSlotTimes(p);
+    const chip = el('button', { class: 'ghost xs up-slot-chip', type: 'button',
+      title: `Pakai jam ${times.join(', ')}` }, `${upEsc(p.name)} · ${upEsc(times.join(', '))}`);
+    chip.onclick = () => upApplySlot(p);
+    const ed = el('button', { class: 'ghost xs', type: 'button', title: 'Edit preset' }, '✎');
+    ed.onclick = async () => {
+      const name = prompt('Nama preset:', p.name);
+      if (name === null) return;
+      const tt = prompt('Jam tayang (HH:MM, pisahkan koma):', p.times);
+      if (tt === null) return;
+      p.name = name.trim() || p.name;
+      p.times = tt.trim();
+      await upSaveSlots(); upRenderSlots();
+    };
+    const del = el('button', { class: 'ghost xs danger', type: 'button', title: 'Hapus preset' }, '×');
+    del.onclick = async () => {
+      UP_SLOTS = UP_SLOTS.filter((x) => x.id !== p.id);
+      await upSaveSlots(); upRenderSlots(); upSummaryUpdate(
+        document.querySelectorAll('#up-clips input[data-clip]:checked').length,
+        document.querySelectorAll('#up-acc-pick input[data-acc]:checked').length);
+    };
+    const wrap = el('span', { class: 'up-slot-item' }, chip, ed, del);
+    box.append(wrap);
+  }
+}
+
+function upApplySlot(p) {
+  const times = upSlotTimes(p);
+  if (!times.length) return;
+  const start = $('upb-start');
+  if (!start) return;
+  // Jam berikutnya dari daftar times: hari ini bila belum lewat, else besok.
+  const now = new Date();
+  const cands = [];
+  for (const t of times) {
+    const [hh, mm] = t.split(':').map(Number);
+    const d = new Date(now); d.setHours(hh, mm, 0, 0);
+    if (d.getTime() <= now.getTime()) d.setDate(d.getDate() + 1);
+    cands.push(d);
+  }
+  cands.sort((a, b) => a - b);
+  const val = cands[0];
+  const pad = (n) => String(n).padStart(2, '0');
+  start.value = `${val.getFullYear()}-${pad(val.getMonth() + 1)}-${pad(val.getDate())}T${pad(val.getHours())}:${pad(val.getMinutes())}`;
+  start.dispatchEvent(new Event('input'));
+  toast(`Jam mulai diisi ${times[0]} (${p.name}) → ${start.value.replace('T', ' ')}`);
+}
+
+function upAllSlotTimes() {
+  const set = new Set();
+  for (const p of UP_SLOTS) for (const t of upSlotTimes(p)) set.add(t);
+  return [...set].sort();
 }
 
 async function upLoadQuotaInfo() {
@@ -9922,7 +10006,17 @@ function upSummaryUpdate(clips, accs) {
   const interval = Number($('upb-interval')?.value) || 120;
   const jitter = $('upb-jitter')?.checked ? 6.5 : 0; // rata-rata jeda acak
   const t0 = new Date(start);
-  const t1 = new Date(t0.getTime() + Math.max(0, total - 1) * (interval + jitter) * 60000);
+  let t1;
+  if ($('upb-slots')?.checked) {
+    const n = upAllSlotTimes().length || 1;
+    const days = Math.ceil(Math.max(0, total - 1) / n);
+    t1 = new Date(t0.getTime() + days * 86400000 + (n - 1) * 3600000);
+    sum.classList.remove('hidden');
+    sum.innerHTML = `Mode <b>slot jam preset</b>: <b>${clips} klip</b> ke <b>${accs} akun</b> ` +
+      `(Total <b>${total} postingan</b>, ${n} slot/hari) • Mulai: <b>${t0.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</b>`;
+    return;
+  }
+  t1 = new Date(t0.getTime() + Math.max(0, total - 1) * (interval + jitter) * 60000);
   const fmt = (d) => d.toLocaleString('id-ID', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   sum.classList.remove('hidden');
   sum.innerHTML = `Siap menjadwalkan <b>${clips} klip</b> ke <b>${accs} akun</b> ` +
@@ -9982,6 +10076,20 @@ function upBindStep3() {
       start?.dispatchEvent(new Event('input'));
     };
   });
+  const slotAdd = $('up-slot-add');
+  if (slotAdd && !slotAdd._bound) { slotAdd._bound = true; slotAdd.onclick = async () => {
+    const name = ($('up-slot-name')?.value || '').trim();
+    const times = ($('up-slot-times')?.value || '').trim();
+    if (!name) return toast('Isi nama preset dulu.', true);
+    const valid = times.split(/[,\s]+/).filter((t) => /^\d{1,2}:\d{2}$/.test(t));
+    if (!valid.length) return toast('Isi minimal satu jam format HH:MM (mis. 08:00, 12:00).', true);
+    UP_SLOTS.push({ id: 'sp' + Date.now().toString(36), name, times: valid.join(',') });
+    await upSaveSlots(); upRenderSlots();
+    $('up-slot-name').value = ''; $('up-slot-times').value = '';
+    toast(`Preset "${name}" disimpan.`);
+  }; }
+  const slotsCb = $('upb-slots');
+  if (slotsCb && !slotsCb._bound) { slotsCb._bound = true; slotsCb.addEventListener('change', recount); }
   const ca = $('upc-all');
   if (ca && !ca._bound) { ca._bound = true; ca.onclick = () => {
     const boxes = [...document.querySelectorAll('#up-clips input[data-clip]')];
@@ -10193,6 +10301,11 @@ $('upb-go').onclick = async () => {
     delay_min: $('upb-jitter')?.checked ? 3 : 0,
     delay_max: $('upb-jitter')?.checked ? 10 : 0,
   };
+  if ($('upb-slots')?.checked) {
+    const st = upAllSlotTimes();
+    if (!st.length) return toast('Belum ada preset jam — simpan dulu di "Preset Jam Tayang".', true);
+    body.slot_times = st;
+  }
   if (body.delay_max < body.delay_min) return toast('Jeda acak maks harus >= min.', true);
   upSummaryUpdate(clipIds.length, accIds.length);
   const b = $('upb-go');

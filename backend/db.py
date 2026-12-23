@@ -438,6 +438,7 @@ DEFAULT_SETTINGS = {
                          "openai/gpt-oss-20b", "allam-2-7b"],
     "title_examples": "",  # contoh judul favorit user (satu per baris) — AI meniru gaya
     "meta": {"page_id": "", "ig_id": "", "access_token": ""},  # default Meta Graph API (fallback akun)
+    "schedule_presets": [],  # preset jam tayang: [{id,name,times:"08:00,12:00,19:00"}]
 }
 
 

@@ -236,14 +236,16 @@ def _tiktok_access_token(creds: dict, account: dict | None = None) -> str:
     }, timeout=API_TIMEOUT)
     j = r.json() or {}
     data = j.get("data") or {}
-    new_token = str(data.get("access_token") or "").strip()
+    new_token = str(j.get("access_token") or data.get("access_token") or "").strip()
     if r.status_code != 200 or not new_token:
         raise RuntimeError(f"Refresh token TikTok ditolak: {r.text[:400]}")
     creds["access_token"] = new_token
-    if data.get("refresh_token"):
-        creds["refresh_token"] = str(data["refresh_token"]).strip()
+    new_rt = str(j.get("refresh_token") or data.get("refresh_token") or "").strip()
+    if new_rt:
+        creds["refresh_token"] = new_rt
+    exp_in = j.get("expires_in") or data.get("expires_in")
     try:
-        creds["expires_at"] = time.time() + float(data.get("expires_in") or 86400)
+        creds["expires_at"] = time.time() + float(exp_in or 86400)
     except (TypeError, ValueError):
         pass
     if account and account.get("id"):

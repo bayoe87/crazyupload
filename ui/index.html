@@ -1383,6 +1383,18 @@
             <button class="ghost xs" type="button" data-preset="tm12">Besok 12:00</button>
             <button class="ghost xs" type="button" data-preset="tm19">Besok 19:00</button>
           </div>
+          <div class="up-slots">
+            <div class="row between wrap" style="margin-bottom:4px">
+              <b class="lbl" style="margin:0">Preset Jam Tayang</b>
+              <span class="hint">Klik chip untuk isi jam mulai · bisa multi jam per preset</span>
+            </div>
+            <div id="up-slots-list" class="up-slots-chips"></div>
+            <div class="row wrap" style="margin-top:6px">
+              <input id="up-slot-name" placeholder="Nama (mis. Pagi)" maxlength="40" style="max-width:130px">
+              <input id="up-slot-times" placeholder="07:30 atau 08:00, 12:00, 19:00" style="max-width:230px">
+              <button class="ghost xs" id="up-slot-add" type="button">+ Simpan Preset</button>
+            </div>
+          </div>
           <div class="grid2 tight">
             <div><label class="lbl" for="upb-start">Mulai tanggal &amp; jam</label><input id="upb-start" type="datetime-local"></div>
             <div><label class="lbl" for="upb-interval">Interval antar posting</label>
@@ -1395,6 +1407,7 @@
               </select>
             </div>
           </div>
+          <label class="chk"><input type="checkbox" id="upb-slots"> Pakai jam preset harian berurutan (klip 1 → slot 1, klip 2 → slot 2, dst; otomatis lanjut ke hari berikutnya)</label>
           <label class="chk"><input type="checkbox" id="upb-jitter" checked> Jeda acak alami (+3 s/d 10 menit) agar akun aman dari spam</label>
           <p class="hint">Judul, deskripsi &amp; hashtag diatur per klip di langkah 1 (ikon edit di tiap baris).</p>
           <div class="up-summary hidden" id="upb-summary"></div>

@@ -265,6 +265,7 @@ class SettingsIn(BaseModel):
     groq_model_order: list[str] | None = None
     title_examples: str | None = None
     meta: dict | None = None
+    schedule_presets: list | None = None
 
 
 @app.get("/settings")
@@ -370,6 +371,23 @@ def put_settings(body: SettingsIn):
             (p / ".klipku-write-test").unlink()
         except OSError as e:
             raise HTTPException(400, f"Folder output tidak bisa ditulis: {e}") from None
+    if "schedule_presets" in data and isinstance(data["schedule_presets"], list):
+        clean = []
+        for p in data["schedule_presets"][:20]:
+            if not isinstance(p, dict):
+                continue
+            name = str(p.get("name") or "").strip()[:40]
+            raw_times = str(p.get("times") or "")
+            times = []
+            for t in re.split(r"[,\s]+", raw_times):
+                m = re.fullmatch(r"(\d{1,2}):(\d{2})", t.strip())
+                if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+                    times.append(f"{int(m.group(1)):02d}:{m.group(2)}")
+            times = sorted(set(times))
+            if name and times:
+                clean.append({"id": str(p.get("id") or db.new_id())[:40],
+                              "name": name, "times": ",".join(times)})
+        data["schedule_presets"] = clean
     if "meta" in data and isinstance(data["meta"], dict):
         m = data["meta"]
         data["meta"] = {
@@ -4112,6 +4130,7 @@ class BulkIn(BaseModel):
     description: str = ""
     hashtags: str = ""
     title_template: str = ""            # opsional, {title} = hook_title klip
+    slot_times: list[str] = []          # mode slot harian: ["08:00","12:00","19:00"]
 
 
 @app.get("/upload/hashtag-suggest")
@@ -4160,6 +4179,26 @@ def bulk_schedule(b: BulkIn):
     pairs = [(cid, aid) for cid in b.clip_ids if cid in clips for aid in accs]
     if len(pairs) > 500:
         raise HTTPException(400, "Maksimal 500 antrean per batch.")
+    # Mode slot harian: slot_times berisi "HH:MM" — tiap job mengambil slot
+    # berikutnya secara berurutan, berganti hari otomatis setelah slot terakhir.
+    slots = []
+    for t in (b.slot_times or [])[:12]:
+        m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(t).strip())
+        if m and int(m.group(1)) < 24 and int(m.group(2)) < 60:
+            slots.append(f"{int(m.group(1)):02d}:{m.group(2)}")
+    slots = sorted(set(slots))
+    slot_iter = None
+    if slots:
+        def _slot_gen():
+            d = base.date()
+            while True:
+                for t in slots:
+                    hh, mm = (int(x) for x in t.split(":"))
+                    dt = _dt(d.year, d.month, d.day, hh, mm)
+                    if dt >= base:
+                        yield dt
+                d += _td(days=1)
+        slot_iter = _slot_gen()
     cursor = base
     created = 0
     for cid, aid in pairs:
@@ -4174,14 +4213,27 @@ def bulk_schedule(b: BulkIn):
         tags = ct or b.hashtags.strip() or _auto_tags(hook, accs[aid]["platform"])
         jid = db.new_id()
         now = db.now()
+        if slot_iter is not None:
+            sched_dt = next(slot_iter)
+            if b.delay_max >= b.delay_min:
+                sched_dt += _td(minutes=_rnd.uniform(b.delay_min, b.delay_max))
+            if sched_dt <= cursor:
+                sched_dt = cursor + _td(minutes=5)
+            sched_iso = sched_dt.isoformat(timespec="seconds")
+        else:
+            sched_iso = cursor.isoformat(timespec="seconds")
         db.exec_(
             "INSERT INTO upload_queue(id, account_id, clip_id, video_path, title, description, hashtags, "
             "status, scheduled_at, attempts, last_error, video_url, created_at, updated_at) "
             "VALUES(?,?,?,?,?,?,?,'scheduled',?,0,NULL,NULL,?,?)",
             (jid, aid, cid, c["output_path"], title[:100], desc[:2000], tags[:300],
-             cursor.isoformat(timespec="seconds"), now, now))
-        scheduler.log(jid, "info", f"Dijadwalkan {cursor:%d %b %Y %H:%M} -> {accs[aid]['platform']} ({accs[aid]['name']}).")
-        cursor += _td(minutes=b.interval_min + _rnd.uniform(b.delay_min, b.delay_max))
+             sched_iso, now, now))
+        sched_lbl = (sched_dt if slot_iter is not None else cursor).strftime("%d %b %Y %H:%M")
+        scheduler.log(jid, "info", f"Dijadwalkan {sched_lbl} -> {accs[aid]['platform']} ({accs[aid]['name']}).")
+        if slot_iter is not None:
+            cursor = sched_dt
+        else:
+            cursor += _td(minutes=b.interval_min + _rnd.uniform(b.delay_min, b.delay_max))
         created += 1
     _sync_upload_json()
     return {"created": created, "first_at": base.isoformat(timespec="seconds")}
@@ -4463,19 +4515,24 @@ def tiktok_oauth(aid: str, b: OauthIn):
         "code_verifier": code_verifier,
     }, timeout=30)
     tj = tr.json() or {}
+    # TikTok bisa mengembalikan token di root MAUPUN di dalam "data".
     tdata = tj.get("data") or {}
-    access = str(tdata.get("access_token") or "").strip()
-    refresh = str(tdata.get("refresh_token") or "").strip()
+    access = str(tj.get("access_token") or tdata.get("access_token") or "").strip()
+    refresh = str(tj.get("refresh_token") or tdata.get("refresh_token") or "").strip()
+    open_id = str(tj.get("open_id") or tdata.get("open_id") or "").strip()
+    expires_in = tj.get("expires_in") or tdata.get("expires_in")
+    scope = tj.get("scope") or tdata.get("scope")
+    err = tj.get("error") or tdata.get("error") or (tj.get("error_description") if isinstance(tj.get("error_description"), str) else "")
     if tr.status_code != 200 or not access:
         raise HTTPException(500, f"Penukaran token TikTok gagal: {tr.text[:400]}")
     merged = {**creds, "client_key": ck, "client_secret": cs,
               "access_token": access, "refresh_token": refresh}
     try:
-        merged["expires_at"] = time.time() + float(tdata.get("expires_in") or 86400)
+        merged["expires_at"] = time.time() + float(expires_in or 86400)
     except (TypeError, ValueError):
         pass
-    if tdata.get("open_id"):
-        merged["open_id"] = str(tdata["open_id"])
+    if open_id:
+        merged["open_id"] = open_id
     # Nama tampilan dari Login Kit user.info.basic.
     tt_name = ""
     try:
@@ -4495,7 +4552,7 @@ def tiktok_oauth(aid: str, b: OauthIn):
     _sync_upload_json()
     scheduler.log(None, "info", f"OAuth TikTok berhasil untuk akun {acc['name']} ({tt_name or acc['name']}).")
     return {"ok": True, "username": tt_name or None,
-            "redirect_uri": redirect_uri, "scope": tdata.get("scope")}
+            "redirect_uri": redirect_uri, "scope": scope}
 
 
 @app.post("/upload/accounts/{aid}/youtube-oauth")
