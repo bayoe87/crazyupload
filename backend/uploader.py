@@ -299,7 +299,10 @@ def upload_tiktok(job, account) -> str:
     _prog(jid, 5, "Menyiapkan upload…")
     size = video.stat().st_size
     chunk = min(size, 64 * 1024 * 1024)
-    init_url = "https://open.tiktokapis.com/v2/post/publish/video/init/"
+    # Endpoint inbox = upload ke Draft/Inbox (scope video.upload).
+    # /v2/post/publish/video/init/ adalah Direct Post (butuh video.publish) —
+    # memakainya menghasilkan 401 scope_not_authorized.
+    init_url = "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/"
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json; charset=UTF-8"}
     body = {
         "post_info": {
