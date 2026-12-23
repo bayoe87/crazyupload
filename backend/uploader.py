@@ -23,6 +23,14 @@ API_TIMEOUT = httpx.Timeout(120, connect=20)
 PROGRESS: dict[str, dict] = {}
 
 
+def _j(r) -> dict:
+    """Parse JSON response dengan aman — body kosong/error page -> {}."""
+    try:
+        return r.json() or {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _prog(jid: str, pct: int, label: str = ""):
     """Update progress job — milestone + persen, selalu di-clamp 0-100."""
     if not jid:
@@ -251,7 +259,7 @@ def _tiktok_access_token(creds: dict, account: dict | None = None) -> str:
         "client_key": ck, "client_secret": cs,
         "grant_type": "refresh_token", "refresh_token": rt,
     }, timeout=API_TIMEOUT)
-    j = r.json() or {}
+    j = _j(r)
     data = j.get("data") or {}
     new_token = str(j.get("access_token") or data.get("access_token") or "").strip()
     if r.status_code != 200 or not new_token:
@@ -283,7 +291,7 @@ def tiktok_display_name(creds: dict, token: str) -> str:
     r = httpx.get(TIKTOK_USERINFO,
                   params={"fields": "open_id,display_name,username"},
                   headers={"Authorization": f"Bearer {token}"}, timeout=API_TIMEOUT)
-    j = r.json() or {}
+    j = _j(r)
     user = (j.get("data") or {}).get("user") or {}
     if r.status_code != 200 or not user:
         raise RuntimeError(f"TikTok user info gagal: {r.text[:300]}")
@@ -314,14 +322,14 @@ def upload_tiktok(job, account) -> str:
                         "chunk_size": chunk, "total_chunk_count": 1},
     }
     r = httpx.post(init_url, headers=headers, json=body, timeout=API_TIMEOUT)
-    data = (r.json() or {}).get("data") or {}
+    data = _j(r).get("data") or {}
     # App sandbox/unaudited sering menolak privacy_level — fallback ke
     # post_info minimal agar video tetap masuk Draft/Inbox TikTok.
     if r.status_code != 200 or data.get("error", {}).get("code") not in (None, "ok"):
         minimal = {"post_info": {"title": caption[:2200]},
                    "source_info": body["source_info"]}
         r2 = httpx.post(init_url, headers=headers, json=minimal, timeout=API_TIMEOUT)
-        d2 = (r2.json() or {}).get("data") or {}
+        d2 = _j(r2).get("data") or {}
         if r2.status_code == 200 and d2.get("upload_url"):
             r, data = r2, d2
         else:
@@ -356,7 +364,8 @@ def upload_tiktok(job, account) -> str:
             params={"publish_id": publish_id},
             headers={"Authorization": f"Bearer {token}"}, timeout=API_TIMEOUT,
         )
-        sj = ((st.json() or {}).get("data") or {})
+        # Response bisa kosong/non-JSON — jangan crash, anggap masih diproses.
+        sj = (_j(st).get("data") or {}) if st.status_code == 200 else {}
         status = (sj.get("status") or "").upper()
         if status == "PUBLISH_COMPLETE" or status == "SUCCESS":
             _prog(jid, 100, "Selesai — cek Draft/Inbox TikTok")
