@@ -55,8 +55,9 @@ def caption_style_for(fmt, style):
         cap_style = {**style,
                      "position_y": max(0.45, float(style.get("position_y", 0.70)) - 0.04)}
     elif fmt in ("face916", "blurbg916", "gaming916", "landscape") and isinstance(style, dict):
-        if (style.get("id") or "") in _VERBATIM_STYLE_IDS or not style.get("builtin", 1):
-            return cap_style  # gaya CG & style kustom: ikuti pilihan apa adanya
+        sid = style.get("id") or ""
+        if sid in _VERBATIM_STYLE_IDS or sid.startswith("cu_") or not style.get("builtin", 1):
+            return cap_style  # gaya CG, preset cu_* & style kustom: verbatim
         cap_style = {**style,
                      "color": "#FFFFFF", "outline_color": "#000000",
                      "outline_px": min(3, int(style.get("outline_px") or 3)),

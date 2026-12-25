@@ -3959,15 +3959,20 @@ function edtCapEff(st, fmt) {
   if (fmt === 'template916') {
     s.position_y = Math.max(0.45, (st.position_y ?? 0.70) - 0.04);
   } else if (['face916', 'blurbg916', 'gaming916', 'landscape'].includes(fmt)) {
+    const sid = st.id || '';
     const verbatim = ['builtin-impact', 'builtin-pill',
       'builtin-neonpop', 'builtin-api', 'builtin-slidemasuk', 'builtin-naikhalus',
       'builtin-ungupop', 'builtin-karaokelive', 'builtin-hollowglow',
       'builtin-comicstrip', 'builtin-miringklasik',
       'builtin-hormozi', 'builtin-glowputih', 'builtin-comic',
-      'builtin-neon', 'builtin-boxminimal'].includes(st.id) || !st.builtin;
+      'builtin-neon', 'builtin-boxminimal'].includes(sid) ||
+      sid.startsWith('cu_') || !st.builtin;
     if (!verbatim) {
+      // Harus sama persis dengan caption_style_for backend:
+      // font_size ikut dipaksa 56 + bold, bukan hanya warna/outline.
       s.color = '#FFFFFF'; s.outline_color = '#000000';
       s.outline_px = Math.min(3, st.outline_px || 3);
+      s.bold = 1; s.font_size = 56; s._forcedSize = 56;
       s.position_y = 0.64;
     }
   }
@@ -4011,7 +4016,7 @@ function edtSubPreview() {
   if (_edtCapMetric && _edtCapMetric.sig === sig) {
     vp = { px: _edtCapMetric.px, pH: _edtCapMetric.h };
   } else {
-    vp = edtSubVideoPx(s, EDT.format);  // estimasi lokal sampai metrik tiba
+    vp = edtSubVideoPx(eff._forcedSize || s, EDT.format);  // estimasi lokal sampai metrik tiba
     edtSubMetricsFetch(sig);
   }
   const fs = Math.max(4, Math.round(vp.px * fh / vp.pH));
