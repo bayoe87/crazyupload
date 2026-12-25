@@ -4019,7 +4019,12 @@ function edtSubPreview() {
     vp = edtSubVideoPx(eff._forcedSize || s, EDT.format);  // estimasi lokal sampai metrik tiba
     edtSubMetricsFetch(sig);
   }
-  const fs = Math.max(4, Math.round(vp.px * fh / vp.pH));
+  ensureFont(f);
+  // Rasio fontSize murni dari tinggi kanvas output (#edt-frame.clientHeight,
+  // tanpa letterbox — object-fit:cover + rasio format sama). fs/fh = px/pH
+  // identik dengan fontsize/PlayResY di ASS, jadi kotak = frame video.
+  const frac = vp.px / Math.max(1, vp.pH);
+  const fs = Math.max(4, Math.round(frac * fh));
   const hlOn = !$('edt-sub-hl') || $('edt-sub-hl').checked;
   const hiC = hlOn ? (eff.highlight_color || '#FFD34D') : (eff.color || '#FFFFFF');
   const line = el('span', {},
@@ -4027,27 +4032,43 @@ function edtSubPreview() {
     el('span', { style: `color:${hiC}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
     ' selalu terlihat');
   const sample = el('span', { class: 'spv-pos' }, line);
-  Object.assign(sample.style, {
-    fontFamily: `"${f}"`, fontSize: `${fs}px`, color: eff.color || '#FFFFFF',
-    fontWeight: eff.bold ? '700' : '400',
-    textTransform: eff.uppercase ? 'uppercase' : 'none',
-    lineHeight: '1.25',
-    top: `${Math.round((eff.position_y ?? 0.7) * 100)}%`,
-  });
-  if (eff.box) {
-    sample.style.background = eff.outline_color || '#000';
-    sample.style.padding = `${Math.max(1, Math.round(fs * 0.08))}px ${Math.max(3, Math.round(fs * 0.22))}px`;
-    sample.style.borderRadius = '4px';
-  } else {
-    const ow = Math.max(0.5, Math.round(((eff.outline_px || 2) * fs / Math.max(1, s)) * 10) / 10);
-    sample.style.webkitTextStroke = `${ow}px ${eff.outline_color || '#000'}`;
-    sample.style.paintOrder = 'stroke fill';
-  }
   const lsIn = $('edt-sub-lspace');
   const lspEff = (lsIn && String(lsIn.value).trim() !== '')
     ? (parseInt(lsIn.value, 10) || 0) : (base.letter_spacing || 0);
-  if (lspEff > 0) sample.style.letterSpacing = `${Math.max(0.5, lspEff * fs / Math.max(1, s))}px`;
+  Object.assign(sample.style, edtSubTextMetrics(fs, eff, lspEff, f, eff._forcedSize || s));
+  sample.style.top = `${Math.round((eff.position_y ?? 0.7) * 100)}%`;
   box.replaceChildren(sample);
+}
+
+// SATU-SATUNYA kalkulasi metrik teks subtitle — fontSize, lineHeight,
+// letterSpacing, padding & text-stroke semua diturunkan dari fs yang dihitung
+// terhadap tinggi kanvas output (sama dengan fontsize/PlayResY di file ASS).
+// ds = ukuran font dalam satuan desain (font_size efektif, termasuk paksaan
+// format viral) — dipakai sebagai pembagi agar outline/spacing ikut menyusut
+// saat auto-shrink \fscx bekerja, persis seperti di renderer libass.
+function edtSubTextMetrics(fs, eff, lspEff, fontFamily, ds) {
+  const d = Math.max(1, ds || fs);
+  const m = {
+    fontFamily: `"${fontFamily}"`,
+    fontSize: `${fs}px`,
+    color: eff.color || '#FFFFFF',
+    fontWeight: eff.bold ? '700' : '400',
+    textTransform: eff.uppercase ? 'uppercase' : 'none',
+    lineHeight: '1.25',
+  };
+  if (eff.box) {
+    m.background = eff.outline_color || '#000';
+    m.padding = `${Math.max(1, Math.round(fs * 0.08))}px ${Math.max(3, Math.round(fs * 0.22))}px`;
+    m.borderRadius = '4px';
+  } else {
+    const ow = Math.max(0.5, Math.round(((eff.outline_px || 2) * fs / d) * 10) / 10);
+    m.webkitTextStroke = `${ow}px ${eff.outline_color || '#000'}`;
+    m.paintOrder = 'stroke fill';
+  }
+  if ((lspEff || 0) > 0) {
+    m.letterSpacing = `${Math.max(0.5, (lspEff * fs / d))}px`;
+  }
+  return m;
 }
 
 function edtSubOptsSync(st) {
@@ -5975,7 +5996,7 @@ function ensureFont(family) {
   // nama file font bisa mengandung spasi/kurung — wajib quoted + encoded
   // agar FontFace benar-benar memuat (kalau gagal, canvas fallback = "font tidak berubah")
   const f = new FontFace(family, `url("${encodeURI(media(url)).replace(/#/g, '%23')}")`);
-  f.load().then((ff) => { document.fonts.add(ff); drawOverlay(); thDraw(); }).catch(() => loadedFonts.delete(family));
+  f.load().then((ff) => { document.fonts.add(ff); drawOverlay(); thDraw(); try { edtSubPreview(); } catch { /* editor belum dibuka */ } }).catch(() => loadedFonts.delete(family));
 }
 
 async function loadStyles() {
