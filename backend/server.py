@@ -2035,7 +2035,8 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
                    ("font_family", "font_size", "color", "highlight_color", "outline_color",
                     "outline_px", "bold", "uppercase", "box", "words_per_line",
                     "position_y", "template", "letter_spacing", "strip_punct",
-                    "emphasis_words", "emphasis_color")},
+                    "emphasis_words", "emphasis_color", "chunk_mode",
+                    "glow_color", "glow_px", "allow_box")},
             "at": round(at, 1), "sec": round(secs, 1), "win": win, "tpl_m": tpl_m,
             "rm": _rm, "cm": _cm,
         }, sort_keys=True, default=str)
