@@ -122,7 +122,8 @@ def _migrate(c):
         c.execute("ALTER TABLE caption_styles ADD COLUMN template TEXT NOT NULL DEFAULT ''")
     for col, ddl in (("glow_color", "TEXT NOT NULL DEFAULT ''"),
                      ("glow_px", "INTEGER NOT NULL DEFAULT 0"),
-                     ("allow_box", "INTEGER NOT NULL DEFAULT 0")):
+                     ("allow_box", "INTEGER NOT NULL DEFAULT 0"),
+                     ("chunk_mode", "TEXT NOT NULL DEFAULT 'auto'")):
         if col not in cstyle_cols:
             c.execute(f"ALTER TABLE caption_styles ADD COLUMN {col} {ddl}")
     # frame_templates: penanda template bawaan
@@ -371,6 +372,7 @@ def _migrate_cstyle_template_check(c):
               strip_punct     INTEGER NOT NULL DEFAULT 0 CHECK (strip_punct IN (0,1)),
               emphasis_words  TEXT NOT NULL DEFAULT '',
               emphasis_color  TEXT NOT NULL DEFAULT '#FFD54F',
+              chunk_mode      TEXT NOT NULL DEFAULT 'auto',
               created_at      TEXT NOT NULL,
               updated_at      TEXT NOT NULL
             )"""

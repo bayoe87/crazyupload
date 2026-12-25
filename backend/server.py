@@ -2552,12 +2552,18 @@ class StyleIn(BaseModel):
     glow_color: str = ""
     glow_px: int = 0
     allow_box: int = 0
+    chunk_mode: str = "auto"
+
+
+CHUNK_MODES = {"", "auto", "word", "chunk", "sentence"}
 
 
 def _check_style(b: StyleIn):
     import re
     if b.template not in styles.TEMPLATES:
         raise HTTPException(400, "template tidak dikenal")
+    if b.chunk_mode not in CHUNK_MODES:
+        raise HTTPException(400, "chunk_mode tidak dikenal")
     if not styles.font_family_known(b.font_family):
         raise HTTPException(400, "font tidak tersedia")
     for col in (b.color, b.highlight_color, b.outline_color, b.emphasis_color):

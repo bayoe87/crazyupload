@@ -72,6 +72,7 @@ CREATE TABLE caption_styles (
   glow_color      TEXT NOT NULL DEFAULT '',   -- '#RRGGBB' halo seragam ('' = mati)
   glow_px         INTEGER NOT NULL DEFAULT 0, -- kekuatan glow (px @1920)
   allow_box       INTEGER NOT NULL DEFAULT 0 CHECK (allow_box IN (0,1)), -- box=1 hanya utk preset yg mengizinkan
+  chunk_mode      TEXT NOT NULL DEFAULT 'auto', -- auto|word|chunk|sentence: jumlah kata per baris subtitle
   created_at      TEXT NOT NULL,
   updated_at      TEXT NOT NULL
 );

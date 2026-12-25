@@ -155,12 +155,13 @@ BUILTIN = [
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",
           "bold", "uppercase", "box", "words_per_line", "position_y", "template",
           "letter_spacing", "strip_punct", "emphasis_words", "emphasis_color",
-          "glow_color", "glow_px", "allow_box"]
+          "glow_color", "glow_px", "allow_box", "chunk_mode"]
 
 # Default untuk field baru — preset lama di BUILTIN tidak menuliskannya.
 _FIELD_DEFAULTS = {"letter_spacing": 0, "strip_punct": 0,
                    "emphasis_words": "", "emphasis_color": "#FFD500",
-                   "glow_color": "", "glow_px": 0, "allow_box": 0}
+                   "glow_color": "", "glow_px": 0, "allow_box": 0,
+                   "chunk_mode": "auto"}
 
 # 16 preset lama: tetap di database & kode (sesi lama tidak rusak),
 # disembunyikan dari daftar pilihan.

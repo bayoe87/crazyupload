@@ -28,7 +28,26 @@ DEFAULT_STYLE = {
     "strip_punct": 0,         # 1 = buang tanda baca dari teks subtitle
     "emphasis_words": "",     # kata yang selalu pakai emphasis_color (pisahkan koma)
     "emphasis_color": "#FFD500",
+    "chunk_mode": "auto",     # auto | word (1 kata) | chunk (2-3 kata) | sentence (1 kalimat)
 }
+
+
+def chunk_limits(st, max_chars):
+    """(max_words, max_chars) efektif dari chunk_mode.
+
+    auto     = ikut words_per_line preset (3-6 kata, perilaku lama)
+    word     = tepat 1 kata per baris
+    chunk    = maksimal 3 kata per baris (highlight karaoke tetap per kata)
+    sentence = 1 kalimat per baris — panjang, hanya putus di tanda baca/jeda
+    """
+    mode = str((st or {}).get("chunk_mode") or "auto").lower()
+    if mode == "word":
+        return 1, max_chars
+    if mode == "chunk":
+        return 3, max_chars
+    if mode == "sentence":
+        return 12, min(160, max(64, max_chars * 3))
+    return max(3, min(6, int((st or {}).get("words_per_line") or 4))), max_chars
 
 
 def ass_color(hex_):
@@ -373,8 +392,8 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
                      f"{{\\an{an}\\pos({x},{y})}}{txt}")
     if subtitles:
         offset = 0.0
-        # pemecahan layar: 3-6 kata per grup, maks ~64 karakter (2 baris)
-        max_w = max(3, min(6, int(st["words_per_line"] or 4)))
+        # pemecahan layar: default 3-6 kata per grup, maks ~64 karakter (2 baris);
+        # chunk_mode 'word'/'chunk'/'sentence' menimpa lewat chunk_limits()
         # Pemecahan baris & shrink diukur dari lebar glyph font ASLI (px), bukan
         # tebakan jumlah karakter — baris terisi maksimal sesuai lebar layar dan
         # shrink hanya bekerja bila suatu baris benar-benar meluap.
@@ -383,6 +402,7 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
         max_lines = 3 if size >= 45 else 2
         cpl = min(32, max(10, int(limit / max(1.0, size * 0.55))))
         max_chars = max(16, min(64, cpl * max_lines))
+        max_w, max_chars = chunk_limits(st, max_chars)
         big = round(size * 1.30)  # Hormozi Bounce: kata aktif membesar
         prev_cap_end = 0.0  # jaga: tidak ada 2 subtitle tampil bersamaan
 
@@ -551,7 +571,7 @@ def caption_font_px(words, segments, width, height, style=None, overrides=None):
     max_lines = 3 if size >= 45 else 2
     cpl = min(32, max(10, int(limit / max(1.0, size * 0.55))))
     max_chars = max(16, min(64, cpl * max_lines))
-    max_w = max(3, min(6, int(st["words_per_line"] or 4)))
+    max_w, max_chars = chunk_limits(st, max_chars)
     gmin = 100
     for seg_s, seg_e in segments or []:
         sel = []

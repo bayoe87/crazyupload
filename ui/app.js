@@ -3700,7 +3700,7 @@ $('edt-sub-lang').disabled = true;
   const n = $(id);
   if (n) n.addEventListener('input', () => { edtSubPreview(); edtPreviewSync(); edtSubOptsPersist(); });
 });
-['edt-anim', 'edt-sub-nopunct', 'edt-sub-hl'].forEach((id) => {
+['edt-anim', 'edt-sub-nopunct', 'edt-sub-hl', 'edt-sub-chunk'].forEach((id) => {
   const n = $(id);
   if (n) n.addEventListener('change', () => { edtSubPreview(); edtPreviewSync(); edtSubOptsPersist(); });
 });
@@ -3942,6 +3942,7 @@ function edtSubMetricsFetch(sig) {
           words_per_line: base.words_per_line || 3,
           uppercase: base.uppercase ?? 1,
           strip_punct: ($('edt-sub-nopunct') && $('edt-sub-nopunct').checked) ? 1 : 0,
+          chunk_mode: ($('edt-sub-chunk') && $('edt-sub-chunk').value) || base.chunk_mode || 'auto',
         },
       };
       const r = await api(`/clips/${c.id}/caption-metrics`, { method: 'POST', body });
@@ -3991,9 +3992,11 @@ function edtSubPreview() {
   const posY = Number.isFinite(pv) ? pv / 100 : (base.position_y ?? 0.7);
   // Style efektif = apa yang backend pakai (termasuk override input &
   // pemaksaan format viral) supaya kotak = frame output persis.
+  const ckMode = ($('edt-sub-chunk') && $('edt-sub-chunk').value) || base.chunk_mode || 'auto';
   const dirtyBasic = (f && f !== base.font_family) || (s && s !== base.font_size) ||
     (c && c !== String(base.color).toLowerCase()) ||
-    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 || !!EDT.customStyleId;
+    Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 ||
+    ckMode !== (base.chunk_mode || 'auto') || !!EDT.customStyleId;
   const eff = edtCapEff({ ...base, builtin: dirtyBasic ? 0 : base.builtin,
     color: c || base.color, position_y: posY }, EDT.format);
   eff.box = 0;  // overlay/kotak latar subtitle nonaktif global (sama dgn backend)
@@ -4011,7 +4014,7 @@ function edtSubPreview() {
   box.style.width = `${Math.round(fw)}px`;
   box.style.aspectRatio = 'auto';
   const c2 = edtActive();
-  const sig = [c2 && c2.id, EDT.format, s, f, EDT.styleId, EDT.customStyleId].join('|');
+  const sig = [c2 && c2.id, EDT.format, s, f, EDT.styleId, EDT.customStyleId, ckMode].join('|');
   let vp;
   if (_edtCapMetric && _edtCapMetric.sig === sig) {
     vp = { px: _edtCapMetric.px, pH: _edtCapMetric.h };
@@ -4027,10 +4030,13 @@ function edtSubPreview() {
   const fs = Math.max(4, Math.round(frac * fh));
   const hlOn = !$('edt-sub-hl') || $('edt-sub-hl').checked;
   const hiC = hlOn ? (eff.highlight_color || '#FFD34D') : (eff.color || '#FFFFFF');
-  const line = el('span', {},
-    'Kata ',
-    el('span', { style: `color:${hiC}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
-    ' selalu terlihat');
+  // Mode 1 Kata: pratinjau menampilkan tepat satu kata — sama seperti output ASS.
+  const line = ckMode === 'word'
+    ? el('span', { style: `color:${hiC}` }, eff.uppercase ? 'AKTIF' : 'aktif')
+    : el('span', {},
+        'Kata ',
+        el('span', { style: `color:${hiC}` }, eff.uppercase ? 'AKTIF' : 'aktif'),
+        ' selalu terlihat');
   const sample = el('span', { class: 'spv-pos' }, line);
   const lsIn = $('edt-sub-lspace');
   const lspEff = (lsIn && String(lsIn.value).trim() !== '')
@@ -4087,6 +4093,8 @@ function edtSubOptsSync(st) {
     edtSubPosLabel();
     const an = $('edt-anim');
     if (an) an.value = st.template || '';
+    const ck = $('edt-sub-chunk');
+    if (ck) ck.value = st.chunk_mode || 'auto';
     const ls = $('edt-sub-lspace');
     if (ls) { ls.placeholder = String(st.letter_spacing || 0); ls.value = ''; }
     const np = $('edt-sub-nopunct');
@@ -4146,6 +4154,7 @@ function edtSubOptsCollect() {
     size: ($('edt-sub-size') && $('edt-sub-size').value) || '',
     color: (($('edt-sub-color') && $('edt-sub-color').value) || '#FFFFFF').toLowerCase(),
     anim: ($('edt-anim') && $('edt-anim').value) || '',
+    chunk: ($('edt-sub-chunk') && $('edt-sub-chunk').value) || 'auto',
     lspace: ($('edt-sub-lspace') && $('edt-sub-lspace').value) || '',
     nopunct: !!($('edt-sub-nopunct') && $('edt-sub-nopunct').checked),
     emph: ($('edt-sub-emph') && $('edt-sub-emph').value) || '',
@@ -4181,6 +4190,8 @@ function edtSubOptsRestore() {
   if (c && d.color) c.value = d.color;
   const an = $('edt-anim');
   if (an && d.anim != null) an.value = d.anim;
+  const ck = $('edt-sub-chunk');
+  if (ck && d.chunk != null) ck.value = d.chunk;
   const ls = $('edt-sub-lspace');
   if (ls && d.lspace != null) ls.value = d.lspace;
   const np = $('edt-sub-nopunct');
@@ -5526,10 +5537,13 @@ async function edtResolveStyleId() {
   const hlEl = $('edt-sub-hl');
   const hlOn = !hlEl || hlEl.checked;
   const hiEff = hlOn ? (base.highlight_color || '#FFD34D') : (c || base.color || '#FFFFFF');
+  const ckEl = $('edt-sub-chunk');
+  const ckEff = (ckEl && ckEl.value) || base.chunk_mode || 'auto';
   const dirty = (f && f !== base.font_family) || (s && s !== base.font_size) ||
     (c && c !== String(base.color).toLowerCase()) ||
     Math.abs(posY - (base.position_y ?? 0.7)) > 0.005 ||
     (anim != null && anim !== (base.template || '')) ||
+    ckEff !== (base.chunk_mode || 'auto') ||
     lspEff !== (base.letter_spacing || 0) ||
     npEff !== (base.strip_punct || 0) ||
     String(emEff).toLowerCase() !== String(base.emphasis_words || '').toLowerCase() ||
@@ -5554,6 +5568,9 @@ async function edtResolveStyleId() {
     template: anim != null ? anim : (base.template || ''),
     letter_spacing: lspEff, strip_punct: npEff,
     emphasis_words: emEff, emphasis_color: ecEff,
+    chunk_mode: ckEff,
+    glow_color: base.glow_color || '', glow_px: base.glow_px || 0,
+    allow_box: base.allow_box || 0,
   };
   if (EDT.customStyleId) {
     const cur = STYLES.find((x) => x.id === EDT.customStyleId);
