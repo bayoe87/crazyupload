@@ -139,7 +139,7 @@ BUILTIN = [
      "color": "#FFFFFF", "highlight_color": "#FDE68A", "outline_color": "#000000", "outline_px": 2,
      "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": "fade"},
     {"id": "cu_yellow_box", "name": "Yellow Box", "font_family": "Poppins ExtraBold", "font_size": 84,
-     "color": "#111827", "highlight_color": "#DC2626", "outline_color": "#FFD500", "outline_px": 4,
+     "color": "#111827", "highlight_color": "#DC2626", "outline_color": "#FFD500", "outline_px": 12,
      "bold": 1, "uppercase": 1, "box": 1, "allow_box": 1, "words_per_line": 3, "position_y": 0.72,
      "template": ""},
     {"id": "cu_neon_red", "name": "Neon Red", "font_family": "Poppins ExtraBold", "font_size": 96,
@@ -147,7 +147,7 @@ BUILTIN = [
      "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.72, "template": "pop",
      "glow_color": "#FF3B1F", "glow_px": 16},
     {"id": "cu_minimal_pill", "name": "Minimal Pill", "font_family": "Poppins SemiBold", "font_size": 80,
-     "color": "#FFFFFF", "highlight_color": "#FACC15", "outline_color": "#000000", "outline_px": 2,
+     "color": "#FFFFFF", "highlight_color": "#FACC15", "outline_color": "#000000", "outline_px": 12,
      "bold": 0, "uppercase": 0, "box": 1, "allow_box": 1, "words_per_line": 4, "position_y": 0.74,
      "template": "berita"},
 ]

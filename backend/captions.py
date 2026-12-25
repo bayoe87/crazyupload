@@ -276,7 +276,10 @@ def build_ass(words, clip_start, clip_end, width, height, style=None, overrides=
     if st.get("box"):
         # BorderStyle 3 = kotak solid; libass memakai OutlineColour sebagai warna kotak.
         # Template 'berita': kotak hitam semi-transparan (alpha CC) khas dokumenter.
-        box_col = "&HCC000000" if tpl == "berita" else ass_color(st["outline_color"])
+        # Alpha ASS: 00=opaque, FF=transparan. Dulu CC (~80% transparan)
+        # membuat kotak nyaris tak terlihat — sekarang 40 (~75% opacity,
+        # senada rgba(0,0,0,.78) di pratinjau UI).
+        box_col = "&H40000000" if tpl == "berita" else ass_color(st["outline_color"])
         cap_style = (f"Style: Cap,{st['font_family']},{size},{base},{base},{box_col},"
                      f"&H00000000,{-1 if st['bold'] else 0},{italic},0,0,100,100,{lsp},0,3,{outline},0,5,40,40,0,1\n")
     else:
