@@ -10402,6 +10402,12 @@ function renderUpQueue(jobs) {
       st.append(el('span', { class: 'hint', style: 'opacity:.6' }, ' 0%'));
     }
     if (j.attempts > 0) st.append(el('span', { class: 'hint' }, ` · ${j.attempts}x`));
+    if (j.last_error && j.status !== 'done' && j.status !== 'remote_scheduled') {
+      const eTxt = upUnesc(j.last_error);
+      st.append(el('div', { class: 'hint', title: eTxt,
+        style: 'color:#f87171;font-size:10px;display:block;max-width:132px;word-break:break-word;margin-top:2px' },
+        eTxt.slice(0, 140) + (eTxt.length > 140 ? '…' : '')));
+    }
     const le = upTd(tr, '');
     if ((j.status === 'done' || j.status === 'remote_scheduled') && j.video_url) {
       le.append(el('a', { href: j.video_url, target: '_blank', rel: 'noopener' }, 'Buka video ↗'));

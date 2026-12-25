@@ -467,7 +467,13 @@ def upload_facebook(job, account) -> str:
     )
     j = r.json() or {}
     if r.status_code != 200 or not j.get("upload_url"):
-        raise RuntimeError(f"Facebook Reels init gagal: {r.text[:800]}")
+        msg = f"Facebook Reels init gagal: {r.text[:800]}"
+        if "Cannot call API for app" in r.text or '"code":200' in r.text or '"code": 200' in r.text:
+            msg += (" — Page Access Token Facebook sudah kedaluwarsa/dicabut. "
+                    "Buat token baru di Meta for Developers lalu tempel di Pengaturan → Media Sosial.")
+        elif '"code":190' in r.text:
+            msg += " — Access token tidak valid. Periksa token di Pengaturan → Media Sosial."
+        raise RuntimeError(msg)
     video_id, uri = j.get("video_id"), j["upload_url"]
     _prog(jid, 15, "Mengupload video…")
     with open(video, "rb") as f:

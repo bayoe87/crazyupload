@@ -185,8 +185,12 @@ def _tick():
             db.update("upload_queue", job["id"], {"scheduled_at": _iso(sched + timedelta(days=1))})
             log(job["id"], "warn", "Kuota harian akun habis — dijadwalkan ulang besok.")
             continue
-        _run(job, acc)
-        _gap_until = time.time() + random.uniform(GAP_MIN_S, GAP_MAX_S)
+        ok = _run(job, acc)
+        # Jeda anti-ban hanya dipasang setelah upload yang benar-benar
+        # berjalan — job yang gagal cepat (auth/error API) tidak boleh
+        # membuat antrean platform lain ikut tertahan.
+        if ok:
+            _gap_until = time.time() + random.uniform(GAP_MIN_S, GAP_MAX_S)
         return
 
 
@@ -211,7 +215,7 @@ def _run(job: dict, acc: dict):
                 "status": "scheduled", "scheduled_at": _iso(nxt), "last_error": msg})
             log(jid, "warn", f"Upload gagal, coba lagi {nxt:%d %b %H:%M}: {msg}")
         uploader.PROGRESS.pop(jid, None)
-        return
+        return False
     uploader.PROGRESS.pop(jid, None)
     if was_remote:
         db.update("upload_queue", jid, {
@@ -222,3 +226,4 @@ def _run(job: dict, acc: dict):
     else:
         db.update("upload_queue", jid, {"status": "done", "video_url": url, "last_error": None})
         log(jid, "info", f"Berhasil terupload: {url}")
+    return True
