@@ -3709,12 +3709,24 @@ $('edt-sub-lang').disabled = true;
   if (sv) sv.addEventListener('click', edtSubOptsSave);
 }
 // Popup gaya subtitle: daftar preset pindah ke modal agar panel tidak penuh.
+// Tab popup Gaya Subtitle: 'klasik' = preset lama, 'baru' = preset cu_*.
+let ESM_TAB = 'klasik';
 {
   const open = $('edt-style-open'), close = $('edt-style-close'), modal = $('edt-style-modal');
-  if (open && modal) open.addEventListener('click', () => modal.classList.remove('hidden'));
+  if (open && modal) open.addEventListener('click', () => {
+    modal.classList.remove('hidden');
+    edtPresetsRender();
+  });
   if (close && modal) close.addEventListener('click', () => modal.classList.add('hidden'));
   if (modal) modal.addEventListener('click', (ev) => {
     if (ev.target === modal) modal.classList.add('hidden');
+  });
+  modal && modal.querySelectorAll('.esm-tab').forEach((tb) => {
+    tb.addEventListener('click', () => {
+      ESM_TAB = tb.dataset.esmTab || 'klasik';
+      modal.querySelectorAll('.esm-tab').forEach((x) => x.classList.toggle('on', x === tb));
+      edtPresetsRender();
+    });
   });
 }
 // Opsi animasi subtitle (nilai = caption_styles.template di backend).
@@ -3849,7 +3861,11 @@ function edtPresetsRender() {
   box.innerHTML = '';
   // Preset otomatis "Edit HH:MM" (hasil override font/ukuran/warna) tidak ditampilkan
   // sebagai kotak — perubahannya cukup terlihat di preview & video.
-  for (const st of STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))) {
+  // Tab: preset ber-ID cu_* masuk tab "CRAZY UPLOAD (Baru)", sisanya "Klasik (Lama)".
+  const isCu = (x) => String(x.id || '').startsWith('cu_');
+  const list = STYLES.filter((x) => x.id !== '__draft' && !/^Edit \d{1,2}[:.]\d{2}/.test(x.name || ''))
+    .filter((x) => (ESM_TAB === 'baru') === isCu(x));
+  for (const st of list) {
     box.append(presetButton(st, st.id === EDT.styleId, () => {
       EDT.styleId = st.id;
       EDT.customStyleId = null;

@@ -126,6 +126,30 @@ BUILTIN = [
      "color": "#FFFFFF", "highlight_color": "#FFD500", "outline_color": "#000000", "outline_px": 10,
      "bold": 0, "uppercase": 0, "box": 1, "allow_box": 1, "words_per_line": 4, "position_y": 0.74,
      "template": "berita"},
+    # ===== Preset "CRAZY UPLOAD (Baru)" — gaya modern ala CapCut =====
+    # ID berawalan cu_ agar dipisah ke tab baru di popup Gaya Subtitle.
+    # Tetap builtin=1: tidak bisa dihapus user, aman dari FOREIGN KEY.
+    {"id": "cu_hormozi_gold", "name": "Hormozi Gold", "font_family": "Montserrat ExtraBold", "font_size": 102,
+     "color": "#FFD500", "highlight_color": "#FFFFFF", "outline_color": "#000000", "outline_px": 10,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.72, "template": "pop"},
+    {"id": "cu_viral_green", "name": "Viral Green", "font_family": "Anton", "font_size": 100,
+     "color": "#FFFFFF", "highlight_color": "#3DFF6E", "outline_color": "#000000", "outline_px": 9,
+     "bold": 0, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.72, "template": "bounce"},
+    {"id": "cu_clean_white", "name": "Clean White", "font_family": "Poppins SemiBold", "font_size": 78,
+     "color": "#FFFFFF", "highlight_color": "#FDE68A", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 0, "words_per_line": 4, "position_y": 0.70, "template": "fade"},
+    {"id": "cu_yellow_box", "name": "Yellow Box", "font_family": "Poppins ExtraBold", "font_size": 84,
+     "color": "#111827", "highlight_color": "#DC2626", "outline_color": "#FFD500", "outline_px": 4,
+     "bold": 1, "uppercase": 1, "box": 1, "allow_box": 1, "words_per_line": 3, "position_y": 0.72,
+     "template": ""},
+    {"id": "cu_neon_red", "name": "Neon Red", "font_family": "Poppins ExtraBold", "font_size": 96,
+     "color": "#FFFFFF", "highlight_color": "#FFB020", "outline_color": "#3B0A0A", "outline_px": 3,
+     "bold": 1, "uppercase": 1, "box": 0, "words_per_line": 3, "position_y": 0.72, "template": "pop",
+     "glow_color": "#FF3B1F", "glow_px": 16},
+    {"id": "cu_minimal_pill", "name": "Minimal Pill", "font_family": "Poppins SemiBold", "font_size": 80,
+     "color": "#FFFFFF", "highlight_color": "#FACC15", "outline_color": "#000000", "outline_px": 2,
+     "bold": 0, "uppercase": 0, "box": 1, "allow_box": 1, "words_per_line": 4, "position_y": 0.74,
+     "template": "berita"},
 ]
 
 FIELDS = ["name", "font_family", "font_size", "color", "highlight_color", "outline_color", "outline_px",

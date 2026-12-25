@@ -769,6 +769,19 @@ button.tool-cta {
 .inline-opt.col { flex-direction: column; align-items: stretch; gap: 6px; }
 .inline-opt.col .hint { margin: 0; font-size: 12px; }
 
+/* Tab popup Gaya Subtitle: Klasik (Lama) vs CRAZY UPLOAD (Baru) */
+.esm-tabs { display: flex; gap: 6px; margin: 4px 0 12px; }
+.esm-tab {
+  flex: 1; padding: 8px 10px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line); background: rgba(255,255,255,.04);
+  color: #cbd5e1; font-size: 12.5px; font-weight: 600;
+}
+.esm-tab:hover { border-color: var(--line-2); }
+.esm-tab.on {
+  border-color: rgba(217,164,65,.65); color: #f0d9a8;
+  background: linear-gradient(180deg, rgba(217,164,65,.16), rgba(217,164,65,.06));
+  box-shadow: 0 0 0 1px rgba(217,164,65,.15) inset;
+}
 .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 9px; margin-bottom: 14px; }
 .presets button {
   background: rgba(30, 41, 59, 0.58);
