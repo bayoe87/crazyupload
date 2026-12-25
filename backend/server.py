@@ -2028,10 +2028,13 @@ def clip_preview_video(cid: str, body: PreviewVideoIn):
         key_src = json.dumps({
             "f": draft.get("format"), "fo": draft.get("format_options"),
             "gc": draft.get("gaming_crop"), "ft": draft.get("face_tracking"),
-            "sub": draft.get("subtitle_on"), "cs": draft.get("caption_style_id"),
+            "sub": draft.get("subtitle_on"),
+            # Subtitle tidak lagi di-burn ke preview (overlay HTML live) —
+            # saat subtitle_on=0 field style tidak memengaruhi frame sama sekali.
+            "cs": None if not draft.get("subtitle_on") else draft.get("caption_style_id"),
             # Isi style masuk hash: preset kustom di-update di tempat (id sama),
             # jadi tanpa ini preview video menampilkan hasil cache yang basi.
-            "st": {k: (style_row or {}).get(k) for k in
+            "st": {} if not draft.get("subtitle_on") else {k: (style_row or {}).get(k) for k in
                    ("font_family", "font_size", "color", "highlight_color", "outline_color",
                     "outline_px", "bold", "uppercase", "box", "words_per_line",
                     "position_y", "template", "letter_spacing", "strip_punct",
@@ -2103,6 +2106,51 @@ def clip_caption_metrics(cid: str, body: CaptionMetricsIn):
     overrides = json.loads(draft.get("caption_overrides") or "{}")
     px = caption_font_px(words, segs, W, H, cap_style, overrides)
     return {"px": px, "w": W, "h": H}
+
+
+class SubCuesIn(PreviewVideoIn):
+    style_patch: dict | None = None
+
+
+@app.post("/clips/{cid}/sub-cues")
+def clip_sub_cues(cid: str, body: SubCuesIn):
+    """Cue subtitle terstruktur untuk overlay HTML di preview video — instan,
+    tanpa render FFmpeg. Grup kata & timing identik dengan build_ass."""
+    from captions import caption_cues, caption_font_px
+    from proc import probe
+    from render import caption_style_for, clip_segments, out_size, even
+
+    row = db.one("SELECT c.*, s.source_path, s.width, s.height, s.duration_s, tr.words "
+                 "FROM clips c JOIN sessions s ON s.id=c.session_id "
+                 "LEFT JOIN transcripts tr ON tr.session_id=c.session_id WHERE c.id=?", (cid,))
+    if not row:
+        raise HTTPException(404, "klip tidak ada")
+    src = Path(row["source_path"] or "")
+    if not src.is_file():
+        raise HTTPException(404, "Video sumber sudah tidak tersedia")
+    draft, _at, _secs, duration = _preview_draft(row, body)
+    fmt = draft.get("format")
+    if fmt == "original":
+        info = probe(src)
+        W, H = even(info["width"]), even(info["height"])
+    else:
+        W, H = out_size(fmt, "540p")
+    style_row = styles.get(draft.get("caption_style_id")) or {}
+    if body.style_patch:
+        style_row = {**style_row,
+                     **{k: v for k, v in body.style_patch.items() if v is not None}}
+    cap_style = caption_style_for(fmt, style_row)
+    words = json.loads(row["words"] or "[]")
+    segs = clip_segments(draft, duration)
+    overrides = json.loads(draft.get("caption_overrides") or "{}")
+    cues = caption_cues(words, segs, W, H, cap_style, overrides)["cues"]
+    font_frac = caption_font_px(words, segs, W, H, cap_style, overrides) / max(1, H)
+    keys = ("font_family", "font_size", "color", "highlight_color", "outline_color",
+            "outline_px", "bold", "uppercase", "box", "position_y", "template",
+            "letter_spacing", "glow_color", "glow_px", "chunk_mode", "allow_box",
+            "emphasis_color")
+    return {"cues": cues, "font_frac": round(font_frac, 6),
+            "style": {k: cap_style.get(k) for k in keys}, "w": W, "h": H}
 
 
 @app.get("/preview-media/{name}")

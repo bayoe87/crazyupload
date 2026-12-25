@@ -3082,6 +3082,9 @@ function edtLoadVideo() {
   v.pause();
   EDT.frameWH = null;
   edtFrameRatioApply();
+  _edtCueData = null; _cueIdx = -1; _cueActive = -1; _cueSpans = [];
+  const _ov = $('edt-sub-overlay');
+  if (_ov) _ov.innerHTML = '';
   if (!edtClipReady(c)) {
     v.removeAttribute('src');
     try { v.load(); } catch { /* abaikan */ }
@@ -3174,7 +3177,10 @@ async function edtLoadPreviewVideo() {
     const pvStyleId = await edtResolveStyleId().catch(() => null);
     const body = {
       format: fmt, face_tracking: ['face916', 'square', 'gaming916'].includes(fmt) ? true : EDT.face,
-      subtitle_on: EDT.subs, caption_style_id: pvStyleId || EDT.customStyleId || EDT.styleId,
+      // Subtitle tidak pernah di-burn ke preview — overlay HTML live yang
+      // menampilkannya, jadi frame video tetap sama untuk semua gaya subtitle
+      // (cache backend juga tidak lagi terpengaruh perubahan style).
+      subtitle_on: false, caption_style_id: pvStyleId || EDT.customStyleId || EDT.styleId,
       format_options: fo, timestamp: 0, seconds: cdur,
       source_channel: String(EDT.sourceChan || '').trim().slice(0, 80),
     };
@@ -3953,6 +3959,123 @@ function edtSubMetricsFetch(sig) {
   }, 250);
 }
 
+// ---------- Overlay subtitle live (HTML/CSS, tanpa render FFmpeg) ----------
+// Cue word-level dari /clips/{cid}/sub-cues — grup & timing identik dengan
+// build_ass, jadi highlight kata aktif sinkron dgn hasil render akhir.
+let _edtCueData = null, _edtCueSig = null, _edtCueTimer = null, _edtCueSeq = 0;
+let _cueIdx = -1, _cueActive = -1, _cueSpans = [], _cueRAF = null;
+
+const ESP_ANIM = { fade: 'a-fade', rise: 'a-rise', slide: 'a-slide', pop: 'a-pop',
+  expand: 'a-expand', bounce: 'a-bounce' };
+
+function edtSubCuesSchedule() {
+  clearTimeout(_edtCueTimer);
+  _edtCueTimer = setTimeout(edtSubCuesFetch, 300);
+}
+
+async function edtSubCuesFetch() {
+  const c = edtActive();
+  const ov = $('edt-sub-overlay');
+  if (!c || !c.id || !EDT.sid || !ov) { _edtCueData = null; return; }
+  const sig = [c.id, EDT.format, EDT.subs, JSON.stringify(edtSubOptsCollect()),
+               EDT.styleId, EDT.customStyleId].join('|');
+  if (_edtCueData && _edtCueData.sig === sig) return;
+  const seq = ++_edtCueSeq;
+  try {
+    // Style di-resolve sama seperti preview-video -> cue = persis style render.
+    const pvStyleId = await edtResolveStyleId().catch(() => null);
+    if (seq !== _edtCueSeq) return;
+    const r = await api(`/clips/${c.id}/sub-cues`, {
+      method: 'POST',
+      body: {
+        format: EDT.format,
+        caption_style_id: pvStyleId || EDT.customStyleId || EDT.styleId,
+        timestamp: 0, seconds: edtClipDurS(c),
+      },
+    });
+    if (seq !== _edtCueSeq) return;
+    _edtCueData = { sig, cid: c.id, r };
+    _cueIdx = -1; _cueActive = -1;
+    edtSubOverlayEnsure();
+  } catch { /* overlay kosong — preview video tetap berfungsi */ }
+}
+
+function edtSubOverlayEnsure() {
+  if (_cueRAF) return;
+  const tick = () => { try { edtSubOverlayTick(); } catch { /* abaikan */ } _cueRAF = requestAnimationFrame(tick); };
+  _cueRAF = requestAnimationFrame(tick);
+}
+
+function edtSubOverlayTick() {
+  const ov = $('edt-sub-overlay'), v = $('edt-video');
+  if (!ov || !v) return;
+  const d = _edtCueData && _edtCueData.r;
+  const cur = edtActive();
+  const isPv = !!(v.src && v.src.includes('preview-media'));
+  const show = !!(d && d.cues && d.cues.length && isPv && EDT.subs !== false &&
+                 cur && _edtCueData.cid === cur.id);
+  if (!show) {
+    if (_cueIdx !== -2) { ov.innerHTML = ''; ov.classList.add('hidden'); _cueIdx = -2; _cueActive = -1; _cueSpans = []; }
+    return;
+  }
+  ov.classList.remove('hidden');
+  const t = v.currentTime || 0;
+  const cues = d.cues;
+  let ci = -1;
+  for (let i = 0; i < cues.length; i++) {
+    if (t >= cues[i].s && t < cues[i].e) { ci = i; break; }
+    if (cues[i].s > t) break;
+  }
+  if (ci < 0) {
+    if (_cueIdx !== -2) { ov.innerHTML = ''; _cueIdx = -2; _cueActive = -1; _cueSpans = []; }
+    return;
+  }
+  if (ci !== _cueIdx) { edtSubOverlayBuild(ov, d, cues[ci]); _cueIdx = ci; }
+  const ws = cues[ci].words;
+  let ai = -1;
+  for (let i = 0; i < ws.length; i++) { if (t >= ws[i].s) ai = i; else break; }
+  if (ai === _cueActive) return;
+  _cueActive = ai;
+  for (let i = 0; i < _cueSpans.length; i++) _cueSpans[i].classList.toggle('act', i === ai);
+}
+
+function edtSubOverlayBuild(ov, d, cue) {
+  const st = d.style || {};
+  const frame = $('edt-frame');
+  const fh = Math.max(1, (frame && frame.clientHeight) || 300);
+  // font_frac = fontSize/tinggi-kanvas (sama dgn fontsize/PlayResY di ASS)
+  const fs = Math.max(4, Math.round((d.font_frac || 0) * fh));
+  const ds = Math.max(1, st.font_size || fs);
+  ensureFont(st.font_family);
+  const eff = {
+    color: st.color, outline_color: st.outline_color, outline_px: st.outline_px,
+    bold: st.bold, uppercase: st.uppercase,
+    box: (st.box && st.allow_box) ? 1 : 0,
+  };
+  const cueEl = el('div', { class: `esp-cue ${ESP_ANIM[st.template] || ''}` });
+  cueEl.style.top = `${Math.round((cue.y ?? (st.position_y ?? 0.7)) * 100)}%`;
+  const hlOn = !$('edt-sub-hl') || $('edt-sub-hl').checked;
+  cueEl.style.setProperty('--esp-hi', hlOn ? (st.highlight_color || '#FFD34D') : (st.color || '#FFFFFF'));
+  cueEl.style.setProperty('--esp-emp', st.emphasis_color || '#FFD500');
+  Object.assign(cueEl.style, edtSubTextMetrics(fs, eff, st.letter_spacing || 0,
+    st.font_family || 'Poppins', ds));
+  const gpx = Math.max(0, Math.min(40, +st.glow_px || 0));
+  if (st.glow_color && /^#[0-9a-fA-F]{6}$/.test(st.glow_color) && gpx > 0) {
+    const g = Math.max(1, Math.round(gpx * fs / ds));
+    cueEl.style.textShadow = `0 0 ${g}px ${st.glow_color}, 0 0 ${Math.round(g * 1.8)}px ${st.glow_color}`;
+  }
+  const spans = [];
+  cue.words.forEach((w, i) => {
+    if (i) cueEl.append(' ');
+    const sp = el('span', { class: `esp-w${w.emph ? ' emp' : ''}` }, w.t);
+    spans.push(sp);
+    cueEl.append(sp);
+  });
+  ov.replaceChildren(cueEl);
+  _cueSpans = spans;
+  _cueActive = -1;
+}
+
 // Tiru caption_style_for backend: format viral memaksa look untuk preset
 // bawaan (putih/outline tipis/posisi tetap); style kustom & Impact/Pill verbatim.
 function edtCapEff(st, fmt) {
@@ -4044,6 +4167,7 @@ function edtSubPreview() {
   Object.assign(sample.style, edtSubTextMetrics(fs, eff, lspEff, f, eff._forcedSize || s));
   sample.style.top = `${Math.round((eff.position_y ?? 0.7) * 100)}%`;
   box.replaceChildren(sample);
+  edtSubCuesSchedule();
 }
 
 // SATU-SATUNYA kalkulasi metrik teks subtitle — fontSize, lineHeight,

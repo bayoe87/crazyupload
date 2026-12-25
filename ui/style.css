@@ -3762,6 +3762,34 @@ html[data-theme="crimson"] #create-presets .nm, html[data-theme="crimson"] #ed-p
   position: absolute; inset: 0; width: 100%; height: 100%;
   object-fit: cover; background: #000; z-index: 1;
 }
+/* Overlay subtitle live (HTML/CSS) di atas preview video — sinkron dgn
+   currentTime memakai cue word-level dari backend, tanpa render FFmpeg. */
+#edt-sub-overlay {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  overflow: hidden;
+}
+#edt-sub-overlay .esp-cue {
+  position: absolute; left: 50%; top: 70%; transform: translate(-50%, -50%);
+  max-width: 84%; text-align: center; line-height: 1.25; white-space: pre-line;
+  will-change: transform, opacity;
+}
+#edt-sub-overlay .esp-w { display: inline-block; }
+#edt-sub-overlay .esp-w.act { color: var(--esp-hi, #FFD34D); }
+#edt-sub-overlay .esp-w.emp { color: var(--esp-emp, #FFD500); }
+#edt-sub-overlay .esp-w.act.emp { color: var(--esp-emp, #FFD500); }
+/* Animasi masuk per cue — mirroring template ASS (fade/rise/slide/pop/expand/bounce) */
+#edt-sub-overlay .esp-cue.a-fade { animation: espFade .18s ease-out both; }
+#edt-sub-overlay .esp-cue.a-rise { animation: espRise .26s cubic-bezier(.22,.9,.3,1.2) both; }
+#edt-sub-overlay .esp-cue.a-slide { animation: espSlide .26s cubic-bezier(.22,.9,.3,1.1) both; }
+#edt-sub-overlay .esp-cue.a-pop { animation: espPop .30s cubic-bezier(.34,1.56,.64,1) both; }
+#edt-sub-overlay .esp-cue.a-expand { animation: espExpand .26s ease-out both; }
+#edt-sub-overlay .esp-cue.a-bounce { animation: espBounce .34s cubic-bezier(.34,1.56,.64,1) both; }
+@keyframes espFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes espRise { from { opacity: 0; transform: translate(-50%, -30%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes espSlide { from { opacity: 0; transform: translate(calc(-50% - 18px), -50%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+@keyframes espPop { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.82); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes espExpand { from { opacity: 0; transform: translate(-50%, -50%) scale(.94); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes espBounce { 0% { opacity: 0; transform: translate(-50%, -50%) translateY(14px) scale(.9); } 60% { opacity: 1; transform: translate(-50%, -50%) translateY(-4px) scale(1.03); } 100% { opacity: 1; transform: translate(-50%, -50%) translateY(0) scale(1); } }
 .edt-capture-btn {
   position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%);
   z-index: 6; padding: 6px 14px; font-size: 11px; font-weight: 700;

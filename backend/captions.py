@@ -593,3 +593,77 @@ def caption_font_px(words, segments, width, height, style=None, overrides=None):
             if shrink < gmin:
                 gmin = shrink
     return size * gmin / 100
+
+
+def caption_cues(words, segments, width, height, style=None, overrides=None):
+    """Cue subtitle terstruktur untuk overlay HTML preview (bukan ASS).
+
+    Menghasilkan grup kata yang SAMA dengan build_ass — timing lokal per kata,
+    teks final (uppercase/strip_punct), flag emphasis — sehingga overlay
+    browser menampilkan highlight kata aktif yang sinkron dengan hasil render.
+    Waktu bersifat lokal terhadap awal klip/preview (detik).
+    Return: {"cues": [{"s","e","y","words":[{"t","s","e","emph"}]}]}
+    """
+    st = {**DEFAULT_STYLE, **(style or {})}
+    overrides = overrides or {}
+    scale = height / 1920
+    if width > height:  # landscape: caption relatif ke tinggi lebih kecil
+        scale = height / 1080 * 0.75
+    size = max(18, round(st["font_size"] * scale))
+    limit = width * 0.84
+    max_lines = 3 if size >= 45 else 2
+    cpl = min(32, max(10, int(limit / max(1.0, size * 0.55))))
+    max_chars = max(16, min(64, cpl * max_lines))
+    max_w, max_chars = chunk_limits(st, max_chars)
+    strip_p = bool(st.get("strip_punct"))
+    up = bool(st.get("uppercase"))
+    emph_words = {w.strip().lower() for w in (st.get("emphasis_words") or "").split(",") if w.strip()}
+    y = float(st.get("position_y") or 0.7)
+
+    def wtxt(t):
+        if strip_p:
+            t = re.sub(r"[^\w\s']", "", t)
+        return clean(t.upper() if up else t)
+
+    def is_emph(txt):
+        return bool(emph_words) and re.sub(r"^[^\w]+|[^\w]+$", "", txt.lower()) in emph_words
+
+    cues = []
+    prev_end = 0.0
+    offset = 0.0
+    for seg_s, seg_e in segments or []:
+        seg_dur = max(0.0, seg_e - seg_s)
+        sel = []
+        for idx, w in enumerate(words):
+            if w["e"] <= seg_s or w["s"] >= seg_e:
+                continue
+            t = overrides.get(str(idx), w["t"])
+            if not t.strip():
+                continue
+            sel.append({"t": t.strip(),
+                        "s": offset + (max(w["s"], seg_s) - seg_s),
+                        "e": offset + (min(w["e"], seg_e) - seg_s)})
+        groups = group_words(sel, max_w, max_chars)
+        seg_end_out = offset + seg_dur
+        for gi, g in enumerate(groups):
+            g_end = g[-1]["e"]
+            nxt_start = groups[gi + 1][0]["s"] if gi + 1 < len(groups) else seg_end_out
+            hold = min(nxt_start, g_end + 0.4, seg_end_out)
+            s0 = max(g[0]["s"], prev_end)
+            if hold <= s0:
+                continue
+            ws = []
+            for wi, w in enumerate(g):
+                e = g[wi + 1]["s"] if wi + 1 < len(g) else hold
+                txt = wtxt(w["t"])
+                if not txt:
+                    continue
+                ws.append({"t": txt, "s": round(w["s"], 3),
+                           "e": round(min(e, hold), 3),
+                           "emph": 1 if is_emph(txt) else 0})
+            if ws:
+                cues.append({"s": round(s0, 3), "e": round(hold, 3), "y": round(y, 4), "words": ws})
+                prev_end = hold
+        offset = seg_end_out
+    cues.sort(key=lambda c: c["s"])
+    return {"cues": cues}
