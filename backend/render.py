@@ -774,7 +774,8 @@ _FX_VALID = {"normal", "box", "lines_tb", "hollow", "brackets", "corner", "dash"
              "yellow_box", "tiltbox", "brackets_bold", "search", "left_bracket",
              "subbar", "twotone", "lowerthird", "corners", "block_lines",
              "vblock", "hotred", "komedi", "cleanshadow", "splitaccent", "newsticker",
-             "hormozi", "tiktokpink", "cyberneon", "darkpill", "goldpill"}
+             "hormozi", "tiktokpink", "cyberneon", "darkpill", "goldpill",
+             "vkom1", "vkom2", "vpop"}
 
 # aksen tetap gaya CapCut untuk bingkai blok
 _ACC_YELLOW = "&H0015CCFA"   # #FACC15 (ASS BGR)
@@ -1195,6 +1196,39 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
         for l in lines:
             items.append(solid(l, x, int(cy), f"&\\bord0&\\shad0&\\1c{col}&"))
             cy += lh
+        return items
+
+    if fx in ("vkom1", "vkom2", "vpop"):
+        # Viral 3-baris: 1-2 kata hook (1.35x) + 2 baris sisa seimbang, lh ~0.95
+        words = txt.split()
+        n1 = 2 if len(words) >= 6 else 1
+        rest = words[n1:]
+        n2 = (len(rest) + 1) // 2
+        g = [" ".join(words[:n1]), " ".join(rest[:n2]), " ".join(rest[n2:])]
+        if fx == "vkom1":
+            cols = ["&H002B2BFF", _ACC_WHITE, "&H0000E6FF"]
+            szs = [int(fs * 1.35), fs, fs]
+        elif fx == "vkom2":
+            cols = ["&H002B2BFF", "&H0000E6FF", _ACC_WHITE]
+            szs = [int(fs * 1.35), fs, fs]
+        else:
+            cols = ["&H0000E6FF", _ACC_WHITE, "&H002B2BFF"]
+            szs = [int(fs * 1.35), fs, int(fs * 1.1)]
+        bw = max(8, int(11 * s))
+        adv = [int(z * 0.95) for z in szs]
+        yy = y - sum(adv) / 2
+        items = []
+        for i, t in enumerate(g):
+            cy_i = int(yy + adv[i] / 2)
+            yy += adv[i]
+            if not t:
+                continue
+            tg = f"&\\fs{szs[i]}&\\bord{bw}&\\shad0&\\1c{cols[i]}&"
+            if fx == "vkom1" and i == 0:
+                items.append(solid(t, x, int(cy_i + szs[i] * 0.07),
+                                  "&\\bord0&\\shad0&\\1c&H00000000&\\1a&H80&"))
+                tg += "&\\i1&"
+            items.append(solid(t, x, cy_i, tg))
         return items
 
     if fx == "box":

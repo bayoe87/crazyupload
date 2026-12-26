@@ -4618,6 +4618,32 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
     rrect(cx, cy, bw, bh, bh * 0.5, fx === 'goldpill' ? 'rgba(16,16,20,.82)' : 'rgba(0,0,0,.68)');
     const ys = stackY(lines, cy);
     lines.forEach((l, i) => line(l, cx, ys[i], { fill: fx === 'goldpill' ? '#FFB800' : W_, stroke: null, wt: 900 }));
+  } else if (fx === 'vkom1' || fx === 'vkom2' || fx === 'vpop') {
+    // Viral 3-baris: 1-2 kata hook (1.35x) + 2 baris sisa seimbang, lh ~0.95
+    const words = lines.join(' ').split(/\s+/).filter(Boolean);
+    const n1 = words.length >= 6 ? 2 : 1;
+    const rest = words.slice(n1);
+    const n2 = Math.ceil(rest.length / 2);
+    const grp = [words.slice(0, n1).join(' '), rest.slice(0, n2).join(' '), rest.slice(n2).join(' ')]
+      .filter(Boolean);
+    const conf = {
+      vkom1: { c: ['#FF2B2B', '#FFFFFF', '#FFE600'], sz: [fs * 1.35, fs, fs], it1: true, sh1: true },
+      vkom2: { c: ['#FF2B2B', '#FFE600', '#FFFFFF'], sz: [fs * 1.35, fs, fs] },
+      vpop:  { c: ['#FFE600', '#FFFFFF', '#FF2B2B'], sz: [fs * 1.35, fs, fs * 1.1] },
+    }[fx];
+    const adv = conf.sz.map((z) => z * 0.95);
+    const total = adv.reduce((a, b) => a + b, 0);
+    let yy = cy - total / 2;
+    grp.forEach((g, i) => {
+      const sz = conf.sz[i], yC = yy + adv[i] / 2;
+      yy += adv[i];
+      if (conf.sh1 && i === 0) {
+        setF(sz, conf.it1, 900);
+        ctx.fillStyle = 'rgba(0,0,0,.55)';
+        ctx.fillText(g, cx, yC + sz * 0.07);
+      }
+      line(g, cx, yC, { sz, fill: conf.c[i], stroke: K_, lw: Math.max(8, fs * 0.2), wt: 900, it: i === 0 && conf.it1 });
+    });
   } else if (fx === 'box') {
     const ys = stackY(lines, cy);
     lines.forEach((l, i) => line(l, cx, ys[i]));
@@ -6442,6 +6468,9 @@ const UNI_FX = [
   ['cyberneon', 'Cyber Neon', '<span class="tf tf-cyberneon"><span class="tf-l">AJE G</span></span>'],
   ['darkpill', 'Dark Pill', '<span class="tf tf-darkpill"><span class="tf-l">AJE G</span></span>'],
   ['goldpill', 'Gold Pill', '<span class="tf tf-goldpill"><span class="tf-l">AJE G</span></span>'],
+  ['vkom1', 'Viral Komedi MPK', '<span class="tf tf-vkom1"><span class="tf-a"><span class="tf-l">KAYA</span></span><span class="tf-b"><span class="tf-l">VIA</span></span><span class="tf-c"><span class="tf-l">VIRAL</span></span></span>'],
+  ['vkom2', 'Viral Komedi MKP', '<span class="tf tf-vkom2"><span class="tf-a"><span class="tf-l">KAYA</span></span><span class="tf-b"><span class="tf-l">VIA</span></span><span class="tf-c"><span class="tf-l">VIRAL</span></span></span>'],
+  ['vpop', 'Viral Pop KPM', '<span class="tf tf-vpop"><span class="tf-a"><span class="tf-l">KAYA</span></span><span class="tf-b"><span class="tf-l">VIA</span></span><span class="tf-c"><span class="tf-l">VIRAL</span></span></span>'],
 ];
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
@@ -6616,12 +6645,27 @@ function _tfSplit2(text) {
 
 // Gaya 2-baris: hollow, yellow_box, twotone, lowerthird (sama dengan backend)
 const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird', 'splitaccent', 'hormozi', 'tiktokpink']);
+// Gaya 3-baris viral: baris1 = 1-2 kata hook, sisa seimbang ke baris 2-3
+const TF_THREE = new Set(['vkom1', 'vkom2', 'vpop']);
+function _tfSplit3(text) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  if (words.length < 3) return [text || '', '', ''];
+  const n1 = words.length >= 6 ? 2 : 1;
+  const rest = words.slice(n1);
+  const n2 = Math.ceil(rest.length / 2);
+  return [words.slice(0, n1).join(' '), rest.slice(0, n2).join(' '), rest.slice(n2).join(' ')];
+}
 
 function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
   frame = frame || 'normal';
   const L = (t) => `<span class="tf-l">${_escHtml(t)}</span>`;
   let inner;
-  if (TF_TWO.has(frame)) {
+  if (TF_THREE.has(frame)) {
+    const [a, b, c] = _tfSplit3(text);
+    inner = `<span class="tf-a">${_tfWrap(a, fsPx, maxWPx).map(L).join('')}</span>`
+      + `<span class="tf-b">${_tfWrap(b, fsPx, maxWPx).map(L).join('')}</span>`
+      + (c ? `<span class="tf-c">${_tfWrap(c, fsPx, maxWPx).map(L).join('')}</span>` : '');
+  } else if (TF_TWO.has(frame)) {
     const [a, b] = _tfSplit2(text);
     inner = `<span class="tf-a">${_tfWrap(a, fsPx, maxWPx).map(L).join('')}</span>`;
     if (b) inner += `<span class="tf-b">${_tfWrap(b, fsPx, maxWPx).map(L).join('')}</span>`;

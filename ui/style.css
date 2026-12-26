@@ -2639,7 +2639,7 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 /* ---- bingkai tipografi (.tf) — semua ukuran dalam em agar ikut font-size ---- */
 .tf { --tf-deco: #fff; display: inline-block; position: relative; line-height: 1.05; }
 .tf-light { --tf-deco: #111; }
-.tf-l, .tf-a, .tf-b { display: block; }
+.tf-l, .tf-a, .tf-b, .tf-c { display: block; }
 
 .tf-box { border: .035em solid var(--tf-deco); padding: .12em .32em; }
 .tf-lines_tb {
@@ -2804,6 +2804,26 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
   background: rgba(16,16,20,.82); color: #FFB800; font-weight: 900;
   padding: .18em .8em; border-radius: 99em;
 }
+
+/* ---- preset viral 3-baris ---- */
+.tf-vkom1, .tf-vkom2, .tf-vpop { font-weight: 900; line-height: .95; }
+.tf-vkom1 .tf-a, .tf-vkom2 .tf-a, .tf-vpop .tf-a {
+  font-size: 1.35em; -webkit-text-stroke: .06em #000;
+  paint-order: stroke fill;
+}
+.tf-vkom1 .tf-b, .tf-vkom2 .tf-b, .tf-vpop .tf-b,
+.tf-vkom1 .tf-c, .tf-vkom2 .tf-c, .tf-vpop .tf-c {
+  -webkit-text-stroke: .055em #000; paint-order: stroke fill;
+}
+.tf-vkom1 .tf-a { color: #FF2B2B; font-style: italic; text-shadow: 0 .07em 0 rgba(0,0,0,.6); }
+.tf-vkom1 .tf-b { color: #fff; }
+.tf-vkom1 .tf-c { color: #FFE600; }
+.tf-vkom2 .tf-a { color: #FF2B2B; }
+.tf-vkom2 .tf-b { color: #FFE600; }
+.tf-vkom2 .tf-c { color: #fff; }
+.tf-vpop .tf-a { color: #FFE600; }
+.tf-vpop .tf-b { color: #fff; }
+.tf-vpop .tf-c { color: #FF2B2B; font-size: 1.1em; }
 
 /* ---------- mode Gaming: split facecam atas + gameplay bawah ---------- */
 #vf-game {
