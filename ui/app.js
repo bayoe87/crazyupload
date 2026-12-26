@@ -74,6 +74,7 @@ function pickBrowserFile(accept) {
 }
 
 function pickBrowserFiles(accept) {
+  if (IS_APK && window.__apkPick) return window.__apkPick(accept);
   return new Promise((resolve) => {
     const input = el('input', { type: 'file', accept, multiple: true });
     input.onchange = () => resolve(Array.from(input.files || []));
@@ -83,6 +84,7 @@ function pickBrowserFiles(accept) {
 }
 
 async function uploadFile(kind, file, options) {
+  if (IS_APK && window.__apkUpload) return window.__apkUpload(kind, file, options);
   const headers = { 'X-Klipku-Token': B.token };
   if (options) headers['X-Klipku-Session'] = encodeURIComponent(JSON.stringify(options));
   const res = await fetch(`${B.url}/web-upload/${kind}?filename=${encodeURIComponent(file.name)}`, {
