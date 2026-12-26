@@ -1,0 +1,8 @@
+{
+  "appId": "com.crazyupload.app",
+  "appName": "Crazy Upload",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

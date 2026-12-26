@@ -1,6 +1,14 @@
 // Crazy Upload UI (tanpa framework).
 const $ = (id) => document.getElementById(id);
 const isWeb = !window.klipku;
+// Mode APK Android (Capacitor): backend FastAPI tidak ada — API dirutekan
+// ke shim lokal window.__apkApi, dan fitur jadwal/auto-upload disembunyikan.
+const IS_APK = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+if (IS_APK) {
+  document.querySelector('.nav[data-view="schedule"]')?.remove();
+  document.querySelector('#st-tabs .tab-btn[data-sttab="social"]')?.remove();
+  document.querySelector('[data-stpane="social"]')?.remove();
+}
 const K = window.klipku || {
   backendInfo: async () => {
     const res = await fetch('/web-info');
@@ -44,6 +52,10 @@ const RUNNING = ['queued', 'fetch', 'transcribe', 'detect', 'fetch_clips', 'rend
 // ---------- util ----------
 
 async function api(path, { method = 'GET', body } = {}) {
+  if (IS_APK) {
+    if (!window.__apkApi) throw new Error('Mesin lokal APK belum siap.');
+    return window.__apkApi(path, { method, body });
+  }
   const res = await fetch(B.url + path, {
     method,
     headers: { 'X-Klipku-Token': B.token, ...(body ? { 'Content-Type': 'application/json' } : {}) },
@@ -53,7 +65,9 @@ async function api(path, { method = 'GET', body } = {}) {
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : `HTTP ${res.status}`);
   return data;
 }
-const media = (path) => `${B.url}${path}${path.includes('?') ? '&' : '?'}t=${B.token}`;
+const media = (path) => IS_APK
+  ? (window.__apkMedia ? window.__apkMedia(path) : path)
+  : `${B.url}${path}${path.includes('?') ? '&' : '?'}t=${B.token}`;
 
 function pickBrowserFile(accept) {
   return pickBrowserFiles(accept).then((f) => f[0] || null);
@@ -160,7 +174,7 @@ function show(view) {
     clearInterval(HIST_TIMER); HIST_TIMER = null;
   }
   if (view === 'edit') { renderEditStrip(); edtControlsSync(); edtMaybeRestore(); }
-  if (view === 'schedule') loadSchedule();
+  if (view === 'schedule') { if (IS_APK) return show('create'); loadSchedule(); }
   if (view === 'settings') loadSettings();
   if (view === 'create') refreshRunNote();
   if (view === 'process') { loadProcess(); clearInterval(PROC_TIMER); PROC_TIMER = setInterval(loadProcess, 3000); }
@@ -10094,6 +10108,15 @@ async function init() {
   if (isWeb) {
     document.querySelectorAll('.desktop-only').forEach((node) => node.classList.add('hidden'));
     $('web-keys-note').classList.remove('hidden');
+  }
+  if (IS_APK) {
+    B = { url: '', token: '' };
+    APP_VERSION = 'APK';
+    $('ver').textContent = 'Android';
+    loadStyles(); loadRecentLinks(); loadUniversal(); loadOutdir();
+    updateMoreSummary(); pollActive(); checkWelcome();
+    window.__apkBoot?.();
+    return;
   }
   try { B = await K.backendInfo(); } catch (e) { toast(e.message, true); return; }
   if (!B) { toast('Mesin app gagal start. Tutup lalu buka lagi Crazy Upload.', true); return; }

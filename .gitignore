@@ -12,3 +12,12 @@ _frame_*.png
 .env
 *.env
 !*.env.example
+
+# Mobile APK (Capacitor)
+mobile/node_modules/
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/local.properties
+mobile/www/
+mobile/android/app/src/main/assets/public/
