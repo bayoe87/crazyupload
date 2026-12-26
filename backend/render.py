@@ -682,12 +682,14 @@ def _uni_brand_items(opts, clip, W, H, sx, sy, box, bg=None, vbottom=None):
             usz = 0
         tsize = (max(20, min(260, int(round(usz * sy)))) if usz
                  else min(162, int(round(box["box_h"] * 0.72))))
-        # auto-fit: perkecil font agar teks tidak keluar kotak putih (±2 baris)
+        # auto-fit: perkecil font hingga baris terlebar muat dengan margin
+        # aman (60px kiri-kanan @1080) dan tinggi kotak tidak terlampaui
         bw_box = box.get("box_w") or W
+        max_tw = max(40, bw_box - int(120 * s))
         while tsize > 20:
-            est = len(box["title"]) * tsize * 0.52
-            lines = max(1, -(-est // max(1, bw_box * 0.9)))
-            if est / max(1, lines) <= bw_box * 0.9 and lines * tsize * 1.15 <= box["box_h"]:
+            tl = _title_lines(box["title"], tsize, max_tw)
+            widest = max(_est_w(l, tsize) for l in tl)
+            if widest <= max_tw and len(tl) * tsize * 1.15 <= box["box_h"]:
                 break
             tsize = int(tsize * 0.9)
         fx = opts.get("fx")
@@ -755,10 +757,23 @@ def _badge_style(badge: str, ltr: str, s: float):
 
 
 def _wrap_text(text: str, fs: int, max_w: float) -> list[str]:
-    """Pecah teks menjadi baris agar muat dalam max_w piksel (estimasi 0.52em/karakter)."""
+    """Pecah teks menjadi baris agar muat dalam max_w piksel (estimasi 0.52em/karakter).
+    Kata yang lebih panjang dari max_w dipecah per karakter agar tidak pernah
+    meluber keluar frame."""
     words = (text or "").split()
+    cpl = max(4, int(max_w / max(1.0, fs * 0.52)))
     lines, cur = [], ""
     for w in words:
+        if len(w) > cpl:  # kata raksasa -> potong per ~cpl karakter
+            for i in range(0, len(w), cpl):
+                part = w[i:i + cpl]
+                t = f"{cur} {part}".strip()
+                if cur and len(t) * fs * 0.52 > max_w:
+                    lines.append(cur)
+                    cur = part
+                else:
+                    cur = t
+            continue
         t = f"{cur} {w}".strip()
         if cur and len(t) * fs * 0.52 > max_w:
             lines.append(cur)
@@ -1626,7 +1641,12 @@ def _viral_brand_items(opts, clip, W, H, mode="std", bg=None):
         else:
             ty, bw_d = 140, 960                   # tengah atas, posisi bekas kredit (face916)
         bw = bw_d * sx
-        while tsize > 40 and len(hook) * tsize * 0.55 > bw * 1.6:
+        max_tw = max(40, bw - int(120 * s))
+        while tsize > 40:
+            tl = _title_lines(hook.upper(), tsize, max_tw)
+            widest = max(_est_w(l, tsize) for l in tl)
+            if widest <= max_tw and len(tl) <= 4:
+                break
             tsize = int(tsize * 0.9)
         base = {"text": hook.upper(), "x": W // 2, "y": int(ty * sy), "an": 5,
                 "style": "BrandTitle",

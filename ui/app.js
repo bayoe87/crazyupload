@@ -2723,7 +2723,7 @@ const EDT = {
   thPos: { top: { x: 0, y: 0 }, bottom: { x: 0, y: 0 } },
   titlePos: { x: 0, y: 0 },
   genTitle: null, titleHistory: [], titleOn: true, titleFx: 'normal', titleAnim: 'normal',
-  titleFont: '',
+  titleFont: '', titleSize: 90,
   ccStyles: [], ccLoaded: false,
   faceCands: [], facesKey: '', facesSid: null, facesDone: false,
   channels: { youtube: '', facebook: '', instagram: '', tiktok: '' },
@@ -3430,6 +3430,17 @@ function edtFontSelectSync() {
     edtPreviewSync();
     scheduleEditSave();
   }); }
+{ const ts = $('edt-title-size');
+  if (ts) {
+    ts.value = String(EDT.titleSize || 90);
+    const tv0 = $('edt-title-size-val'); if (tv0) tv0.textContent = ts.value;
+    ts.addEventListener('input', () => {
+      EDT.titleSize = Math.max(40, Math.min(140, +ts.value || 90));
+      const tv = $('edt-title-size-val'); if (tv) tv.textContent = ts.value;
+      edtThDraw();
+      scheduleEditSave();
+    });
+  } }
 function edtFxSync() {
   const grid = $('edt-fx-grid');
   const cc = $('edt-cc-grid');
@@ -4872,23 +4883,34 @@ function edtThDraw(cv) {
   const tdx = tp.x / 100 * W, tdy = tp.y / 100 * H;
   const title = EDT.titleOn === false ? '' : edtThTitle();
   if (title) {
-    ensureFont('Poppins');
+    const ffam = (EDT.titleFont || 'Poppins').replace(/["\\]/g, '');
+    if (EDT.titleFont) ensureFont(EDT.titleFont); else ensureFont('Poppins');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const maxW = W * 0.9;
+    // lebar maksimum = kanvas - 120px (margin aman 60px kiri & kanan)
+    const maxW = W - 120;
     const words = title.toUpperCase().split(/\s+/).filter(Boolean);
-    let size = Math.min(H * 0.055, 64), lines = [];
-    for (; size >= 18; size -= 2) {
-      ctx.font = `800 ${size}px "Poppins", sans-serif`;
-      lines = [];
-      let cur = '';
+    // slider Ukuran Judul 40-140 = px pada kanvas referensi 1920px tinggi
+    let size = Math.max(16, Math.round(((EDT.titleSize || 90) * H) / 1920));
+    let lines = [];
+    const wrapAt = (sz) => {
+      ctx.font = `800 ${sz}px "${ffam}", sans-serif`;
+      const ls = [];
+      let cur = '', mw = 0;
       for (const w of words) {
         const t = cur ? `${cur} ${w}` : w;
         if (!cur || ctx.measureText(t).width <= maxW) cur = t;
-        else { lines.push(cur); cur = w; }
+        else { ls.push(cur); cur = w; }
       }
-      if (cur) lines.push(cur);
-      if (lines.length <= 3 || size <= 20) break;
+      if (cur) ls.push(cur);
+      ls.forEach((l) => { mw = Math.max(mw, ctx.measureText(l).width); });
+      return { ls, mw };
+    };
+    // auto-fit: perkecil proporsional sampai baris terlebar + tebal stroke muat
+    for (; size >= 16; size = Math.max(16, Math.round(size * 0.92))) {
+      const r = wrapAt(size);
+      lines = r.ls;
+      if ((r.mw + size * 0.2 <= maxW && r.ls.length <= 4) || size <= 16) break;
     }
     edtThTitleFx(ctx, lines, size, W / 2 + tdx, seam + tdy, EDT.titleFx);
   }
@@ -5393,6 +5415,7 @@ function edtCollectState() {
     title_fx: EDT.titleFx || 'normal',
     title_anim: EDT.titleAnim || 'normal',
     title_font: EDT.titleFont || '',
+    title_size: EDT.titleSize || 90,
     th: {
       top: edtSerializeFace(EDT.th.top),
       bottom: edtSerializeFace(EDT.th.bottom),
@@ -5496,6 +5519,11 @@ async function edtMaybeRestore() {
     if (d.title_fx) EDT.titleFx = d.title_fx;
     if (d.title_anim) EDT.titleAnim = d.title_anim;
     if (typeof d.title_font === 'string') EDT.titleFont = d.title_font;
+    if (d.title_size != null) {
+      EDT.titleSize = Math.max(40, Math.min(140, +d.title_size || 90));
+      const ts = $('edt-title-size');
+      if (ts) { ts.value = String(EDT.titleSize); const tv = $('edt-title-size-val'); if (tv) tv.textContent = ts.value; }
+    }
     if (d.style_id) EDT.styleId = d.style_id;
     if (d.custom_style_id) EDT.customStyleId = d.custom_style_id;
     if (d.uni_tpl) EDT.uniTpl = d.uni_tpl;

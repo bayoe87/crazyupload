@@ -27,7 +27,7 @@ from config import COOKIES_FILE, DATA, DEFAULT_OUTPUT, FFMPEG
 from detect import detect, local_fallback
 from fetch import download, download_audio, download_section, probe_url, safe_name
 from proc import Cancelled, Job, probe, replace_file
-from render import clip_segments, render_clip
+from render import _FX_VALID, clip_segments, render_clip
 import styles
 from tracking import analyze
 from transcribe import transcribe_groq
@@ -363,10 +363,7 @@ def create_session(params: dict) -> dict:
     # Template Universal: frame 9:16 + logo kreator + nama channel medsos
     if params.get("uni_template"):
         title_style["uni_template"] = str(params["uni_template"])[:120]
-    if params.get("title_fx") in ("normal", "box", "lines_tb", "hollow", "brackets",
-                                  "corner", "dash", "yellow_box", "tiltbox",
-                                  "brackets_bold", "search", "left_bracket", "subbar",
-                                  "twotone", "lowerthird", "corners", "block_lines"):
+    if params.get("title_fx") in _FX_VALID:
         title_style["fx"] = str(params["title_fx"])
     if params.get("creator_logo"):
         lp = str(params["creator_logo"]).strip()
