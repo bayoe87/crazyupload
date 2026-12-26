@@ -6288,6 +6288,7 @@ async function loadStyles() {
     ensureFont('Poppins ExtraBold');
     if ($('th-font')) thFillFonts();
     fillFontSelects();
+    enhanceFontSelects();
     if (!createStyleId || !STYLES.some((x) => x.id === createStyleId)) createStyleId = r.default;
     renderCreatePresets();
   } catch { /* belum siap */ }
@@ -6306,6 +6307,97 @@ function fillFontSelects() {
     sel.value = cur;
   });
 }
+
+// ---------- dropdown font kustom: tiap item dirender dengan font-nya ----------
+// <select>/<option> native mengabaikan font-family per item, jadi font
+// diganti div button + panel scrollable. <select> asli disembunyikan dan
+// tetap jadi sumber kebenaran nilai — semua listener .value/'change' lama
+// tetap berfungsi karena kita dispatch event yang sama.
+const _fdd = new Map(); // select -> {sel,wrap,btn,btnT,panel,filter,list,last}
+
+function _fddSync(dd) {
+  const sel = dd.sel;
+  const cur = sel.value;
+  const opt = sel.options[sel.selectedIndex];
+  dd.btnT.textContent = cur || (opt ? opt.text : '');
+  dd.btnT.style.fontFamily = cur ? `"${cur}", sans-serif` : '';
+  dd.last = cur;
+}
+function _fddClose(dd) { dd.panel.classList.add('hidden'); }
+function _fddCloseAll() { _fdd.forEach(_fddClose); }
+function _fddRebuild(dd, q) {
+  const sel = dd.sel;
+  dd.list.innerHTML = '';
+  q = (q || '').toLowerCase();
+  [...sel.options].forEach((opt) => {
+    if (q && !(opt.text || '').toLowerCase().includes(q)) return;
+    const on = opt.value === sel.value;
+    const nm = el('span', { class: 'fdd-name' }, opt.text || '—');
+    if (opt.value) { nm.style.fontFamily = `"${opt.value}", sans-serif`; ensureFont(opt.value); }
+    const it = el('div', { class: 'fdd-item' + (on ? ' on' : ''), role: 'option' },
+      el('span', { class: 'fdd-check' }, on ? '✓' : ''), nm);
+    it.onclick = () => {
+      if (sel.value !== opt.value) {
+        sel.value = opt.value;
+        sel.dispatchEvent(new Event('input', { bubbles: true }));
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      _fddSync(dd);
+      _fddClose(dd);
+      if (opt.value) ensureFont(opt.value);
+    };
+    dd.list.append(it);
+  });
+  if (!dd.list.children.length) dd.list.append(el('div', { class: 'fdd-empty' }, 'Tidak ada font'));
+}
+function _fddOpen(dd) {
+  dd.filter.value = '';
+  _fddRebuild(dd, '');
+  const r = dd.btn.getBoundingClientRect();
+  dd.panel.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 250)) + 'px';
+  dd.panel.style.top = (r.bottom + 4) + 'px';
+  dd.panel.style.width = Math.max(r.width, 230) + 'px';
+  dd.panel.classList.remove('hidden');
+  setTimeout(() => dd.filter.focus(), 0);
+}
+function enhanceFontSelect(id) {
+  const sel = $(id);
+  if (!sel || _fdd.has(sel)) return;
+  const wrap = el('div', { class: 'fdd ' + sel.className });
+  const btnT = el('span', { class: 'fdd-btn-t' });
+  const btn = el('button', { type: 'button', class: 'fdd-btn', 'aria-haspopup': 'listbox' },
+    btnT, el('span', { class: 'fdd-chev' }, '▾'));
+  const filter = el('input', { class: 'fdd-filter', type: 'text', placeholder: 'Cari font…' });
+  const list = el('div', { class: 'fdd-list', role: 'listbox' });
+  const panel = el('div', { class: 'fdd-panel hidden' }, filter, list);
+  wrap.append(btn);
+  document.body.append(panel); // fixed di body — tak terpotong overflow/transform parent
+  sel.insertAdjacentElement('afterend', wrap);
+  sel.classList.add('fdd-hide');
+  const dd = { sel, wrap, btn, btnT, panel, filter, list, last: '' };
+  _fdd.set(sel, dd);
+  btn.onclick = (e) => { e.stopPropagation(); dd.panel.classList.contains('hidden') ? _fddOpen(dd) : _fddClose(dd); };
+  filter.oninput = () => _fddRebuild(dd, filter.value);
+  panel.onclick = (e) => e.stopPropagation();
+  _fddSync(dd);
+}
+function enhanceFontSelects() {
+  ['tpl-font', 'sub-font', 'edt-sub-font', 'ed-tpl-font', 'cs-font', 'th-font', 'edt-title-font']
+    .forEach(enhanceFontSelect);
+}
+document.addEventListener('click', (e) => {
+  // klik sintetis dari label activation pada <select> tersembunyi — abaikan
+  if (e.target.classList && e.target.classList.contains('fdd-hide')) return;
+  _fdd.forEach((dd) => { if (!dd.wrap.contains(e.target) && !dd.panel.contains(e.target)) _fddClose(dd); });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') _fddCloseAll(); });
+window.addEventListener('resize', _fddCloseAll);
+window.addEventListener('scroll', _fddCloseAll, true);
+// sinkron tombol bila .value diubah programmatic (preset, sinkron style, dll)
+setInterval(() => _fdd.forEach((dd) => {
+  if (dd.sel.value !== dd.last) { _fddSync(dd); if (dd.sel.value) ensureFont(dd.sel.value); }
+}), 400);
+enhanceFontSelects(); // script di akhir body — DOM sudah siap
 
 // ---------- Live preview Template Judul ----------
 
