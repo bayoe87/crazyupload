@@ -112,10 +112,25 @@
   };
 
   // ---------- media URL ----------
-  // path backend-style '/exports/x.mp4' → URL yang bisa diputar WebView
+  // path backend-style → URL yang bisa diputar WebView.
+  // '/exports/x.mp4' dipetakan langsung; path virtual ('/clips/{id}/video',
+  // '/sessions/{id}/source', dst.) diselesaikan lewat pipeline.resolveMediaUrl.
   const blobUrls = new Map();
   window.__apkMedia = function (path) {
     if (!path) return path;
+    // path virtual → path file absolut
+    try {
+      if (window.__apkPipeline && window.__apkPipeline.resolveMediaUrl) {
+        const abs = window.__apkPipeline.resolveMediaUrl(path);
+        if (abs) {
+          const key = 'abs:' + abs;
+          if (blobUrls.has(key)) return blobUrls.get(key);
+          const url = Cap.convertFileSrc(abs);
+          blobUrls.set(key, url);
+          return url;
+        }
+      }
+    } catch { }
     const m = String(path).match(/^\/(exports|imports|captures)\/(.+)$/);
     if (!m) return path;
     const key = m[1] + '/' + decodeURIComponent(m[2]).split('?')[0];
@@ -217,14 +232,25 @@
     // template universal — belum diport
     if (p === '/templates/universal') return { templates: [] };
 
-    // upload file → catat lalu tolak jujur sampai pipeline siap
+    // upload file
     if (p.startsWith('/web-upload/')) {
+      const kind = p.split('/').pop();
       const f = body && body.file;
-      if (f && f.__apkPath) {
-        window.__apkLastImport = f;
+      if (kind === 'video' || kind === 'audio') {
+        if (!f || !f.__apkPath) throw new Error('File video tidak ditemukan.');
+        const opts = Object.assign({}, (body && body.options) || {});
+        opts.file_path = f;
+        if (window.__apkPipeline) return window.__apkPipeline.api('/sessions', { method: 'POST', body: opts });
         notYet('Import video');
       }
+      // asset (thumbnail/font/template) & font — kembalikan path absolut hasil pick
+      if (f && f.__apkPath) return { path: f.path, name: f.name, size: f.size, type: f.type || '' };
       notYet('Upload file');
+    }
+
+    // delegasikan sisanya ke pipeline lokal (sessions, clips, render, dst.)
+    if (window.__apkPipeline && window.__apkPipeline.api) {
+      return window.__apkPipeline.api(path, { method, body });
     }
 
     notYet('Endpoint ' + method + ' ' + p);

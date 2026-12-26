@@ -69,6 +69,24 @@ const media = (path) => IS_APK
   ? (window.__apkMedia ? window.__apkMedia(path) : path)
   : `${B.url}${path}${path.includes('?') ? '&' : '?'}t=${B.token}`;
 
+// EventSource tiruan untuk APK — polling event pipeline lokal tiap 800ms.
+function apkEventSource(id) {
+  let closed = false, timer = null;
+  const obj = {
+    onmessage: null,
+    close() { closed = true; clearInterval(timer); },
+  };
+  timer = setInterval(() => {
+    if (closed || !obj.onmessage || !window.__apkPipeline) return;
+    try {
+      for (const ev of window.__apkPipeline.eventsSince(id) || []) {
+        obj.onmessage({ data: JSON.stringify(ev) });
+      }
+    } catch { }
+  }, 800);
+  return obj;
+}
+
 function pickBrowserFile(accept) {
   return pickBrowserFiles(accept).then((f) => f[0] || null);
 }
@@ -2245,7 +2263,7 @@ async function openSession(id) {
   $('s-log').textContent = '';
   await renderSession();
   if (es) es.close();
-  es = new EventSource(media(`/sessions/${id}/events`));
+  es = IS_APK ? apkEventSource(id) : new EventSource(media(`/sessions/${id}/events`));
   es.onmessage = (m) => onEvent(JSON.parse(m.data));
   clearInterval(RUN.timer);
   RUN.timer = setInterval(tickTime, 1000);

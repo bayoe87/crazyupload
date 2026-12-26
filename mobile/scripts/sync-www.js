@@ -1,11 +1,15 @@
 // Sinkronkan ui/ (sumber bersama desktop) → mobile/www (bundle APK).
-// Menambahkan apk-pre.js + apk-styles.json dan menyuntik <script> ke index.html.
+// Menambahkan modul apk/* (shim + pipeline) dan menyuntik <script> ke index.html.
 const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..', '..');
 const UI = path.join(ROOT, 'ui');
 const WWW = path.join(__dirname, '..', 'www');
+const APK_DIR = path.join(__dirname, '..', 'apk');
+
+// urutan script — apk-pre harus pertama (shim), pipeline terakhir (memakai sisanya)
+const APK_SCRIPTS = ['apk-pre.js', 'captions.js', 'transcribe.js', 'pipeline.js'];
 
 function copyDir(src, dst) {
   fs.mkdirSync(dst, { recursive: true });
@@ -24,16 +28,19 @@ copyDir(UI, WWW);
 
 // aset APK
 fs.copyFileSync(path.join(__dirname, '..', 'apk-styles.json'), path.join(WWW, 'apk-styles.json'));
-fs.copyFileSync(path.join(__dirname, '..', 'apk', 'apk-pre.js'), path.join(WWW, 'apk-pre.js'));
+for (const f of APK_SCRIPTS) {
+  fs.copyFileSync(path.join(APK_DIR, f), path.join(WWW, f));
+}
 
-// suntik apk-pre.js SEBELUM app.js di index.html
+// suntik script apk/* SEBELUM app.js di index.html
 const idxPath = path.join(WWW, 'index.html');
 let html = fs.readFileSync(idxPath, 'utf8');
 if (!html.includes('apk-pre.js')) {
+  const tags = APK_SCRIPTS.map((f) => `<script src="${f}"></script>`).join('\n');
   html = html.replace(
     /<script src="app\.js/,
-    '<script src="apk-pre.js"></script>\n<script src="app.js'
+    tags + '\n<script src="app.js'
   );
   fs.writeFileSync(idxPath, html);
 }
-console.log('[sync-www] ui/ → www/ + apk-pre.js OK');
+console.log('[sync-www] ui/ → www/ + ' + APK_SCRIPTS.join(', ') + ' OK');
