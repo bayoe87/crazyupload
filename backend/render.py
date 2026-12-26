@@ -772,7 +772,8 @@ def _wrap_text(text: str, fs: int, max_w: float) -> list[str]:
 
 _FX_VALID = {"normal", "box", "lines_tb", "hollow", "brackets", "corner", "dash",
              "yellow_box", "tiltbox", "brackets_bold", "search", "left_bracket",
-             "subbar", "twotone", "lowerthird", "corners", "block_lines"}
+             "subbar", "twotone", "lowerthird", "corners", "block_lines",
+             "vblock", "hotred", "komedi", "cleanshadow", "splitaccent", "newsticker"}
 
 # aksen tetap gaya CapCut untuk bingkai blok
 _ACC_YELLOW = "&H0015CCFA"   # #FACC15 (ASS BGR)
@@ -943,8 +944,6 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     light_bg = True saat judul berada di atas kotak putih (dekorasi jadi gelap).
     """
     fx = fx if fx in _FX_VALID else "normal"
-    if fx == "normal":
-        return [item]
     txt = item.get("text") or ""
     tags = item.get("tags") or ""
     m = re.search(r"\\fs(\d+)", tags)
@@ -956,7 +955,7 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     lw_b = max(4, int(round(6 * s)))          # garis tebal
     tcol_m = re.search(r"\\1c(&H[0-9A-Fa-f]+&)", tags)
     tcol = tcol_m.group(1) if tcol_m else "&H00FFFFFF"
-    lh = fs * 1.15
+    lh = fs * 1.05
     # warna dekorasi garis/bracket: putih di atas video gelap, hitam di kotak putih
     WCOL = "&H00111111" if light_bg else _ACC_WHITE
     solid = lambda t, xx, yy, tg: {"text": t, "x": xx, "y": yy, "an": an,
@@ -965,6 +964,140 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
     hollow = lambda t, xx, yy, bd: {"text": t, "x": xx, "y": yy, "an": an,
                                     "style": style,
                                     "tags": f"{tags}&\\1a&HFF&\\bord{bd}&\\shad0&\\3c{WCOL}&"}
+    if fx == "normal":
+        # aksen otomatis: 1-2 kata terakhir kuning — judul tidak datar
+        words = txt.split()
+        if len(words) >= 2:
+            n = 2 if len(words) >= 4 else 1
+            pre = " ".join(words[:-n])
+            acc = " ".join(words[-n:])
+            wp = _est_w(pre, fs)
+            wa = _est_w(acc, fs)
+            ws = _est_w(" ", fs)
+            items = []
+            if pre:
+                items.append({**item, "text": pre,
+                              "x": int(round(x - (ws + wa) / 2))})
+            items.append({**item, "text": acc,
+                          "x": int(round(x + (wp + (ws if pre else 0.0)) / 2)),
+                          "tags": f"{tags}&\\1c{_ACC_YELLOW}&"})
+            return items
+        return [item]
+
+    if fx == "vblock":
+        # Viral Block Kuning: blok kuning miring -2°, teks hitam ekstra tebal
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw - 2 * pad)
+        w = max(_est_w(l, fs) for l in lines) + 2 * pad * 1.2
+        h = len(lines) * lh + int(fs * 0.34)
+        items = [_rect_item(x, y, w, h, _ACC_YELLOW, "&\\frz-2")]
+        cy = y - (len(lines) - 1) * lh / 2
+        for l in lines:
+            items.append({**solid(l, x, int(cy), "&\\frz-2&\\1c" + _ACC_BLACK + "&\\bord0&\\shad0&")})
+            cy += lh
+        return items
+
+    if fx == "hotred":
+        # Hook Merah Panas: putih tebal + shadow gelap + 1-2 kata terakhir di blok merah
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        cy = top + lh / 2
+        items = []
+        dxy = int(fs * 0.06)
+        for l in lines:
+            items.append(solid(l, x, int(cy + dxy), "&\\1c" + _ACC_BLACK + "&\\1a&H90&\\bord0&\\shad0&"))
+            items.append(solid(l, x, int(cy), "&\\b1&"))
+            cy += lh
+        # blok merah di belakang 1-2 kata terakhir baris terakhir
+        last = lines[-1] if lines else ""
+        lw_ = [w_ for w_ in last.split(" ") if w_]
+        if len(lw_) >= 2:
+            n = 2 if len(lw_) >= 4 else 1
+            acc = " ".join(lw_[-n:])
+            wa = _est_w(acc, fs)
+            wl = _est_w(last, fs)
+            ax = x + wl / 2 - wa / 2 - int(fs * 0.1)
+            ay = top + (len(lines) - 1) * lh + lh / 2
+            items.append(_rect_item(ax, ay, wa + int(fs * 0.5), int(fs * 1.18), _ACC_RED))
+            items.append(solid(acc, ax, ay, "&\\b1&\\1c" + _ACC_WHITE + "&"))
+        return items
+
+    if fx == "komedi":
+        # Komedi Bold: italic, outline hitam tebal, gradasi putih→kuning ke bawah
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        bw = max(6, int(9 * s))
+        cy = top + lh / 2
+        items = []
+        for i, l in enumerate(lines):
+            col = "&H0000E6FF" if i == len(lines) - 1 and len(lines) > 1 else _ACC_WHITE
+            items.append(solid(l, x, int(cy), f"&\\i1&\\bord{bw}&\\shad0&\\1c{col}&"))
+            cy += lh
+        return items
+
+    if fx == "cleanshadow":
+        # Clean Shadow: putih sangat tebal tanpa kotak + bayangan lembut gelap
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        cy = top + lh / 2
+        blur = max(2, int(6 * s))
+        items = []
+        for l in lines:
+            items.append(solid(l, x, int(cy + int(fs * 0.05)),
+                              f"&\\1c{_ACC_BLACK}&\\1a&H90&\\bord0&\\shad0&\\blur{blur}&"))
+            items.append(solid(l, x, int(cy), "&\\b1&\\bord2&\\shad0&"))
+            cy += lh
+        return items
+
+    if fx == "splitaccent":
+        # Split Accent: baris1 kecil putih dlm kapsul hitam, baris2 besar kuning stroke hitam
+        t1, t2 = _split_two(txt)
+        fs_s = int(fs * 0.52)
+        l1 = _title_lines(t1.upper(), fs_s, mw - 2 * pad)
+        l2 = _title_lines(t2.upper(), fs, mw - pad)
+        w1 = max(_est_w(l, fs_s) for l in l1) + 2 * pad
+        h1 = len(l1) * fs_s * 1.15 + int(fs * 0.26)
+        h2 = len(l2) * lh
+        gapb = int(fs * 0.3)
+        tot = h1 + gapb + h2
+        cy1 = y - tot / 2 + h1 / 2
+        cy2 = y + tot / 2 - h2 / 2
+        items = [_rect_item(x, cy1, w1, h1, _ACC_BLACK)]
+        cy = cy1 - (len(l1) - 1) * fs_s * 1.15 / 2
+        for l in l1:
+            items.append(solid(l, x, int(cy), f"&\\fs{fs_s}&\\1c{_ACC_WHITE}&\\bord0&\\shad0&"))
+            cy += int(fs_s * 1.15)
+        cy = cy2 - (len(l2) - 1) * lh / 2
+        bw = max(5, int(9 * s))
+        for l in l2:
+            items.append(solid(l, x, int(cy), f"&\\1c&H0000E6FF&\\bord{bw}&\\shad0&"))
+            cy += lh
+        return items
+
+    if fx == "newsticker":
+        # News Ticker: strip gelap semi-transparan + aksen vertikal merah/kuning kiri
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw - int(fs * 1.2))
+        h = len(lines) * lh
+        strip_h = h + int(fs * 0.4)
+        strip_w = mw + int(pad * 3.4)
+        sx = x + int(fs * 0.34)
+        items = [
+            _rect_item(x, y, strip_w, strip_h, "&H80000000"),
+            _rect_item(x - strip_w / 2 + int(fs * 0.34), y - strip_h / 4, int(fs * 0.2), strip_h / 2, _ACC_RED),
+            _rect_item(x - strip_w / 2 + int(fs * 0.34), y + strip_h / 4, int(fs * 0.2), strip_h / 2, _ACC_YELLOW),
+        ]
+        cy = y - (len(lines) - 1) * lh / 2
+        for l in lines:
+            items.append(solid(l, sx, int(cy), "&\\b1&\\bord0&\\shad0&"))
+            cy += lh
+        return items
 
     if fx == "box":
         # kotak garis tipis mengelilingi teks kapital

@@ -2737,6 +2737,45 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
 .tf-block_lines::before { top: -.32em; }
 .tf-block_lines::after { bottom: -.32em; }
 
+/* ---- preset viral baru ---- */
+.tf-vblock {
+  background: #FFD500; color: #000; font-weight: 900;
+  padding: .1em .45em; transform: rotate(-2deg);
+}
+.tf-hotred { font-weight: 900; }
+.tf-hotred .tf-b {
+  display: inline-block; background: #E51914; color: #fff;
+  padding: .04em .3em; margin-top: .08em;
+  box-shadow: 0 .06em 0 rgba(0,0,0,.55);
+}
+.tf-komedi {
+  font-style: italic; font-weight: 900; letter-spacing: .01em;
+  background: linear-gradient(#FFFFFF, #FFE600);
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  -webkit-text-stroke: .045em #111;
+  paint-order: stroke fill;
+}
+.tf-cleanshadow { font-weight: 900; text-shadow: 0 .07em .18em rgba(0,0,0,.65); }
+.tf-splitaccent .tf-a {
+  display: inline-block; background: #111; color: #fff;
+  font-size: .52em; font-weight: 700; letter-spacing: .08em;
+  padding: .18em .7em; border-radius: 99em; margin-bottom: .22em;
+}
+.tf-splitaccent .tf-b {
+  color: #FFE600; font-weight: 900;
+  -webkit-text-stroke: .055em #111; paint-order: stroke fill;
+}
+.tf-newsticker {
+  background: rgba(10,10,12,.62); color: #fff; font-weight: 800;
+  padding: .22em 1.4em .22em .9em; position: relative;
+}
+.tf-newsticker::before {
+  content: ''; position: absolute; left: .32em; top: 50%;
+  transform: translateY(-50%); width: .18em; height: 78%;
+  background: linear-gradient(#E51914 50%, #FFD500 50%);
+}
+
 /* ---------- mode Gaming: split facecam atas + gameplay bawah ---------- */
 #vf-game {
   position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;

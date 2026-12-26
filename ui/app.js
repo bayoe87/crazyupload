@@ -4437,9 +4437,9 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   const fs = size;
-  const lh = fs * 1.15;
+  const lh = fs * 1.05;
   const pad = fs * 0.3;
-  const setF = (sz, it) => { ctx.font = `${it ? 'italic ' : ''}800 ${Math.round(sz)}px "${ffam}", sans-serif`; };
+  const setF = (sz, it, wt) => { ctx.font = `${it ? 'italic ' : ''}${wt || 800} ${Math.round(sz)}px "${ffam}", sans-serif`; };
   setF(fs);
   // kelompok baris untuk gaya 2-baris (split seperti _split_two backend)
   const half = Math.ceil(lines.length / 2);
@@ -4460,12 +4460,21 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
   // gambar satu baris teks solid/hollow di (x,y)
   const line = (str, x, y, o = {}) => {
     const sz = o.sz || fs, it = !!o.it;
-    setF(sz, it);
+    setF(sz, it, o.wt);
     txt(str, x, y, o.fill === undefined ? W_ : o.fill, o.stroke, o.lw);
   };
+  // Kata kunci terakhir (1-2 kata) — aksen otomatis agar tidak datar.
+  const ACC = '#FFD500';
+  const accentSpan = (str) => {
+    const p = String(str || '').split(/\s+/).filter(Boolean);
+    if (p.length < 2) return { pre: str, acc: '' };
+    const n = p.length >= 4 ? 2 : 1;
+    return { pre: p.slice(0, -n).join(' '), acc: p.slice(-n).join(' ') };
+  };
+  const accWidth = (str, sz) => { setF(sz || fs); return ctx.measureText(str).width; };
   // blok baris tengah di cy2 dengan tinggi total htot
   const stackY = (g, cy2, sz, gap) => {
-    const lh2 = (sz || fs) * (gap || 1.15);
+    const lh2 = (sz || fs) * (gap || 1.05);
     const y0 = cy2 - (g.length * lh2) / 2 + lh2 / 2;
     return g.map((_, i) => y0 + i * lh2);
   };
@@ -4482,6 +4491,89 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
   if (fx === 'normal') {
     const ys = stackY(lines, cy);
     lines.forEach((l, i) => line(l, cx, ys[i], { fill: grad(), stroke: K_, lw: Math.max(4, fs * 0.16) }));
+    // aksen otomatis: 1-2 kata terakhir berwarna kuning agar tidak datar
+    const li = lines.length - 1;
+    const { acc } = accentSpan(lines[li] || '');
+    if (acc) {
+      setF(fs);
+      const lwFull = ctx.measureText(lines[li]).width;
+      const accCx = cx + lwFull / 2 - accWidth(acc) / 2;
+      txt(acc, accCx, ys[li], ACC, K_, Math.max(4, fs * 0.16));
+    }
+  } else if (fx === 'vblock') {
+    // Viral Block Kuning: blok kuning miring -2°, teks hitam ekstra tebal
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-2 * Math.PI / 180);
+    const bw = mw + pad * 2.4, bh = H + fs * 0.34;
+    ctx.fillStyle = yel;
+    ctx.fillRect(-bw / 2, -bh / 2, bw, bh);
+    const ys = stackY(lines, 0);
+    lines.forEach((l, i) => line(l, 0, ys[i], { fill: K_, stroke: null, wt: 900 }));
+    ctx.restore();
+  } else if (fx === 'hotred') {
+    // Hook Merah Panas: putih tebal + shadow gelap + 1-2 kata terakhir di blok merah
+    const ys = stackY(lines, cy);
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.5)';
+    lines.forEach((l, i) => { setF(fs); ctx.fillText(l, cx, ys[i] + fs * 0.06); });
+    ctx.restore();
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: W_, stroke: K_, lw: Math.max(4, fs * 0.14), wt: 900 }));
+    const li = lines.length - 1;
+    const { acc } = accentSpan(lines[li] || '');
+    if (acc) {
+      const aw = accWidth(acc) + fs * 0.5, ah = fs * 1.18;
+      const lwFull = accWidth(lines[li]);
+      const ax = cx + lwFull / 2 - aw / 2 + fs * 0.1;
+      rrect(ax, ys[li], aw, ah, ah * 0.3, red);
+      setF(fs, false, 900);
+      txt(acc, ax, ys[li], W_, null);
+    }
+  } else if (fx === 'komedi') {
+    // Komedi Bold: italic, outline hitam tebal, gradasi putih→kuning ke bawah
+    const ys = stackY(lines, cy);
+    const g = ctx.createLinearGradient(0, top, 0, bot);
+    g.addColorStop(0, '#FFFFFF'); g.addColorStop(1, '#FFE600');
+    lines.forEach((l, i) => line(l, cx, ys[i], { it: true, fill: g, stroke: K_, lw: Math.max(6, fs * 0.22), wt: 900 }));
+  } else if (fx === 'cleanshadow') {
+    // Clean Shadow: putih sangat tebal tanpa kotak + bayangan lembut gelap
+    const ys = stackY(lines, cy);
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,.55)';
+    ctx.shadowBlur = fs * 0.16;
+    ctx.shadowOffsetY = fs * 0.05;
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: W_, stroke: null, wt: 900 }));
+    ctx.restore();
+  } else if (fx === 'splitaccent') {
+    // Split Accent: baris1 kecil putih dlm kapsul hitam, baris2 besar kuning stroke hitam
+    const fsS = fs * 0.52;
+    const g1use = g1.length ? g1 : [' '];
+    const g2lines = g2.length ? g2 : lines.slice(-1);
+    const w1 = grpW(g1use, fsS) + pad * 2;
+    const h1 = g1use.length * fsS * 1.15 + fs * 0.26;
+    const h2 = g2lines.length * lh;
+    const gapb = fs * 0.3;
+    const tot = h1 + gapb + h2;
+    const cy1 = cy - tot / 2 + h1 / 2;
+    const cy2 = cy + tot / 2 - h2 / 2;
+    rrect(cx, cy1, w1, h1, h1 * 0.5, K_);
+    const ys1 = stackY(g1use, cy1, fsS, 1.1);
+    g1use.forEach((l, i) => line(l, cx, ys1[i], { sz: fsS, fill: W_, stroke: null, wt: 800 }));
+    const ys2 = stackY(g2lines, cy2);
+    g2lines.forEach((l, i) => line(l, cx, ys2[i], { fill: '#FFE600', stroke: K_, lw: Math.max(5, fs * 0.2), wt: 900 }));
+  } else if (fx === 'newsticker') {
+    // News Ticker: strip gelap semi-transparan + aksen vertikal merah/kuning kiri
+    const ys = stackY(lines, cy);
+    const bw = mw + pad * 3.4, bh = H + fs * 0.36;
+    ctx.fillStyle = 'rgba(8,10,16,.8)';
+    ctx.fillRect(cx - bw / 2, cy - bh / 2, bw, bh);
+    const ax = cx - bw / 2 + fs * 0.34;
+    const aw = fs * 0.2;
+    ctx.fillStyle = red;
+    ctx.fillRect(ax - aw / 2, cy - bh / 2 + fs * 0.14, aw, bh * 0.5 - fs * 0.14);
+    ctx.fillStyle = yel;
+    ctx.fillRect(ax - aw / 2, cy, aw, bh * 0.5 - fs * 0.14);
+    lines.forEach((l, i) => line(l, cx + fs * 0.34, ys[i], { fill: W_, stroke: null, wt: 800 }));
   } else if (fx === 'box') {
     const ys = stackY(lines, cy);
     lines.forEach((l, i) => line(l, cx, ys[i]));
@@ -6201,6 +6293,12 @@ const UNI_FX = [
   ['lowerthird', 'Lower Third Merah', '<span class="tf tf-lowerthird tf-dark"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
   ['corners', 'Frame Sudut Miring', '<span class="tf tf-corners tf-dark"><span class="tf-l">AJE G</span></span>'],
   ['block_lines', 'Blok Warna + Garis', '<span class="tf tf-block_lines tf-dark"><span class="tf-l">AJE G</span></span>'],
+  ['vblock', 'Viral Block Kuning', '<span class="tf tf-vblock"><span class="tf-l">AJE G</span></span>'],
+  ['hotred', 'Hook Merah Panas', '<span class="tf tf-hotred"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['komedi', 'Komedi Bold', '<span class="tf tf-komedi"><span class="tf-l">AJE G</span></span>'],
+  ['cleanshadow', 'Clean Shadow', '<span class="tf tf-cleanshadow"><span class="tf-l">AJE G</span></span>'],
+  ['splitaccent', 'Split Accent', '<span class="tf tf-splitaccent"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['newsticker', 'News Ticker', '<span class="tf tf-newsticker"><span class="tf-l">AJE G</span></span>'],
 ];
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
@@ -6374,7 +6472,7 @@ function _tfSplit2(text) {
 }
 
 // Gaya 2-baris: hollow, yellow_box, twotone, lowerthird (sama dengan backend)
-const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird']);
+const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird', 'splitaccent']);
 
 function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
   frame = frame || 'normal';
