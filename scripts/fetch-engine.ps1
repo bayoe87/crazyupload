@@ -72,6 +72,7 @@ $fonts = @{
   'Anton-Regular.ttf'        = 'ofl/anton/Anton-Regular.ttf'
   'BebasNeue-Regular.ttf'    = 'ofl/bebasneue/BebasNeue-Regular.ttf'
   'ArchivoBlack-Regular.ttf' = 'ofl/archivoblack/ArchivoBlack-Regular.ttf'
+  'Poppins-Black.ttf'         = 'ofl/poppins/Poppins-Black.ttf'
 }
 foreach ($f in $fonts.GetEnumerator()) {
   Get-File "https://raw.githubusercontent.com/google/fonts/main/$($f.Value)" "$dl\$($f.Key)"
@@ -79,6 +80,19 @@ foreach ($f in $fonts.GetEnumerator()) {
   Copy-Item "$dl\$($f.Key)" "$engine\fonts\"
 }
 Get-File 'https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt' "$engine\fonts\OFL-Poppins.txt"
+
+# Font tebal gaya viral (SIL OFL 1.1) — static instance via fontsource CDN.
+$fontsource = @{
+  'TikTokSans-Black.ttf' = 'tiktok-sans'
+  'Montserrat-Black.ttf' = 'montserrat'
+}
+foreach ($f in $fontsource.GetEnumerator()) {
+  Get-File "https://cdn.jsdelivr.net/fontsource/fonts/$($f.Value)@6.0.0/latin-900-normal.ttf" "$dl\$($f.Key)"
+  if ((Get-Item "$dl\$($f.Key)").Length -lt 20000) { throw "font tidak valid: $($f.Key)" }
+  Copy-Item "$dl\$($f.Key)" "$engine\fonts\"
+}
+Get-File 'https://raw.githubusercontent.com/google/fonts/main/ofl/tiktoksans/OFL.txt' "$engine\fonts\OFL-TikTokSans.txt"
+Get-File 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt' "$engine\fonts\OFL-Montserrat.txt"
 
 # 6. kode backend
 New-Item -ItemType Directory -Force "$engine\backend" | Out-Null

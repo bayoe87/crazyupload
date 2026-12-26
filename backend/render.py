@@ -773,13 +773,15 @@ def _wrap_text(text: str, fs: int, max_w: float) -> list[str]:
 _FX_VALID = {"normal", "box", "lines_tb", "hollow", "brackets", "corner", "dash",
              "yellow_box", "tiltbox", "brackets_bold", "search", "left_bracket",
              "subbar", "twotone", "lowerthird", "corners", "block_lines",
-             "vblock", "hotred", "komedi", "cleanshadow", "splitaccent", "newsticker"}
+             "vblock", "hotred", "komedi", "cleanshadow", "splitaccent", "newsticker",
+             "hormozi", "tiktokpink", "cyberneon", "darkpill", "goldpill"}
 
 # aksen tetap gaya CapCut untuk bingkai blok
 _ACC_YELLOW = "&H0015CCFA"   # #FACC15 (ASS BGR)
 _ACC_RED = "&H001419E5"      # #E51914-ish merah
 _ACC_WHITE = "&H00FFFFFF"
 _ACC_BLACK = "&H00000000"
+_ACC_PINK = "&H00552CFE"      # #FE2C55 TikTok pink (ASS BGR)
 
 
 def _est_w(text: str, fs: int) -> float:
@@ -793,6 +795,23 @@ def _rect_item(x, y, w, h, color, tags_extra=""):
     hw, hh = w / 2.0, h / 2.0
     d = (f"m {-hw:.1f} {-hh:.1f} l {hw:.1f} {-hh:.1f} l {hw:.1f} {hh:.1f} "
          f"l {-hw:.1f} {hh:.1f}")
+    return {"text": d, "x": int(x), "y": int(y), "an": 5, "style": "BrandSm",
+            "tags": f"\\p1\\bord0\\shad0&{tags_extra}&\\1c{color}&"}
+
+
+def _rr_item(x, y, w, h, r, color, tags_extra=""):
+    """Item ASS drawing: persegi panjang membulat (pill) via bezier, pusat (x,y)."""
+    hw, hh = w / 2.0, h / 2.0
+    r = min(r, hw, hh)
+    k = 0.5523 * r
+    d = (f"m {-hw + r:.1f} {-hh:.1f} l {hw - r:.1f} {-hh:.1f} "
+         f"b {hw - r + k:.1f} {-hh:.1f} {hw:.1f} {-hh + r - k:.1f} {hw:.1f} {-hh + r:.1f} "
+         f"l {hw:.1f} {hh - r:.1f} "
+         f"b {hw:.1f} {hh - r + k:.1f} {hw - r + k:.1f} {hh:.1f} {hw - r:.1f} {hh:.1f} "
+         f"l {-hw + r:.1f} {hh:.1f} "
+         f"b {-hw + r - k:.1f} {hh:.1f} {-hw:.1f} {hh - r + k:.1f} {-hw:.1f} {hh - r:.1f} "
+         f"l {-hw:.1f} {-hh + r:.1f} "
+         f"b {-hw:.1f} {-hh + r - k:.1f} {-hw + r - k:.1f} {-hh:.1f} {-hw + r:.1f} {-hh:.1f}")
     return {"text": d, "x": int(x), "y": int(y), "an": 5, "style": "BrandSm",
             "tags": f"\\p1\\bord0\\shad0&{tags_extra}&\\1c{color}&"}
 
@@ -1096,6 +1115,85 @@ def _fx_title_items(item: dict, fx: str | None, s: float, max_w: float | None = 
         cy = y - (len(lines) - 1) * lh / 2
         for l in lines:
             items.append(solid(l, sx, int(cy), "&\\b1&\\bord0&\\shad0&"))
+            cy += lh
+        return items
+
+    if fx == "hormozi":
+        # Hormozi Hijau: putih bold + 1-2 kata terakhir di blok hijau SupoClip
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        cy = top + lh / 2
+        items = []
+        for l in lines:
+            items.append(solid(l, x, int(cy), "&\\bord2&\\shad0&"))
+            cy += lh
+        last = lines[-1] if lines else ""
+        lw_ = [w_ for w_ in last.split(" ") if w_]
+        if len(lw_) >= 2:
+            n = 2 if len(lw_) >= 4 else 1
+            acc = " ".join(lw_[-n:])
+            wa = _est_w(acc, fs)
+            wl = _est_w(last, fs)
+            ax = x + wl / 2 - wa / 2 - int(fs * 0.12)
+            ay = top + (len(lines) - 1) * lh + lh / 2
+            items.append(_rr_item(ax, ay, wa + int(fs * 0.6), int(fs * 1.24), int(fs * 0.5), "&H0049BF00"))
+            items.append(solid(acc, ax, ay, "&\\bord0&\\shad0&\\1c" + _ACC_BLACK + "&"))
+        return items
+
+    if fx == "tiktokpink":
+        # TikTok Pink: putih bold + kata kunci pink #FE2C55
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        cy = top + lh / 2
+        items = []
+        bw = max(4, int(6 * s))
+        for l in lines:
+            items.append(solid(l, x, int(cy), f"&\\bord{bw}&\\shad0&"))
+            cy += lh
+        last = lines[-1] if lines else ""
+        lw_ = [w_ for w_ in last.split(" ") if w_]
+        if len(lw_) >= 2:
+            n = 2 if len(lw_) >= 4 else 1
+            acc = " ".join(lw_[-n:])
+            wa = _est_w(acc, fs)
+            wl = _est_w(last, fs)
+            ax = x + wl / 2 - wa / 2
+            ay = top + (len(lines) - 1) * lh + lh / 2
+            items.append(solid(acc, ax, ay, f"&\\1c{_ACC_PINK}&\\bord{bw}&\\shad0&"))
+        return items
+
+    if fx == "cyberneon":
+        # Cyber Neon: cyan #00E5FF + glow magenta #FF2DFF
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw)
+        h = len(lines) * lh
+        top = y - h / 2
+        cy = top + lh / 2
+        glow = max(2, int(8 * s))
+        items = []
+        for l in lines:
+            items.append(solid(l, x, int(cy), f"&\\1c&H00FF2DFF&\\1a&H90&\\bord0&\\shad0&\\blur{glow}&"))
+            items.append(solid(l, x, int(cy), "&\\1c&H00FFE500&\\bord2&\\shad0&"))
+            cy += lh
+        return items
+
+    if fx in ("darkpill", "goldpill"):
+        # Dark/Gold Pill: teks di dalam kapsul gelap semi-transparan
+        up = txt.upper()
+        lines = _title_lines(up, fs, mw - int(fs * 1.2))
+        h = len(lines) * lh
+        bw = max(_est_w(l, fs) for l in lines) + int(fs * 1.2)
+        bh = h + int(fs * 0.4)
+        col = "&H00FFFFFF" if fx == "darkpill" else "&H0000B8FF"
+        bg = "&H52000000" if fx == "darkpill" else "&H2E141418"
+        items = [_rr_item(x, y, bw, bh, bh * 0.5, bg)]
+        cy = y - (len(lines) - 1) * lh / 2
+        for l in lines:
+            items.append(solid(l, x, int(cy), f"&\\bord0&\\shad0&\\1c{col}&"))
             cy += lh
         return items
 

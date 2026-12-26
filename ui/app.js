@@ -4574,6 +4574,50 @@ function edtThTitleFx(ctx, lines, size, cx, cy, fx) {
     ctx.fillStyle = yel;
     ctx.fillRect(ax - aw / 2, cy, aw, bh * 0.5 - fs * 0.14);
     lines.forEach((l, i) => line(l, cx + fs * 0.34, ys[i], { fill: W_, stroke: null, wt: 800 }));
+  } else if (fx === 'hormozi') {
+    // Hormozi Hijau: putih bold + 1-2 kata terakhir di blok hijau SupoClip
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: W_, stroke: K_, lw: Math.max(3, fs * 0.12), wt: 900 }));
+    const li = lines.length - 1;
+    const { acc } = accentSpan(lines[li] || '');
+    if (acc) {
+      const aw = accWidth(acc) + fs * 0.6, ah = fs * 1.24;
+      const lwFull = accWidth(lines[li]);
+      const ax = cx + lwFull / 2 - aw / 2 + fs * 0.12;
+      rrect(ax, ys[li], aw, ah, ah * 0.5, '#00BF49');
+      setF(fs, false, 900);
+      txt(acc, ax, ys[li], '#04120A', null);
+    }
+  } else if (fx === 'tiktokpink') {
+    // TikTok Pink: putih bold + kata kunci pink #FE2C55 ber-glow
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: W_, stroke: K_, lw: Math.max(4, fs * 0.14), wt: 900 }));
+    const li = lines.length - 1;
+    const { acc } = accentSpan(lines[li] || '');
+    if (acc) {
+      const lwFull = accWidth(lines[li]);
+      const ax = cx + lwFull / 2 - accWidth(acc) / 2;
+      ctx.save();
+      ctx.shadowColor = 'rgba(254,44,85,.85)';
+      ctx.shadowBlur = fs * 0.2;
+      setF(fs, false, 900);
+      txt(acc, ax, ys[li], '#FE2C55', K_, Math.max(4, fs * 0.14));
+      ctx.restore();
+    }
+  } else if (fx === 'cyberneon') {
+    // Cyber Neon: cyan dengan glow magenta
+    const ys = stackY(lines, cy);
+    ctx.save();
+    ctx.shadowColor = '#FF2DFF';
+    ctx.shadowBlur = fs * 0.3;
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: '#00E5FF', stroke: K_, lw: Math.max(3, fs * 0.1), wt: 900 }));
+    ctx.restore();
+  } else if (fx === 'darkpill' || fx === 'goldpill') {
+    // Dark/Gold Pill: teks di dalam kapsul gelap semi-transparan
+    const bw = mw + pad * 2.6, bh = H + fs * 0.4;
+    rrect(cx, cy, bw, bh, bh * 0.5, fx === 'goldpill' ? 'rgba(16,16,20,.82)' : 'rgba(0,0,0,.68)');
+    const ys = stackY(lines, cy);
+    lines.forEach((l, i) => line(l, cx, ys[i], { fill: fx === 'goldpill' ? '#FFB800' : W_, stroke: null, wt: 900 }));
   } else if (fx === 'box') {
     const ys = stackY(lines, cy);
     lines.forEach((l, i) => line(l, cx, ys[i]));
@@ -6216,6 +6260,8 @@ const FONT_FILE = {
   Anton: 'Anton-Regular.ttf', 'Bebas Neue': 'BebasNeue-Regular.ttf', 'Archivo Black': 'ArchivoBlack-Regular.ttf',
   Inter: 'Inter-ExtraBold.ttf', 'Montserrat ExtraBold': 'Montserrat-ExtraBold.ttf',
   Bangers: 'Bangers-Regular.ttf',
+  'TikTok Sans': 'TikTokSans-Black.ttf', 'Montserrat Black': 'Montserrat-Black.ttf',
+  'Poppins Black': 'Poppins-Black.ttf',
 };
 let FONT_URL = {}; // family -> '/fonts/...' atau '/fonts/custom/...' (dari backend)
 const loadedFonts = new Set();
@@ -6299,6 +6345,11 @@ const UNI_FX = [
   ['cleanshadow', 'Clean Shadow', '<span class="tf tf-cleanshadow"><span class="tf-l">AJE G</span></span>'],
   ['splitaccent', 'Split Accent', '<span class="tf tf-splitaccent"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
   ['newsticker', 'News Ticker', '<span class="tf tf-newsticker"><span class="tf-l">AJE G</span></span>'],
+  ['hormozi', 'Hormozi Hijau', '<span class="tf tf-hormozi"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['tiktokpink', 'TikTok Pink', '<span class="tf tf-tiktokpink"><span class="tf-a"><span class="tf-l">AJE</span></span><span class="tf-b"><span class="tf-l">G</span></span></span>'],
+  ['cyberneon', 'Cyber Neon', '<span class="tf tf-cyberneon"><span class="tf-l">AJE G</span></span>'],
+  ['darkpill', 'Dark Pill', '<span class="tf tf-darkpill"><span class="tf-l">AJE G</span></span>'],
+  ['goldpill', 'Gold Pill', '<span class="tf tf-goldpill"><span class="tf-l">AJE G</span></span>'],
 ];
 const UNI_CHAN_KEYS = ['youtube', 'facebook', 'instagram', 'tiktok'];
 // posisi px kanvas 1080×1920: baris1 Y=1345, baris2 Y=1485
@@ -6472,7 +6523,7 @@ function _tfSplit2(text) {
 }
 
 // Gaya 2-baris: hollow, yellow_box, twotone, lowerthird (sama dengan backend)
-const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird', 'splitaccent']);
+const TF_TWO = new Set(['hollow', 'yellow_box', 'twotone', 'lowerthird', 'splitaccent', 'hormozi', 'tiktokpink']);
 
 function setFrameTitle(elm, text, frame, fsPx, maxWPx, light) {
   frame = frame || 'normal';

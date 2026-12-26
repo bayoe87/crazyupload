@@ -4,6 +4,9 @@
 @font-face { font-family: "Anton"; src: url("fonts/Anton-Regular.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Montserrat ExtraBold"; src: url("fonts/Montserrat-ExtraBold.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Bangers"; src: url("fonts/Bangers-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "TikTok Sans"; src: url("fonts/TikTokSans-Black.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Montserrat Black"; src: url("fonts/Montserrat-Black.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Poppins Black"; src: url("fonts/Poppins-Black.ttf") format("truetype"); font-weight: 100 900; font-display: swap; }
 
 :root,
 html[data-theme="dark"] {
@@ -2774,6 +2777,32 @@ html[data-theme="midnight"] .tl-cap-chip:hover { background: var(--accent-soft);
   content: ''; position: absolute; left: .32em; top: 50%;
   transform: translateY(-50%); width: .18em; height: 78%;
   background: linear-gradient(#E51914 50%, #FFD500 50%);
+}
+
+/* ---- preset gaya SupoClip/viral ---- */
+.tf-hormozi { font-weight: 900; }
+.tf-hormozi .tf-b {
+  display: inline-block; background: #00BF49; color: #04120A;
+  padding: .02em .3em; margin-top: .08em; border-radius: .35em;
+}
+.tf-tiktokpink { font-weight: 900; }
+.tf-tiktokpink .tf-b {
+  display: inline-block; color: #FE2C55; margin-top: .08em;
+  text-shadow: 0 0 .18em rgba(254,44,85,.9), 0 0 .4em rgba(254,44,85,.5);
+  -webkit-text-stroke: .03em #000;
+}
+.tf-cyberneon {
+  font-weight: 900; color: #00E5FF;
+  text-shadow: 0 0 .12em #FF2DFF, 0 0 .3em #FF2DFF, 0 0 .55em rgba(255,45,255,.6);
+  -webkit-text-stroke: .035em #0A0A2E; paint-order: stroke fill;
+}
+.tf-darkpill {
+  background: rgba(0,0,0,.68); color: #fff; font-weight: 900;
+  padding: .18em .8em; border-radius: 99em;
+}
+.tf-goldpill {
+  background: rgba(16,16,20,.82); color: #FFB800; font-weight: 900;
+  padding: .18em .8em; border-radius: 99em;
 }
 
 /* ---------- mode Gaming: split facecam atas + gameplay bawah ---------- */

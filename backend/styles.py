@@ -185,6 +185,9 @@ FONT_FILES = {
     "Inter": "Inter-ExtraBold.ttf",
     "Montserrat ExtraBold": "Montserrat-ExtraBold.ttf",
     "Bangers": "Bangers-Regular.ttf",
+    "TikTok Sans": "TikTokSans-Black.ttf",
+    "Montserrat Black": "Montserrat-Black.ttf",
+    "Poppins Black": "Poppins-Black.ttf",
 }
 
 

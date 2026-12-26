@@ -106,6 +106,7 @@ fonts=(
   'Anton-Regular.ttf:ofl/anton/Anton-Regular.ttf'
   'BebasNeue-Regular.ttf:ofl/bebasneue/BebasNeue-Regular.ttf'
   'ArchivoBlack-Regular.ttf:ofl/archivoblack/ArchivoBlack-Regular.ttf'
+  'Poppins-Black.ttf:ofl/poppins/Poppins-Black.ttf'
 )
 for entry in "${fonts[@]}"; do
   name="${entry%%:*}"
@@ -116,6 +117,22 @@ for entry in "${fonts[@]}"; do
   cp "$out" "$engine/fonts/$name"
 done
 fetch 'https://raw.githubusercontent.com/google/fonts/main/ofl/poppins/OFL.txt' "$engine/fonts/OFL-Poppins.txt"
+
+# Font tebal gaya viral (SIL OFL 1.1) — static instance via fontsource CDN.
+fontsource=(
+  'TikTokSans-Black.ttf:tiktok-sans'
+  'Montserrat-Black.ttf:montserrat'
+)
+for entry in "${fontsource[@]}"; do
+  name="${entry%%:*}"
+  pkg="${entry#*:}"
+  out="$dl/$name"
+  fetch "https://cdn.jsdelivr.net/fontsource/fonts/$pkg@6.0.0/latin-900-normal.ttf" "$out"
+  [[ $(stat -f%z "$out") -gt 20000 ]] || { echo "font tidak valid: $name" >&2; exit 1; }
+  cp "$out" "$engine/fonts/$name"
+done
+fetch 'https://raw.githubusercontent.com/google/fonts/main/ofl/tiktoksans/OFL.txt' "$engine/fonts/OFL-TikTokSans.txt"
+fetch 'https://raw.githubusercontent.com/google/fonts/main/ofl/montserrat/OFL.txt' "$engine/fonts/OFL-Montserrat.txt"
 
 # 7. kode backend.
 cp "$root"/backend/*.py "$root"/backend/*.sql "$engine/backend/"
